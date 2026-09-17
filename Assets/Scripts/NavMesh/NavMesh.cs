@@ -532,7 +532,10 @@ namespace TriangulationNavigation
             List<List<List<int>>> intersectionCornerIndicesByCornersNeighbours = new List<List<List<int>>>();
 
             float maxRadius = 0.0f;
-            float epsilon = 0.001f;
+            float intersectionSearchEpsilon = 0.001f;
+            float intersectionParallelEpsilon = 0.00001f;
+            float intersectionEndpointEpsilon = 0.00001f;
+            float intersectionCollinearityEpsilon = 0.00001f;
 
             int obstaclesCount = obstacles.Count;
 
@@ -617,7 +620,7 @@ namespace TriangulationNavigation
                 Float2 startPointI = segmentStarts[i];
                 Float2 endPointI = segmentEnds[i];
 
-                float searchDistance = maxRadius + segmentRadii[i] + 6.0f * epsilon;
+                float searchDistance = maxRadius + segmentRadii[i] + 6.0f * intersectionSearchEpsilon;
 
                 Float2 queryPoint = segmentCenters[i];
                 neighbours.Clear();
@@ -640,13 +643,19 @@ namespace TriangulationNavigation
                             Float2 startPointNeighbour = segmentStarts[neighbour];
                             Float2 endPointNeighbour = segmentEnds[neighbour];
 
-                            LineSegmentsIntersectionResult result = VectorUtils.LineSegmentsIntersection(startPointI, endPointI, startPointNeighbour, endPointNeighbour, epsilon);
+                            LineSegmentsIntersectionResult result = VectorUtils.LineSegmentsIntersection(
+                                startPointI,
+                                endPointI,
+                                startPointNeighbour,
+                                endPointNeighbour,
+                                intersectionParallelEpsilon,
+                                intersectionEndpointEpsilon);
 
                             if (result.intersects &&
-                                !VectorUtils.PointOnLine2D(startPointNeighbour, startPointI, endPointI, epsilon) &&
-                                !VectorUtils.PointOnLine2D(endPointNeighbour, startPointI, endPointI, epsilon) &&
-                                !VectorUtils.PointOnLine2D(startPointI, startPointNeighbour, endPointNeighbour, epsilon) &&
-                                !VectorUtils.PointOnLine2D(endPointI, startPointNeighbour, endPointNeighbour, epsilon))
+                                !VectorUtils.PointOnLine2D(startPointNeighbour, startPointI, endPointI, intersectionCollinearityEpsilon) &&
+                                !VectorUtils.PointOnLine2D(endPointNeighbour, startPointI, endPointI, intersectionCollinearityEpsilon) &&
+                                !VectorUtils.PointOnLine2D(startPointI, startPointNeighbour, endPointNeighbour, intersectionCollinearityEpsilon) &&
+                                !VectorUtils.PointOnLine2D(endPointI, startPointNeighbour, endPointNeighbour, intersectionCollinearityEpsilon))
                             {
                                 int iSegmentCornerStartIndex = segmentCornerStartInObstacleIndices[i];
                                 int neighbourSegmentCornerStartIndex = segmentCornerStartInObstacleIndices[neighbour];

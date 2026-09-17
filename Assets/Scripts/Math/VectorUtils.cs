@@ -99,11 +99,22 @@ namespace GenericCode
 
         public static LineSegmentsIntersectionResult LineSegmentsIntersection(Float2 a1, Float2 a2, Float2 b1, Float2 b2, float epsilon)
         {
+            return LineSegmentsIntersection(a1, a2, b1, b2, epsilon, epsilon);
+        }
+
+        public static LineSegmentsIntersectionResult LineSegmentsIntersection(
+            Float2 a1,
+            Float2 a2,
+            Float2 b1,
+            Float2 b2,
+            float parallelEpsilon,
+            float endpointEpsilon)
+        {
             Float2 intersection = new Float2(0.0f, 0.0f);
 
             float d = (a2.x - a1.x) * (b2.y - b1.y) - (a2.y - a1.y) * (b2.x - b1.x);
 
-            if (d < epsilon && d > -epsilon)
+            if (d < parallelEpsilon && d > -parallelEpsilon)
             {
                 return new LineSegmentsIntersectionResult
                 {
@@ -115,7 +126,8 @@ namespace GenericCode
             float u = ((b1.x - a1.x) * (b2.y - b1.y) - (b1.y - a1.y) * (b2.x - b1.x)) / d;
             float v = ((b1.x - a1.x) * (a2.y - a1.y) - (b1.y - a1.y) * (a2.x - a1.x)) / d;
 
-            if (u < epsilon || u > 1.0f - epsilon || v < epsilon || v > 1.0f - epsilon)
+            if (u < endpointEpsilon || u > 1.0f - endpointEpsilon ||
+                v < endpointEpsilon || v > 1.0f - endpointEpsilon)
             {
                 return new LineSegmentsIntersectionResult
                 {
