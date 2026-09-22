@@ -222,6 +222,11 @@ namespace GenericCode
             return Mathf.Abs(f);
         }
 
+        public static double Abs(double d)
+        {
+            return System.Math.Abs(d);
+        }
+
         public static float Clamp01(float value)
         {
             return Mathf.Clamp01(value);

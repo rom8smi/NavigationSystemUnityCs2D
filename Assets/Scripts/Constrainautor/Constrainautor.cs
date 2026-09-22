@@ -7,15 +7,23 @@ namespace DelaunatorSharp
     public class Constrainautor
     {
         private List<int> vertMap;
+        List<int> dirtyEdges;
+        List<bool> dirtyEdgeQueued;
+        int inCircleComparisonMismatchCount;
+        int inCircleComparisonLoggedCount;
         private BoolSet flips;
         private BoolSet consd;
         private int loopMax;
+        bool debugInCircleToleranceErrors;
 
         public Constrainautor()
         {
             vertMap = new List<int>();
+            dirtyEdges = new List<int>();
+            dirtyEdgeQueued = new List<bool>();
             flips = new BoolSet();
             consd = new BoolSet();
+            debugInCircleToleranceErrors = false;
         }
 
         public void Create(Delaunator del, List<ConstraintEdge> edges)
@@ -36,6 +44,14 @@ namespace DelaunatorSharp
             flips.Create(numEdges);
             // Keep track of constrained edges
             consd.Create(numEdges);
+            dirtyEdges.Clear();
+            dirtyEdgeQueued.Resize(numEdges);
+            inCircleComparisonMismatchCount = 0;
+            inCircleComparisonLoggedCount = 0;
+            for (int i = 0; i < numEdges; i++)
+            {
+                dirtyEdgeQueued[i] = false;
+            }
 
             for (int e = 0; e < numEdges; e++)
             {
@@ -51,7 +67,14 @@ namespace DelaunatorSharp
 
         public void ClearTemporaryLists()
         {
+            if (inCircleComparisonMismatchCount > 0)
+            {
+                Debug.Log("Constrainautor InCircle comparison mismatches " + inCircleComparisonMismatchCount.ToString());
+            }
+
             vertMap.Clear();
+            dirtyEdges.Clear();
+            dirtyEdgeQueued.Clear();
             flips.Clear();
             consd.Clear();
         }
@@ -245,7 +268,6 @@ namespace DelaunatorSharp
 
         public void Delaunify(bool deep, Delaunator del)
         {
-            int len = del.halfedges.Count;
             int flipped;
             int iLoop = 0;
 
@@ -254,18 +276,39 @@ namespace DelaunatorSharp
                 iLoop++;
                 if (iLoop > loopMax)
                 {
+                    Debug.Log("Constrainautor 3 loopMax " + loopMax.ToString());
                     return;
                 }
 
                 flipped = 0;
-                for (int edg = 0; edg < len; edg++)
+                int dirtyEdgeLoopMax = del.halfedges.Count * 4;
+                int edgeChecks = 0;
+                while (dirtyEdges.Count > 0)
                 {
+                    edgeChecks++;
+                    if (edgeChecks > dirtyEdgeLoopMax)
+                    {
+                        Debug.Log("Constrainautor dirty edge loopMax " + dirtyEdgeLoopMax.ToString());
+                        dirtyEdges.Clear();
+                        for (int i = 0; i < dirtyEdgeQueued.Count; i++)
+                        {
+                            dirtyEdgeQueued[i] = false;
+                        }
+                        return;
+                    }
+
+                    int dirtyEdgeIndex = dirtyEdges.Count - 1;
+                    int edg = dirtyEdges[dirtyEdgeIndex];
+                    dirtyEdges.RemoveAt(dirtyEdgeIndex);
+                    dirtyEdgeQueued[edg] = false;
+
                     if (consd.Has(edg))
                     {
                         continue;
                     }
 
                     flips.Remove(edg);
+                    Debug.IndexAssert(edg, del.halfedges.Count, "bbb19");
                     int adj = del.halfedges[edg];
                     if (adj == -1)
                     {
@@ -279,7 +322,18 @@ namespace DelaunatorSharp
                         flipped++;
                     }
                 }
-            } while (deep && flipped > 0);
+            } while (deep && flipped > 0 && dirtyEdges.Count > 0);
+        }
+
+        private void EnqueueDirtyEdge(int edg, Delaunator del)
+        {
+            if (edg < 0 || edg >= del.halfedges.Count || dirtyEdgeQueued[edg])
+            {
+                return;
+            }
+
+            dirtyEdgeQueued[edg] = true;
+            dirtyEdges.Add(edg);
         }
 
         private int Protect(int edg, Delaunator del)
@@ -366,6 +420,13 @@ namespace DelaunatorSharp
             flips.Add(top);
             consd.Remove(top);
 
+            EnqueueDirtyEdge(bot, del);
+            EnqueueDirtyEdge(top, del);
+            EnqueueDirtyEdge(lft, del);
+            EnqueueDirtyEdge(rgt, del);
+            EnqueueDirtyEdge(adjTop, del);
+            EnqueueDirtyEdge(adjBot, del);
+
             UpdateVert(edg, del);
             UpdateVert(lft, del);
             UpdateVert(adj, del);
@@ -423,12 +484,47 @@ namespace DelaunatorSharp
 
         private bool InCircle(int p1, int p2, int p3, int px, Delaunator del)
         {
-            return InCircle(
-                del.coords[p1 * 2], del.coords[p1 * 2 + 1],
-                del.coords[p2 * 2], del.coords[p2 * 2 + 1],
-                del.coords[p3 * 2], del.coords[p3 * 2 + 1],
-                del.coords[px * 2], del.coords[px * 2 + 1]
-            ) < 0.0f;
+            double ax = del.coords[p1 * 2];
+            double ay = del.coords[p1 * 2 + 1];
+            double bx = del.coords[p2 * 2];
+            double by = del.coords[p2 * 2 + 1];
+            double cx = del.coords[p3 * 2];
+            double cy = del.coords[p3 * 2 + 1];
+            double dx = del.coords[px * 2];
+            double dy = del.coords[px * 2 + 1];
+
+            double scale = MathUtils.Abs(ax - dx);
+            scale = MathUtils.Max(scale, MathUtils.Abs(ay - dy));
+            scale = MathUtils.Max(scale, MathUtils.Abs(bx - dx));
+            scale = MathUtils.Max(scale, MathUtils.Abs(by - dy));
+            scale = MathUtils.Max(scale, MathUtils.Abs(cx - dx));
+            scale = MathUtils.Max(scale, MathUtils.Abs(cy - dy));
+
+            double determinant = InCircle(ax, ay, bx, by, cx, cy, dx, dy);
+            double tolerance = 64.0 * MathUtils.DOUBLE_EPSILON * scale * scale * scale * scale;
+            bool result = determinant < -tolerance;
+
+            if (debugInCircleToleranceErrors)
+            {
+                bool resultWithoutTolerance = determinant < 0.0f;
+                if (resultWithoutTolerance != result)
+                {
+                    inCircleComparisonMismatchCount++;
+                    if (inCircleComparisonLoggedCount < 32)
+                    {
+                        Debug.Log(
+                            "Constrainautor InCircle mismatch without tolerance " + resultWithoutTolerance.ToString() +
+                            " new " + result.ToString() +
+                            " points " + p1.ToString() + " " + p2.ToString() + " " + p3.ToString() + " " + px.ToString() +
+                            " determinant " + determinant.ToString() +
+                            " tolerance " + tolerance.ToString() +
+                            " scale " + scale.ToString());
+                        inCircleComparisonLoggedCount++;
+                    }
+                }
+            }
+
+            return result;
         }
 
         private int NextEdge(int e)
