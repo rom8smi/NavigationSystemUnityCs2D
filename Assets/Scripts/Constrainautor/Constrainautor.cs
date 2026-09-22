@@ -441,51 +441,51 @@ namespace DelaunatorSharp
             return (e % 3 == 0) ? e + 2 : e - 1;
         }
 
-        public float Orient2D(float ax, float ay, float bx, float by, float cx, float cy)
+        public double Orient2D(double ax, double ay, double bx, double by, double cx, double cy)
         {
-            float acx = ax - cx;
-            float bcx = bx - cx;
-            float acy = ay - cy;
-            float bcy = by - cy;
+            double acx = ax - cx;
+            double bcx = bx - cx;
+            double acy = ay - cy;
+            double bcy = by - cy;
             return acx * bcy - acy * bcx;
         }
 
-        public float InCircle(float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy)
+        public double InCircle(double ax, double ay, double bx, double by, double cx, double cy, double dx, double dy)
         {
-            float adx = ax - dx;
-            float ady = ay - dy;
-            float bdx = bx - dx;
-            float bdy = by - dy;
-            float cdx = cx - dx;
-            float cdy = cy - dy;
+            double adx = ax - dx;
+            double ady = ay - dy;
+            double bdx = bx - dx;
+            double bdy = by - dy;
+            double cdx = cx - dx;
+            double cdy = cy - dy;
 
-            float abdet = adx * bdy - bdx * ady;
-            float bcdet = bdx * cdy - cdx * bdy;
-            float cadet = cdx * ady - adx * cdy;
-            float alift = adx * adx + ady * ady;
-            float blift = bdx * bdx + bdy * bdy;
-            float clift = cdx * cdx + cdy * cdy;
+            double abdet = adx * bdy - bdx * ady;
+            double bcdet = bdx * cdy - cdx * bdy;
+            double cadet = cdx * ady - adx * cdy;
+            double alift = adx * adx + ady * ady;
+            double blift = bdx * bdx + bdy * bdy;
+            double clift = cdx * cdx + cdy * cdy;
 
             return alift * bcdet + blift * cadet + clift * abdet;
         }
 
-        public bool IntersectSegments(float p1x, float p1y, float p2x, float p2y, float p3x, float p3y, float p4x, float p4y)
+        public bool IntersectSegments(double p1x, double p1y, double p2x, double p2y, double p3x, double p3y, double p4x, double p4y)
         {
-            float x0 = Orient2D(p1x, p1y, p3x, p3y, p4x, p4y);
-            float y0 = Orient2D(p2x, p2y, p3x, p3y, p4x, p4y);
+            double x0 = Orient2D(p1x, p1y, p3x, p3y, p4x, p4y);
+            double y0 = Orient2D(p2x, p2y, p3x, p3y, p4x, p4y);
 
             if ((x0 > 0 && y0 > 0) || (x0 < 0 && y0 < 0))
             {
                 return false;
             }
 
-            float x1 = Orient2D(p3x, p3y, p1x, p1y, p2x, p2y);
-            float y1 = Orient2D(p4x, p4y, p1x, p1y, p2x, p2y);
+            double x1 = Orient2D(p3x, p3y, p1x, p1y, p2x, p2y);
+            double y1 = Orient2D(p4x, p4y, p1x, p1y, p2x, p2y);
 
             if ((x1 > 0 && y1 > 0) || (x1 < 0 && y1 < 0))
                 return false;
 
-            float epsilon = 0.0001f;
+            double epsilon = 0.0001f;
             // Check for degenerate collinear case
             // if (x0 == 0 && y0 == 0 && x1 == 0 && y1 == 0)
             if (x0 < epsilon && x0 > -epsilon &&

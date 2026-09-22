@@ -5,6 +5,14 @@ namespace GenericCode
     public static class MathUtils
     {
         public const float PI = 3.1415927f;
+        public const int INT_MIN_VALUE = int.MinValue;
+        public const int INT_MAX_VALUE = int.MaxValue;
+		public const float FLOAT_MIN_VALUE = float.MinValue;
+		public const float FLOAT_MAX_VALUE = float.MaxValue;
+		public  const float FLOAT_EPSILON = 1.192092896e-07f;
+		public const double DOUBLE_MIN_VALUE = double.MinValue;
+		public const double DOUBLE_MAX_VALUE = double.MaxValue;
+		public const double DOUBLE_EPSILON = 2.220446049250313081e-16;
 
         public static float InterpolateClamped(float x, float x0, float x1, float y0, float y1)
         {
@@ -100,22 +108,98 @@ namespace GenericCode
 
         public static int Min(params int[] values)
         {
-            return Mathf.Min(values);
+            int result = INT_MAX_VALUE;
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                int currentResult = values[i];
+                if (currentResult < result)
+                {
+                    result = currentResult;
+                }
+            }
+
+            return result;
         }
 
         public static float Min(params float[] values)
         {
-            return Mathf.Min(values);
+            float result = FLOAT_MAX_VALUE;
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                float currentResult = values[i];
+                if (currentResult < result)
+                {
+                    result = currentResult;
+                }
+            }
+
+            return result;
+        }
+
+        public static double Min(params double[] values)
+        {
+            double result = DOUBLE_MAX_VALUE;
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                double currentResult = values[i];
+                if (currentResult < result)
+                {
+                    result = currentResult;
+                }
+            }
+
+            return result;
         }
 
         public static int Max(params int[] values)
         {
-            return Mathf.Max(values);
+            int result = INT_MIN_VALUE;
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                int currentResult = values[i];
+                if (currentResult > result)
+                {
+                    result = currentResult;
+                }
+            }
+
+            return result;
         }
 
         public static float Max(params float[] values)
         {
-            return Mathf.Max(values);
+            float result = FLOAT_MIN_VALUE;
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                float currentResult = values[i];
+                if (currentResult > result)
+                {
+                    result = currentResult;
+                }
+            }
+
+            return result;
+        }
+
+        public static double Max(params double[] values)
+        {
+            double result = DOUBLE_MIN_VALUE;
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                double currentResult = values[i];
+                if (currentResult > result)
+                {
+                    result = currentResult;
+                }
+            }
+
+            return result;
         }
 
         public static int RoundToInt(float f)
@@ -143,9 +227,24 @@ namespace GenericCode
             return Mathf.Clamp01(value);
         }
 
-        public static float Floor(float v)
+        public static float Floor(float f)
         {
-            return Mathf.Floor(v);
+            if (f < 0.0f)
+            {
+                return (int)f - 1;
+            }
+
+            return (int)f;
+        }
+
+        public static float Floor(double d)
+        {
+            if (d < 0.0)
+            {
+                return (int)d - 1;
+            }
+
+            return (int)d;
         }
 
         public static float Deg2Rad()

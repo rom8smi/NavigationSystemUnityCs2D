@@ -76,7 +76,7 @@ namespace TriangulationNavigation
 
         static Float2 GetPoint(int i, Delaunator del)
         {
-            return new Float2(del.coords[i * 2], del.coords[i * 2 + 1]);
+            return new Float2((float)del.coords[i * 2], (float)del.coords[i * 2 + 1]);
         }
     }
 }
