@@ -19,5 +19,6 @@ namespace TriangulationNavigation
         public float remainingPathDistance;
         public int pathMovementFailuresCount;
         public float density;
+        public bool externalSpeedFlag;
     }
 }

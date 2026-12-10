@@ -69,12 +69,14 @@ namespace TriangulationNavigation
                 CreateObstacle();
             }
 
-            for (int i = 0; i < dynamicObstacles.Count; i++)
+            int dynamicObstaclesCount = dynamicObstacles.Count;
+            for (int i = 0; i < dynamicObstaclesCount; i++)
             {
                 dynamicObstacles[i].remainingTime -= deltaTime;
                 if (dynamicObstacles[i].remainingTime < 0.0f)
                 {
                     RemoveObstacle(dynamicObstacles[i].obstacleIndex);
+                    dynamicObstaclesCount--;
                     i--;
                 }
             }
@@ -105,7 +107,7 @@ namespace TriangulationNavigation
             float rotation = 0.0f;
             if (randomizeRotation)
             {
-                rotation = random.next_float(0.0f, 2.0f * Mathf.PI);
+                rotation = random.next_float(0.0f, 2.0f * MathUtils.PI);
             }
 
             RectangularObstacle rectangularObstacle = new RectangularObstacle
@@ -129,14 +131,13 @@ namespace TriangulationNavigation
 
             if (bounds.IsInside(rectangularObstacle.center) && !obstaclesKdTree.Intersects(obstacle, obstacles))
             {
-                Quaternion quaternion = Quaternion.Euler(0.0f, -rotation * Mathf.Rad2Deg, 0.0f);
+                Quaternion quaternion = Quaternion.Euler(0.0f, -rotation * MathUtils.Rad2Deg(), 0.0f);
                 GameObject obstacleInstance = Instantiate(obstaclePrefab, new Vector3(x, 0.0f, y), quaternion);
                 obstacleInstance.transform.localScale = new Vector3(dx, 1.0f, dy);
 
                 obstacles.Add(obstacle);
 
-                NavigationSystemComponent.active.navigationSystem.navMesh.Create(obstacles, worldSize);
-                NavigationSystemComponent.active.navigationSystem.navMeshDrawer.CreateNavMeshSurfaceDrawer(NavigationSystemComponent.active.navigationSystem.navMesh);
+                NavigationSystemComponent.active.navigationSystem.CreateNavMesh(obstacles, worldSize);
 
                 NavigationSystemComponent.active.navigationSystem.pathfinding.CreateNodes(NavigationSystemComponent.active.navigationSystem.navMesh);
 
@@ -162,24 +163,18 @@ namespace TriangulationNavigation
             Destroy(obstacleGameObjects[index]);
             obstacleGameObjects.RemoveAt(index);
 
-            for (int i = index; i < dynamicObstacles.Count; i++)
+            int dynamicObstaclesCount = dynamicObstacles.Count;
+            for (int i = index; i < dynamicObstaclesCount; i++)
             {
                 dynamicObstacles[i].obstacleIndex--;
             }
 
             float worldSize = NavigationSystemComponent.active.worldSize;
-            NavigationSystemComponent.active.navigationSystem.navMesh.Create(obstacles, worldSize);
-            NavigationSystemComponent.active.navigationSystem.navMeshDrawer.CreateNavMeshSurfaceDrawer(NavigationSystemComponent.active.navigationSystem.navMesh);
+            NavigationSystemComponent.active.navigationSystem.CreateNavMesh(obstacles, worldSize);
 
             NavigationSystemComponent.active.navigationSystem.pathfinding.CreateNodes(NavigationSystemComponent.active.navigationSystem.navMesh);
 
             obstaclesKdTree.Build(obstacles);
         }
-    }
-
-    public class DynamicObstacle
-    {
-        public int obstacleIndex;
-        public float remainingTime;
     }
 }

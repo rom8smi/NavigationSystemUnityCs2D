@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using DelaunatorSharp;
 using GenericCode;
-using UnityEngine;
 
 namespace TriangulationNavigation
 {
@@ -33,7 +32,6 @@ namespace TriangulationNavigation
         public void MoveAgents(
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<Transform> agentTransforms,
             List<List<int>> agentNeighbours,
             List<int> agentNeighbourCounts,
             List<AgentType> agentTypes,
@@ -62,7 +60,7 @@ namespace TriangulationNavigation
                 }
             }
 
-            CalculateVelocitiesFromNeighbours(agents, agentPositions, agentTransforms, agentNeighbours, agentNeighbourCounts, agentTypes, navMesh, deltaTime);
+            CalculateVelocitiesFromNeighbours(agents, agentPositions, agentNeighbours, agentNeighbourCounts, agentTypes, navMesh, deltaTime);
         }
 
         public void CalculatePathVelocities(
@@ -70,7 +68,8 @@ namespace TriangulationNavigation
             List<Float2> agentPositions,
             NavMesh navMesh)
         {
-            for (int i = 0; i < agents.Count; i++)
+            int agentsCount = agents.Count;
+            for (int i = 0; i < agentsCount; i++)
             {
                 agents[i].pathVelocity = FollowPath(agentPositions[i], agents[i], navMesh);
             }
@@ -83,18 +82,20 @@ namespace TriangulationNavigation
             List<int> agentNeighbourCounts,
             float largestAgentRadius)
         {
-            for (int i = 0; i < agentNeighbourCounts.Count; i++)
+            int agentNeighbourCountsSize = agentNeighbourCounts.Count;
+            for (int i = 0; i < agentNeighbourCountsSize; i++)
             {
                 agentNeighbourCounts[i] = 0;
             }
 
             float maxNeighbourDistanceSquare = 4.0f * largestAgentRadius * largestAgentRadius;
 
-            for (int i = 0; i < agents.Count; i++)
+            int agentsCount = agents.Count;
+            for (int i = 0; i < agentsCount; i++)
             {
                 Float2 agentPosition = agentPositions[i];
 
-                for (int j = i + 1; j < agents.Count; j++)
+                for (int j = i + 1; j < agentsCount; j++)
                 {
                     Float2 relative = agentPosition - agentPositions[j];
                     float distanceSquare = relative.LengthSquared();
@@ -125,7 +126,7 @@ namespace TriangulationNavigation
                 }
             }
 
-            for (int i = 0; i < agentNeighbourCounts.Count; i++)
+            for (int i = 0; i < agentNeighbourCountsSize; i++)
             {
                 if (agentNeighbours[i].Count > agentNeighbourCounts[i] + 2)
                 {
@@ -138,7 +139,8 @@ namespace TriangulationNavigation
             List<List<int>> agentNeighbours,
             List<int> agentNeighbourCounts)
         {
-            for (int i = 0; i < agentNeighbourCounts.Count; i++)
+            int agentNeighbourCountsSize = agentNeighbourCounts.Count;
+            for (int i = 0; i < agentNeighbourCountsSize; i++)
             {
                 agentNeighbourCounts[i] = 0;
             }
@@ -173,7 +175,7 @@ namespace TriangulationNavigation
                 }
             }
 
-            for (int i = 0; i < agentNeighbourCounts.Count; i++)
+            for (int i = 0; i < agentNeighbourCountsSize; i++)
             {
                 if (agentNeighbours[i].Count > agentNeighbourCounts[i] + 2)
                 {
@@ -194,7 +196,8 @@ namespace TriangulationNavigation
             List<int> radialAgentCounts = new List<int>();
             List<KDTree2D> radialKdTrees = new List<KDTree2D>();
 
-            for (int i = 0; i < agentTypes.Count; i++)
+            int agentTypesCount = agentTypes.Count;
+            for (int i = 0; i < agentTypesCount; i++)
             {
                 radialAgentIndices.Add(new List<int>());
                 radialAgentPositions.Add(new List<Float2>());
@@ -202,7 +205,8 @@ namespace TriangulationNavigation
                 radialKdTrees.Add(null);
             }
 
-            for (int i = 0; i < agents.Count; i++)
+            int agentsCount = agents.Count;
+            for (int i = 0; i < agentsCount; i++)
             {
                 int agentTypeIndex = agents[i].agentTypeIndex;
                 radialAgentIndices[agentTypeIndex].Add(i);
@@ -210,7 +214,7 @@ namespace TriangulationNavigation
                 radialAgentCounts[agentTypeIndex]++;
             }
 
-            for (int i = 0; i < agentTypes.Count; i++)
+            for (int i = 0; i < agentTypesCount; i++)
             {
                 if (radialAgentCounts[i] > 0)
                 {
@@ -218,21 +222,22 @@ namespace TriangulationNavigation
                 }
             }
 
-            for (int i = 0; i < agentNeighbourCounts.Count; i++)
+            int agentNeighbourCountsSize = agentNeighbourCounts.Count;
+            for (int i = 0; i < agentNeighbourCountsSize; i++)
             {
                 agentNeighbourCounts[i] = 0;
             }
 
             List<int> relativeNeighbours = new List<int>();
 
-            for (int i = 0; i < agents.Count; i++)
+            for (int i = 0; i < agentsCount; i++)
             {
                 Float2 agentPosition = agentPositions[i];
                 Float2 avoidanceVelocity = Float2.Zero();
                 int agentTypeIndex = agents[i].agentTypeIndex;
                 float radius = agentTypes[agentTypeIndex].radius;
 
-                for (int j = 0; j < agentTypes.Count; j++)
+                for (int j = 0; j < agentTypesCount; j++)
                 {
                     if (radialAgentCounts[j] > 0)
                     {
@@ -246,7 +251,8 @@ namespace TriangulationNavigation
                         relativeNeighbours.Clear();
                         radialKdTrees[j].FindNearestsBall(agentPosition, radiiSum, relativeNeighbours);
 
-                        for (int k = 0; k < relativeNeighbours.Count; k++)
+                        int relativeNeighboursCount = relativeNeighbours.Count;
+                        for (int k = 0; k < relativeNeighboursCount; k++)
                         {
                             int relativeNeighbour = relativeNeighbours[k];
                             int neighbour = radialAgentIndices[j][relativeNeighbour];
@@ -273,14 +279,14 @@ namespace TriangulationNavigation
         public void CalculateVelocitiesFromNeighbours(
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<Transform> agentTransforms,
             List<List<int>> agentNeighbours,
             List<int> agentNeighbourCounts,
             List<AgentType> agentTypes,
             NavMesh navMesh,
             float deltaTime)
         {
-            for (int i = 0; i < agents.Count; i++)
+            int agentsCount = agents.Count;
+            for (int i = 0; i < agentsCount; i++)
             {
                 Float2 agentPosition = agentPositions[i];
                 Float2 avoidanceVelocity = Float2.Zero();
@@ -344,7 +350,7 @@ namespace TriangulationNavigation
 
                 if (!agentTypes[agentTypeIndex].isStatic)
                 {
-                    CalculateFinalVelocities(agents, agentPositions, agentTransforms, deltaTime, navMesh, i);
+                    CalculateFinalVelocities(agents, agentPositions, deltaTime, navMesh, i);
                 }
             }
         }
@@ -352,7 +358,6 @@ namespace TriangulationNavigation
         void CalculateFinalVelocities(
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<Transform> agentTransforms,
             float deltaTime,
             NavMesh navMesh,
             int i)
@@ -385,7 +390,6 @@ namespace TriangulationNavigation
             }
             agents[i].finalVelocity = finalVelocity;
             agentPositions[i] += finalVelocity;
-            agentTransforms[i].position = new Vector3(agentPositions[i].x, 0f, agentPositions[i].y);
         }
 
         void FindNearestsBall(
@@ -402,7 +406,8 @@ namespace TriangulationNavigation
 
             List<int> visited = new List<int>();
 
-            for (int i = 0; i < allNeighbours[point].Count; i++)
+            int pointNeighboursCount = allNeighbours[point].Count;
+            for (int i = 0; i < pointNeighboursCount; i++)
             {
                 int neighbour = allNeighbours[point][i];
                 openSet.Add(neighbour);
@@ -423,7 +428,8 @@ namespace TriangulationNavigation
                         relativeNeighboursDistSqr.Add(sqrDistance);
                     }
 
-                    for (int i = 0; i < allNeighbours[neighbour].Count; i++)
+                    int neighbourNeighboursCount = allNeighbours[neighbour].Count;
+                    for (int i = 0; i < neighbourNeighboursCount; i++)
                     {
                         int neighbourOfNeighbour = allNeighbours[neighbour][i];
                         if (!allVisited[neighbourOfNeighbour])
@@ -438,7 +444,8 @@ namespace TriangulationNavigation
                 openSet.RemoveAt(openSet.Count - 1);
             }
 
-            for (int i = 0; i < visited.Count; i++)
+            int visitedCount = visited.Count;
+            for (int i = 0; i < visitedCount; i++)
             {
                 allVisited[visited[i]] = false;
             }
@@ -448,7 +455,8 @@ namespace TriangulationNavigation
         {
             int repathsCount = 0;
 
-            for (int i = 0; i < agents.Count; i++)
+            int agentsCount = agents.Count;
+            for (int i = 0; i < agentsCount; i++)
             {
                 findPathsIndex++;
                 if (findPathsIndex >= agents.Count)

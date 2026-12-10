@@ -16,6 +16,7 @@ namespace TriangulationNavigation
         public float worldSize;
 
         GizmoDrawer gizmoDrawer;
+        NavMeshDrawer navMeshDrawer;
 
         public bool displayNavmeshGizmos;
         public bool displayFunnelGizmos;
@@ -50,14 +51,15 @@ namespace TriangulationNavigation
             navigationSystem.use_debug_agents_mover = useDebugAgentsMover;
 
             gizmoDrawer = new GizmoDrawer();
+            navMeshDrawer = new NavMeshDrawer();
 
             List<Obstacle> obstacles = GetObstacles(worldSize);
             AddRandomObstacles(obstacles);
             AddChainedObstacles(obstacles);
 
             navigationSystem.obstacles = obstacles;
-            navigationSystem.navMesh.Create(obstacles, worldSize);
-            navigationSystem.navMeshDrawer.CreateNavMeshSurfaceDrawer(navigationSystem.navMesh);
+            navigationSystem.CreateNavMesh(obstacles, worldSize);
+            UpdateNavMeshDrawer();
 
             navigationSystem.pathfinding.CreateNodes(navigationSystem.navMesh);
 
@@ -103,14 +105,39 @@ namespace TriangulationNavigation
 
                     for (int i = 0; i < iUpdates; i++)
                     {
-                        navigationSystem.Update(agentTransforms, RuntimeConstants.deltaTime);
+                        navigationSystem.Update(RuntimeConstants.deltaTime);
                     }
 
+                    ApplyAgentPositions();
                     fUpdates -= iUpdates;
                 }
             }
 
-            navigationSystem.navMeshDrawer.DrawSurface(navMeshSurfaceMaterial, displayNavmeshGizmos);
+            UpdateNavMeshDrawer();
+            navMeshDrawer.DrawSurface(navMeshSurfaceMaterial, displayNavmeshGizmos);
+        }
+
+        void ApplyAgentPositions()
+        {
+            int agentsCount = navigationSystem.agents.Count;
+            for (int i = 0; i < agentsCount; i++)
+            {
+                int agentTypeIndex = navigationSystem.agents[i].agentTypeIndex;
+                if (!navigationSystem.agentTypes[agentTypeIndex].isStatic)
+                {
+                    Float2 position = navigationSystem.agentPositions[i];
+                    agentTransforms[i].position = new Vector3(position.x, 0f, position.y);
+                }
+            }
+        }
+
+        void UpdateNavMeshDrawer()
+        {
+            if (navigationSystem.navMeshUpdated)
+            {
+                navMeshDrawer.CreateNavMeshSurfaceDrawer(navigationSystem.navMesh);
+                navigationSystem.navMeshUpdated = false;
+            }
         }
 
         public void AddAgentTransform(Transform agentTransform, int agentTypeIndex, Float2 targetPosition)
@@ -192,7 +219,8 @@ namespace TriangulationNavigation
                 maxY = 0.5f * worldSize,
             };
 
-            for (int i = 0; i < allCorners.Count; i++)
+            int allCornersCount = allCorners.Count;
+            for (int i = 0; i < allCornersCount; i++)
             {
                 Obstacle obstacle = ObstacleUtils.Create(allCorners[i], bounds, 2.0f * worldSize, isObstacleWalkable[i]);
                 obstacles.Add(obstacle);
@@ -209,7 +237,8 @@ namespace TriangulationNavigation
             if (obstaclesSpawner != null)
             {
                 List<Obstacle> additionalObstacles = obstaclesSpawner.CreateObstacles(worldSize, navigationSystem.largestAgentRadius);
-                for (int i = 0; i < additionalObstacles.Count; i++)
+                int additionalObstaclesCount = additionalObstacles.Count;
+                for (int i = 0; i < additionalObstaclesCount; i++)
                 {
                     obstacles.Add(additionalObstacles[i]);
                 }
@@ -223,7 +252,8 @@ namespace TriangulationNavigation
             if (obstaclesSpawner != null)
             {
                 List<Obstacle> additionalObstacles = obstaclesSpawner.CreateObstacles(worldSize);
-                for (int i = 0; i < additionalObstacles.Count; i++)
+                int additionalObstaclesCount = additionalObstacles.Count;
+                for (int i = 0; i < additionalObstaclesCount; i++)
                 {
                     obstacles.Add(additionalObstacles[i]);
                 }
@@ -237,11 +267,11 @@ namespace TriangulationNavigation
                 return;
             }
 
-            if (navigationSystem.navMeshDrawer != null)
+            if (navMeshDrawer != null)
             {
-                navigationSystem.navMeshDrawer.DrawNavMesh(navigationSystem.navMesh, displayNavmeshGizmos, displayUnwalkableEdges, cameraScaleMultiplier);
-                navigationSystem.navMeshDrawer.DrawNavMeshFunnelsGraph(navigationSystem.navMesh, navigationSystem.pathfinding, displayFunnelGizmos, displayFunnelPointNumbers, cameraScaleMultiplier);
-                navigationSystem.navMeshDrawer.DrawObstaclePushDirections(navigationSystem.navMesh, drawPushDirections, pushDirectionsDisplayPosition, pushDirectionsDisplaySize);
+                navMeshDrawer.DrawNavMesh(navigationSystem.navMesh, displayNavmeshGizmos, displayUnwalkableEdges, cameraScaleMultiplier);
+                navMeshDrawer.DrawNavMeshFunnelsGraph(navigationSystem.navMesh, navigationSystem.pathfinding, displayFunnelGizmos, displayFunnelPointNumbers, cameraScaleMultiplier);
+                navMeshDrawer.DrawObstaclePushDirections(navigationSystem.navMesh, drawPushDirections, pushDirectionsDisplayPosition, pushDirectionsDisplaySize);
                 gizmoDrawer.DrawAgentsGizmos(showPaths, agentTransforms, navigationSystem.agents);
             }
 
@@ -257,19 +287,21 @@ namespace TriangulationNavigation
 
         void DrawPointNumbers()
         {
-            for (int i = 0; i < navigationSystem.navMesh.allPoints.Count; i++)
+            int allPointsCount = navigationSystem.navMesh.allPoints.Count;
+            for (int i = 0; i < allPointsCount; i++)
             {
                 Float2 pos2d = navigationSystem.navMesh.allPoints[i];
-                navigationSystem.navMeshDrawer.DrawNumber(pos2d, i, cameraScaleMultiplier);
+                navMeshDrawer.DrawNumber(pos2d, i, cameraScaleMultiplier);
             }
         }
 
         void DrawTriangleNumbers()
         {
-            for (int i = 0; i < navigationSystem.navMesh.allTriangleCentroids.Count; i++)
+            int allTriangleCentroidsCount = navigationSystem.navMesh.allTriangleCentroids.Count;
+            for (int i = 0; i < allTriangleCentroidsCount; i++)
             {
                 Float2 pos2d = navigationSystem.navMesh.allTriangleCentroids[i];
-                navigationSystem.navMeshDrawer.DrawNumber(pos2d, i, cameraScaleMultiplier);
+                navMeshDrawer.DrawNumber(pos2d, i, cameraScaleMultiplier);
             }
         }
     }

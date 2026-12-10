@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using TriangulationNavigation;
+using GenericCode;
 
-namespace GenericCode
+namespace TriangulationNavigation
 {
     public static class ObstacleUtils
     {
@@ -19,7 +19,8 @@ namespace GenericCode
             obstacle.isCornerIntersectingWithWorldBounds = new List<bool>();
             obstacle.nSplits = new List<int>();
 
-            for (int i = 0; i < obstacle.obstacleCorners.Count; i++)
+            int obstacleCornersCount = obstacle.obstacleCorners.Count;
+            for (int i = 0; i < obstacleCornersCount; i++)
             {
                 obstacle.isCornerIntersectingWithWorldBounds.Add(false);
             }
@@ -29,9 +30,9 @@ namespace GenericCode
             Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, p_worldBounds.minX, -0.5f * MathUtils.PI, clip_line_length);
             Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, -p_worldBounds.maxX, 0.5f * MathUtils.PI, clip_line_length);
 
-            int obstacleCornersCount = obstacle.obstacleCorners.Count;
+            obstacleCornersCount = obstacle.obstacleCorners.Count;
 
-            for (int i = 0; i < obstacle.obstacleCorners.Count; i++)
+            for (int i = 0; i < obstacleCornersCount; i++)
             {
                 obstacle.nSplits.Add(minSplits);
             }
@@ -137,7 +138,8 @@ namespace GenericCode
             p_obstacleCorners.Clear();
             p_isCornerIntersectingWithWorldBounds.Clear();
 
-            for (int i = 0; i < potentialCorners.Count; i++)
+            int potentialCornersCount = potentialCorners.Count;
+            for (int i = 0; i < potentialCornersCount; i++)
             {
                 if (potentialCorners[i].x > minX || (potentialIntersectionPoints[i] && !potentialOldIntersectionPoints[i]))
                 {
@@ -198,6 +200,20 @@ namespace GenericCode
             }
 
             return false;
+        }
+
+        public static void RectangleWithOffset(
+            float width,
+            float height,
+            Float2 offset,
+            List<Float2> rectangle)
+        {
+            rectangle.Resize(4);
+
+            rectangle[0] = offset + new Float2(-width, -height);
+            rectangle[1] = offset + new Float2(width, -height);
+            rectangle[2] = offset + new Float2(width, height);
+            rectangle[3] = offset + new Float2(-width, height);
         }
     }
 }

@@ -40,15 +40,18 @@
     <Analyzer Include="/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Tools/Unity.SourceGenerators/Unity.Properties.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DynamicObstacle.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/AgentMonobehaviour.cs" />
      <Compile Include="Assets/Scripts/Math/DuplicateUtils.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Tests/NearestWalkablePositionTests.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/Constrainautor/ConstraintEdge.cs" />
      <Compile Include="Assets/Scripts/NavMesh/GetNearestWalkablePositionResult.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Tests/PathTests.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/PathfindingNode.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/AgentsCentralPassageSpawner.cs" />
      <Compile Include="Assets/Scripts/NavMesh/AgentType.cs" />
      <Compile Include="Assets/Scripts/NavMesh/BowyerWatson/Edge.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/Constrainautor/Constrainautor.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Obstacle.cs" />
      <Compile Include="Assets/Scripts/NavMesh/BowyerWatson/Point.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/ChainedObstaclesSpawner.cs" />
@@ -64,7 +67,6 @@
      <Compile Include="Assets/Scripts/NavMesh/Tests/LineSegmentIntersectionThreeTests.cs" />
      <Compile Include="Assets/Scripts/Math/MathUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/LineSegmentIntersectionTests.cs" />
-     <Compile Include="Assets/Scripts/Math/ObstacleUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Pathfinding.cs" />
      <Compile Include="Assets/Scripts/NavMesh/RectangularObstacle.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DelaunatorValidator.cs" />
@@ -77,7 +79,6 @@
      <Compile Include="Assets/Scripts/NavMesh/Delaunator/DelaunatorStatistics.cs" />
      <Compile Include="Assets/Scripts/Math/KdTree2D.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/GridNeighbours.cs" />
-     <Compile Include="Assets/Scripts/Constrainautor/BoolSet.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/TriangleSearchTests.cs" />
      <Compile Include="Assets/Scripts/NavMesh/BowyerWatson/Triangle.cs" />
      <Compile Include="Assets/Scripts/Math/Random.cs" />
@@ -96,7 +97,6 @@
      <Compile Include="Assets/Scripts/GridNavigation/AgentsCentralPassageSpawner.cs" />
      <Compile Include="Assets/Scripts/Math/RuntimeConstants.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/ManualAgentController.cs" />
-     <Compile Include="Assets/Scripts/Constrainautor/Constrainautor.cs" />
      <Compile Include="Assets/Scripts/Math/VectorUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/UnionPolygonFinderTests.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomObstaclesSpawner.cs" />
@@ -112,13 +112,13 @@
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/WalkableObstacleMonobehaviour.cs" />
      <Compile Include="Assets/Scripts/NavMesh/TriangulationGridSearch.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/CameraController.cs" />
-     <Compile Include="Assets/Scripts/Constrainautor/ConstraintEdge.cs" />
      <Compile Include="Assets/Scripts/Math/ListUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomDynamicAgentsSpawner.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/LineSegmentIntersectionTwoTests.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Heap.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomDynamicObstaclesSpawner.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Delaunator/Triangle.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/Constrainautor/BoolSet.cs" />
      <Compile Include="Assets/Scripts/NavMesh/AABB.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/NodeEdge.cs" />
      <Compile Include="Assets/Scripts/Math/HeapSort.cs" />
@@ -129,6 +129,7 @@
      <Compile Include="Assets/Scripts/NavMesh/NavMeshDrawer.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/AgentsRandomSpawner.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/NavigationSystem.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/ObstacleUtils.cs" />
      <Compile Include="Assets/Scripts/Math/RandomUtils.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/PenaltyObstacle.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/AgentColorCoder.cs" />
