@@ -51,7 +51,7 @@ namespace TriangulationNavigation
 
         public void DrawSurface(Material navMeshSurfaceMaterial, bool displayNavmeshGizmos)
         {
-            if (displayNavmeshGizmos)
+            if (displayNavmeshGizmos && navMeshSurface != null && navMeshSurface.vertexCount > 0)
             {
                 Graphics.DrawMesh(navMeshSurface, Vector3.zero, Quaternion.identity, navMeshSurfaceMaterial, 0);
             }

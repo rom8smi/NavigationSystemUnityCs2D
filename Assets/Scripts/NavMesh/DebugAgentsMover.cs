@@ -17,7 +17,6 @@ namespace TriangulationNavigation
             AgentsMover agentsMover,
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<Transform> agentTransforms,
             List<List<int>> agentNeighbours,
             List<int> agentNeighbourCounts,
             List<AgentType> agentTypes,
@@ -60,7 +59,7 @@ namespace TriangulationNavigation
 
             float t4 = (float)sw.Elapsed.TotalMilliseconds;
 
-            agentsMover.CalculateVelocitiesFromNeighbours(agents, agentPositions, agentTransforms, agentNeighbours, agentNeighbourCounts, agentTypes, navMesh, deltaTime);
+            agentsMover.CalculateVelocitiesFromNeighbours(agents, agentPositions, agentNeighbours, agentNeighbourCounts, agentTypes, navMesh, deltaTime);
 
             float t5 = (float)sw.Elapsed.TotalMilliseconds;
 

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using UnityEngine;
 using GenericCode;
 
 namespace TriangulationNavigation
@@ -11,8 +10,7 @@ namespace TriangulationNavigation
         public AgentsMover agentsMover;
         public DebugAgentsMover debugAgentsMover;
         public bool use_debug_agents_mover;
-
-        public NavMeshDrawer navMeshDrawer;
+        public bool navMeshUpdated;
 
         public List<Agent> agents;
         public List<Float2> agentPositions;
@@ -31,7 +29,7 @@ namespace TriangulationNavigation
             agentTypes = p_agentTypes;
 
             navMesh = new NavMesh();
-            navMeshDrawer = new NavMeshDrawer();
+            navMeshUpdated = false;
             debugAgentsMover = new DebugAgentsMover();
 
             pathfinding = new Pathfinding();
@@ -49,7 +47,19 @@ namespace TriangulationNavigation
             }
         }
 
-        public void Update(List<Transform> agentTransforms, float deltaTime)
+        public void CreateNavMesh(List<Obstacle> p_obstacles, float worldSize)
+        {
+            navMesh.Create(p_obstacles, worldSize);
+            navMeshUpdated = true;
+        }
+
+        public void CreateNavMesh(List<Obstacle> p_obstacles, AABB p_bounds)
+        {
+            navMesh.Create(p_obstacles, p_bounds);
+            navMeshUpdated = true;
+        }
+
+        public void Update(float deltaTime)
         {
             if (use_debug_agents_mover)
             {
@@ -57,7 +67,6 @@ namespace TriangulationNavigation
                     agentsMover,
                     agents,
                     agentPositions,
-                    agentTransforms,
                     agentNeighbours,
                     agentNeighbourCounts,
                     agentTypes,
@@ -71,7 +80,6 @@ namespace TriangulationNavigation
                 agentsMover.MoveAgents(
                     agents,
                     agentPositions,
-                    agentTransforms,
                     agentNeighbours,
                     agentNeighbourCounts,
                     agentTypes,

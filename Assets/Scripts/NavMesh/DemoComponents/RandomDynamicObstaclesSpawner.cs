@@ -135,8 +135,7 @@ namespace TriangulationNavigation
 
                 obstacles.Add(obstacle);
 
-                NavigationSystemComponent.active.navigationSystem.navMesh.Create(obstacles, worldSize);
-                NavigationSystemComponent.active.navigationSystem.navMeshDrawer.CreateNavMeshSurfaceDrawer(NavigationSystemComponent.active.navigationSystem.navMesh);
+                NavigationSystemComponent.active.navigationSystem.CreateNavMesh(obstacles, worldSize);
 
                 NavigationSystemComponent.active.navigationSystem.pathfinding.CreateNodes(NavigationSystemComponent.active.navigationSystem.navMesh);
 
@@ -168,8 +167,7 @@ namespace TriangulationNavigation
             }
 
             float worldSize = NavigationSystemComponent.active.worldSize;
-            NavigationSystemComponent.active.navigationSystem.navMesh.Create(obstacles, worldSize);
-            NavigationSystemComponent.active.navigationSystem.navMeshDrawer.CreateNavMeshSurfaceDrawer(NavigationSystemComponent.active.navigationSystem.navMesh);
+            NavigationSystemComponent.active.navigationSystem.CreateNavMesh(obstacles, worldSize);
 
             NavigationSystemComponent.active.navigationSystem.pathfinding.CreateNodes(NavigationSystemComponent.active.navigationSystem.navMesh);
 

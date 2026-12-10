@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using DelaunatorSharp;
 using GenericCode;
-using UnityEngine;
 
 namespace TriangulationNavigation
 {
@@ -33,7 +32,6 @@ namespace TriangulationNavigation
         public void MoveAgents(
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<Transform> agentTransforms,
             List<List<int>> agentNeighbours,
             List<int> agentNeighbourCounts,
             List<AgentType> agentTypes,
@@ -62,7 +60,7 @@ namespace TriangulationNavigation
                 }
             }
 
-            CalculateVelocitiesFromNeighbours(agents, agentPositions, agentTransforms, agentNeighbours, agentNeighbourCounts, agentTypes, navMesh, deltaTime);
+            CalculateVelocitiesFromNeighbours(agents, agentPositions, agentNeighbours, agentNeighbourCounts, agentTypes, navMesh, deltaTime);
         }
 
         public void CalculatePathVelocities(
@@ -273,7 +271,6 @@ namespace TriangulationNavigation
         public void CalculateVelocitiesFromNeighbours(
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<Transform> agentTransforms,
             List<List<int>> agentNeighbours,
             List<int> agentNeighbourCounts,
             List<AgentType> agentTypes,
@@ -344,7 +341,7 @@ namespace TriangulationNavigation
 
                 if (!agentTypes[agentTypeIndex].isStatic)
                 {
-                    CalculateFinalVelocities(agents, agentPositions, agentTransforms, deltaTime, navMesh, i);
+                    CalculateFinalVelocities(agents, agentPositions, deltaTime, navMesh, i);
                 }
             }
         }
@@ -352,7 +349,6 @@ namespace TriangulationNavigation
         void CalculateFinalVelocities(
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<Transform> agentTransforms,
             float deltaTime,
             NavMesh navMesh,
             int i)
@@ -385,7 +381,6 @@ namespace TriangulationNavigation
             }
             agents[i].finalVelocity = finalVelocity;
             agentPositions[i] += finalVelocity;
-            agentTransforms[i].position = new Vector3(agentPositions[i].x, 0f, agentPositions[i].y);
         }
 
         void FindNearestsBall(

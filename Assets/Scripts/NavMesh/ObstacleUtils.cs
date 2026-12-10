@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using TriangulationNavigation;
+using GenericCode;
 
-namespace GenericCode
+namespace TriangulationNavigation
 {
     public static class ObstacleUtils
     {
@@ -198,6 +198,20 @@ namespace GenericCode
             }
 
             return false;
+        }
+
+        public static void RectangleWithOffset(
+            float width,
+            float height,
+            Float2 offset,
+            List<Float2> rectangle)
+        {
+            rectangle.Resize(4);
+
+            rectangle[0] = offset + new Float2(-width, -height);
+            rectangle[1] = offset + new Float2(width, -height);
+            rectangle[2] = offset + new Float2(width, height);
+            rectangle[3] = offset + new Float2(-width, height);
         }
     }
 }
