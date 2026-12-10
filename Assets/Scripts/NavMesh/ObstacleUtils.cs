@@ -19,7 +19,8 @@ namespace TriangulationNavigation
             obstacle.isCornerIntersectingWithWorldBounds = new List<bool>();
             obstacle.nSplits = new List<int>();
 
-            for (int i = 0; i < obstacle.obstacleCorners.Count; i++)
+            int obstacleCornersCount = obstacle.obstacleCorners.Count;
+            for (int i = 0; i < obstacleCornersCount; i++)
             {
                 obstacle.isCornerIntersectingWithWorldBounds.Add(false);
             }
@@ -29,9 +30,9 @@ namespace TriangulationNavigation
             Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, p_worldBounds.minX, -0.5f * MathUtils.PI, clip_line_length);
             Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, -p_worldBounds.maxX, 0.5f * MathUtils.PI, clip_line_length);
 
-            int obstacleCornersCount = obstacle.obstacleCorners.Count;
+            obstacleCornersCount = obstacle.obstacleCorners.Count;
 
-            for (int i = 0; i < obstacle.obstacleCorners.Count; i++)
+            for (int i = 0; i < obstacleCornersCount; i++)
             {
                 obstacle.nSplits.Add(minSplits);
             }
@@ -137,7 +138,8 @@ namespace TriangulationNavigation
             p_obstacleCorners.Clear();
             p_isCornerIntersectingWithWorldBounds.Clear();
 
-            for (int i = 0; i < potentialCorners.Count; i++)
+            int potentialCornersCount = potentialCorners.Count;
+            for (int i = 0; i < potentialCornersCount; i++)
             {
                 if (potentialCorners[i].x > minX || (potentialIntersectionPoints[i] && !potentialOldIntersectionPoints[i]))
                 {

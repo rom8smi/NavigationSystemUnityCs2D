@@ -21,7 +21,8 @@ namespace TriangulationNavigation
             List<int> meshTriangles = new List<int>();
             List<Vector3> meshNormals = new List<Vector3>();
 
-            for (int i = 0; i < triangles.Count; i++)
+            int trianglesCount = triangles.Count;
+            for (int i = 0; i < trianglesCount; i++)
             {
                 if (navMesh.trianglesWalkability[i] == -1)
                 {
@@ -63,14 +64,16 @@ namespace TriangulationNavigation
             {
                 Gizmos.color = new Color(0.05f, 0.05f, 0.05f, 1.0f);
 
-                for (int i = 0; i < navMesh.allPoints.Count; i++)
+                int allPointsCount = navMesh.allPoints.Count;
+                for (int i = 0; i < allPointsCount; i++)
                 {
                     Vector3 point = ToVector3(navMesh.allPoints[i]);
                     Gizmos.DrawCube(point, Vector3.one * 0.5f * cubeSizeMultiplier);
                 }
 
                 List<Edge> edges = navMesh.delaunator.GetEdges();
-                for (int i = 0; i < edges.Count; i++)
+                int edgesCount = edges.Count;
+                for (int i = 0; i < edgesCount; i++)
                 {
                     int edgeIndex = edges[i].index;
 
@@ -105,7 +108,8 @@ namespace TriangulationNavigation
             {
                 Gizmos.color = new Color(0.5f, 0.05f, 0.05f, 1.0f);
 
-                for (int i = 0; i < pathfinding.nodePositions.Count; i++)
+                int nodePositionsCount = pathfinding.nodePositions.Count;
+                for (int i = 0; i < nodePositionsCount; i++)
                 {
                     Vector3 point = ToVector3(pathfinding.nodePositions[i]);
                     Gizmos.DrawCube(point, Vector3.one * 0.5f * cameraScaleMultiplier);
@@ -116,9 +120,11 @@ namespace TriangulationNavigation
                     }
                 }
 
-                for(int i=0; i<pathfinding.nodeNeighbours.Count; i++)
+                int nodeNeighboursCount = pathfinding.nodeNeighbours.Count;
+                for (int i = 0; i < nodeNeighboursCount; i++)
                 {
-                    for(int j=0; j<pathfinding.nodeNeighbours[i].Count; j++)
+                    int currentNodeNeighboursCount = pathfinding.nodeNeighbours[i].Count;
+                    for (int j = 0; j < currentNodeNeighboursCount; j++)
                     {
                         int neighbourIndex = pathfinding.nodeNeighbours[i][j];
 
@@ -142,7 +148,8 @@ namespace TriangulationNavigation
                 Gizmos.color = new Color(0.05f, 0.05f, 0.05f, 1.0f);
                 float epsilon = 0.001f;
 
-                for (int i = 0; i < positions.Count; i++)
+                int positionsCount = positions.Count;
+                for (int i = 0; i < positionsCount; i++)
                 {
                     GetNearestWalkablePositionResult getNearestWalkablePositionResult = navMesh.GetNearestWalkablePosition(positions[i], epsilon);
 

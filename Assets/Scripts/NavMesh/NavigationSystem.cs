@@ -41,7 +41,8 @@ namespace TriangulationNavigation
             agentNeighbourCounts = new List<int>();
 
             largestAgentRadius = 0.0f;
-            for (int i = 0; i < agentTypes.Count; i++)
+            int agentTypesCount = agentTypes.Count;
+            for (int i = 0; i < agentTypesCount; i++)
             {
                 largestAgentRadius = MathUtils.Max(largestAgentRadius, agentTypes[i].radius);
             }

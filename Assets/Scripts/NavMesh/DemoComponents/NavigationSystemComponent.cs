@@ -219,7 +219,8 @@ namespace TriangulationNavigation
                 maxY = 0.5f * worldSize,
             };
 
-            for (int i = 0; i < allCorners.Count; i++)
+            int allCornersCount = allCorners.Count;
+            for (int i = 0; i < allCornersCount; i++)
             {
                 Obstacle obstacle = ObstacleUtils.Create(allCorners[i], bounds, 2.0f * worldSize, isObstacleWalkable[i]);
                 obstacles.Add(obstacle);
@@ -236,7 +237,8 @@ namespace TriangulationNavigation
             if (obstaclesSpawner != null)
             {
                 List<Obstacle> additionalObstacles = obstaclesSpawner.CreateObstacles(worldSize, navigationSystem.largestAgentRadius);
-                for (int i = 0; i < additionalObstacles.Count; i++)
+                int additionalObstaclesCount = additionalObstacles.Count;
+                for (int i = 0; i < additionalObstaclesCount; i++)
                 {
                     obstacles.Add(additionalObstacles[i]);
                 }
@@ -250,7 +252,8 @@ namespace TriangulationNavigation
             if (obstaclesSpawner != null)
             {
                 List<Obstacle> additionalObstacles = obstaclesSpawner.CreateObstacles(worldSize);
-                for (int i = 0; i < additionalObstacles.Count; i++)
+                int additionalObstaclesCount = additionalObstacles.Count;
+                for (int i = 0; i < additionalObstaclesCount; i++)
                 {
                     obstacles.Add(additionalObstacles[i]);
                 }
@@ -284,7 +287,8 @@ namespace TriangulationNavigation
 
         void DrawPointNumbers()
         {
-            for (int i = 0; i < navigationSystem.navMesh.allPoints.Count; i++)
+            int allPointsCount = navigationSystem.navMesh.allPoints.Count;
+            for (int i = 0; i < allPointsCount; i++)
             {
                 Float2 pos2d = navigationSystem.navMesh.allPoints[i];
                 navMeshDrawer.DrawNumber(pos2d, i, cameraScaleMultiplier);
@@ -293,7 +297,8 @@ namespace TriangulationNavigation
 
         void DrawTriangleNumbers()
         {
-            for (int i = 0; i < navigationSystem.navMesh.allTriangleCentroids.Count; i++)
+            int allTriangleCentroidsCount = navigationSystem.navMesh.allTriangleCentroids.Count;
+            for (int i = 0; i < allTriangleCentroidsCount; i++)
             {
                 Float2 pos2d = navigationSystem.navMesh.allTriangleCentroids[i];
                 navMeshDrawer.DrawNumber(pos2d, i, cameraScaleMultiplier);
