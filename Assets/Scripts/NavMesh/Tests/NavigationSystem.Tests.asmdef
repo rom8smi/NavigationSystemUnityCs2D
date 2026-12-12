@@ -1,0 +1,21 @@
+{
+    "name": "NavigationSystem.Tests",
+    "rootNamespace": "TriangulationNavigation",
+    "references": [
+        "NavigationSystem.Core",
+        "NavigationSystem.Demo",
+        "NavigationSystem.Math",
+        "NavigationSystem.Debug",
+        "NavigationSystem.File",
+        "NavigationSystem.BowyerWatson"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

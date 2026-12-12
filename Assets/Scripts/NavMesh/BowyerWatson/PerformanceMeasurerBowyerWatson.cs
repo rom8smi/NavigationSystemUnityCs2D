@@ -39,7 +39,9 @@ public class PerformanceMeasurerBowyerWatson : MonoBehaviour
 
             if (currentCount >= maxCount)
             {
+#if UNITY_EDITOR
                 UnityEditor.EditorApplication.isPlaying = false;
+#endif
             }
         }
     }
@@ -48,20 +50,20 @@ public class PerformanceMeasurerBowyerWatson : MonoBehaviour
     {
         string path = Path.Combine(Application.dataPath, fileName + ".txt");
 
-        if (!File.Exists(path))
+        if (!System.IO.File.Exists(path))
         {
             string createText = "# n dt" + Environment.NewLine;
-            File.WriteAllText(path, createText);
+            System.IO.File.WriteAllText(path, createText);
         }
 
         string appendText = currentCount + " " + lastTime + Environment.NewLine;
-        File.AppendAllText(path, appendText);
+        System.IO.File.AppendAllText(path, appendText);
     }
 
     void Overwrite()
     {
         string path = Path.Combine(Application.dataPath, fileName + ".txt");
         string createText = "# n dt" + Environment.NewLine;
-        File.WriteAllText(path, createText);
+        System.IO.File.WriteAllText(path, createText);
     }
 }

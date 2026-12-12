@@ -6,7 +6,7 @@ namespace TriangulationNavigation
 {
     public class TriangulationSearch
     {
-        KDTree2D kdtree;
+        KdTree2D kdtree;
         List<int> trianglesGrid;
 
         AABB triangulationBounds;
@@ -23,7 +23,7 @@ namespace TriangulationNavigation
             List<AABB> p_triangleBounds,
             List<Float2> p_triangleCentroids)
         {
-            kdtree = KDTree2D.MakeFromPoints(p_triangleCentroids.ToArray());
+            kdtree = KdTree2D.MakeFromPoints(p_triangleCentroids.ToArray());
             resolution = p_resolution;
             triangulationBounds = p_triangulationBounds;
 
@@ -111,7 +111,7 @@ namespace TriangulationNavigation
             List<Float2> p_triangleCentroids,
             bool d = false)
         {
-            int initialTriangle = kdtree.FindNearest(position);
+            int initialTriangle = kdtree.FindNearest(position).index;
             int t = FindTriangleForPointByWalking(position, initialTriangle, p_delaunator, p_delaunatorPoints, p_triangles, p_triangleBounds, p_triangleCentroids, d);
 
             if(d)

@@ -364,10 +364,10 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < paths.Count; i++)
             {
-                float currentLenth = PathUtils.CalculateTotalPathLength(paths[i].waypoints);
-                if (currentLenth < largestLength)
+                float currentLength = PathUtils.CalculateTotalPathLength(paths[i].waypoints);
+                if (currentLength < largestLength)
                 {
-                    largestLength = currentLenth;
+                    largestLength = currentLength;
                     shortestPath = paths[i];
                 }
             }

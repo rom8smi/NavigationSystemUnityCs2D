@@ -66,8 +66,8 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < n; i++)
             {   
-                Float2 center = VectorUtils.RangomInsideUnitCircle(random) * 40.0f * multiplier;
-                Float2 offset = VectorUtils.RangomInsideUnitCircle(random).Normalized() * 5f;
+                Float2 center = VectorUtils.RandomInsideUnitCircle(random) * 40.0f * multiplier;
+                Float2 offset = VectorUtils.RandomInsideUnitCircle(random).Normalized() * 5f;
 
                 Float2 start = center - offset;
                 Float2 end = center + offset;

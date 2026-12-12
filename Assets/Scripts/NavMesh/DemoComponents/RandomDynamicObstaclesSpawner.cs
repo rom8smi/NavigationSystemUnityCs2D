@@ -28,7 +28,7 @@ namespace TriangulationNavigation
         List<GameObject> obstacleGameObjects;
 
         ObstaclesKdTree obstaclesKdTree;
-        ManualRandom random = new ManualRandom(4);
+        ManualRandom random;
         float fUpdates;
 
         void Start()
@@ -36,7 +36,7 @@ namespace TriangulationNavigation
             timePassed = 0.0f;
             dynamicObstacles = new List<DynamicObstacle>();
             obstacleGameObjects = new List<GameObject>();
-            random = new ManualRandom(4);
+            random = new ManualRandom((ulong)seed);
 
             obstaclesKdTree = new ObstaclesKdTree();
             obstaclesKdTree.Build(NavigationSystemComponent.active.navigationSystem.obstacles);
@@ -69,16 +69,27 @@ namespace TriangulationNavigation
                 CreateObstacle();
             }
 
+            bool removalsNeeded = false;
             int dynamicObstaclesCount = dynamicObstacles.Count;
             for (int i = 0; i < dynamicObstaclesCount; i++)
             {
                 dynamicObstacles[i].remainingTime -= deltaTime;
                 if (dynamicObstacles[i].remainingTime < 0.0f)
                 {
-                    RemoveObstacle(dynamicObstacles[i].obstacleIndex);
+                    RemoveObstacleWithoutRebuild(dynamicObstacles[i].obstacleIndex);
                     dynamicObstaclesCount--;
                     i--;
+                    removalsNeeded = true;
                 }
+            }
+
+            if (removalsNeeded)
+            {
+                float worldSize = NavigationSystemComponent.active.worldSize;
+                List<Obstacle> obstacles = NavigationSystemComponent.active.navigationSystem.obstacles;
+                NavigationSystemComponent.active.navigationSystem.CreateNavMesh(obstacles, worldSize, "RandomDynamicObstaclesSpawner.Remove");
+                NavigationSystemComponent.active.navigationSystem.pathfinding.CreateNodes(NavigationSystemComponent.active.navigationSystem.navMesh);
+                obstaclesKdTree.Build(obstacles);
             }
         }
 
@@ -155,10 +166,9 @@ namespace TriangulationNavigation
             return false;
         }
 
-        void RemoveObstacle(int index)
+        void RemoveObstacleWithoutRebuild(int index)
         {
             NavigationSystemComponent.active.navigationSystem.obstacles.RemoveAt(index);
-            List<Obstacle> obstacles = NavigationSystemComponent.active.navigationSystem.obstacles;
             dynamicObstacles.RemoveAt(index);
             Destroy(obstacleGameObjects[index]);
             obstacleGameObjects.RemoveAt(index);
@@ -168,13 +178,6 @@ namespace TriangulationNavigation
             {
                 dynamicObstacles[i].obstacleIndex--;
             }
-
-            float worldSize = NavigationSystemComponent.active.worldSize;
-            NavigationSystemComponent.active.navigationSystem.CreateNavMesh(obstacles, worldSize);
-
-            NavigationSystemComponent.active.navigationSystem.pathfinding.CreateNodes(NavigationSystemComponent.active.navigationSystem.navMesh);
-
-            obstaclesKdTree.Build(obstacles);
         }
     }
 }

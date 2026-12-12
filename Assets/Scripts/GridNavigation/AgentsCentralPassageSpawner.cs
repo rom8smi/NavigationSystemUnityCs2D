@@ -16,7 +16,7 @@ namespace GridNavigation
 
             for (int i = 0; i < numberToSpawn; i++)
             {
-                Float2 pos = VectorUtils.RangomInsideUnitCircle(random) * radius;
+                Float2 pos = VectorUtils.RandomInsideUnitCircle(random) * radius;
                 GameObject instance = Instantiate(agentPrefab, new Vector3(pos.x, 0.0f, pos.y), Quaternion.identity);
                 AgentMonobehaviour agentMonobehaviour = instance.GetComponent<AgentMonobehaviour>();
 

@@ -85,12 +85,11 @@ namespace TriangulationNavigation
         public List<int> trianglesWalkability;
         public List<int> allToUnwalkableTriangleIndices;
         public List<List<int>> obstacleIntersections;
-        public List<int> obstacleWalkablityIndices;
+        public List<int> obstacleWalkabilityIndices;
         public List<bool> isObstacleCornerIntersectingWithWorldBounds;
         public List<int> obstacleHullEdges;
         public List<List<int>> obstacleHullEdgesByObstacles;
         public List<int> obstacleHullEdgeObstacleIndices;
-        public List<bool> hullEdgeTriangulationEdgeToObstacleMask;
         public List<int> hullEdgeTriangulationEdgeToObstacleIndices;
         public List<bool> edgesWalkability;
         List<int> reusableObstacleIndicesToConsider;
@@ -111,7 +110,7 @@ namespace TriangulationNavigation
             allTriangles = new List<Triangle>();
             allTriangleBounds = new List<AABB>();
             allEdges = new List<Edge>();
-            obstacleWalkablityIndices = new List<int>();
+            obstacleWalkabilityIndices = new List<int>();
             isObstacleCornerIntersectingWithWorldBounds = new List<bool>();
 
             unwalkableTriangles = new List<int>();
@@ -188,7 +187,6 @@ namespace TriangulationNavigation
 
             edgesAroundPointsMap = new List<List<int>>();
             hullEdgeTriangulationEdgeToObstacleIndices = new List<int>();
-            hullEdgeTriangulationEdgeToObstacleMask = new List<bool>();
 
             obstacleHullEdges = new List<int>();
             obstacleHullEdgesByObstacles = new List<List<int>>();
@@ -204,6 +202,11 @@ namespace TriangulationNavigation
 
         public void Create(List<Obstacle> obstacles, float worldSize)
         {
+            Create(obstacles, worldSize, "");
+        }
+
+        public void Create(List<Obstacle> obstacles, float worldSize, string reason)
+        {
             AABB bounds = new AABB
             {
                 minX = -0.5f * worldSize,
@@ -211,13 +214,18 @@ namespace TriangulationNavigation
                 minY = -0.5f * worldSize,
                 maxY = 0.5f * worldSize
             };
-            Create(obstacles, bounds);
+            Create(obstacles, bounds, reason);
         }
 
         public void Create(List<Obstacle> obstacles, AABB bounds)
         {
+            Create(obstacles, bounds, "");
+        }
+
+        public void Create(List<Obstacle> obstacles, AABB bounds, string reason)
+        {
             worldBounds = bounds;
-            SubdivideAndBuildConstrainedTriangulation(obstacles);
+            SubdivideAndBuildConstrainedTriangulation(obstacles, reason);
 
             delaunator.GetTriangles(allTriangles);
             delaunator.GetEdges(allEdges);
@@ -231,13 +239,13 @@ namespace TriangulationNavigation
 
             ResolveObstacleHullEdges(obstacles);
 
-            CalulateHullEdgeTriangulationEdgeToObstacleIndices();
+            CalculateHullEdgeTriangulationEdgeToObstacleIndices();
             CalculateSizeOfSmallestHullEdge();
             CreateTriangulationSearch();
             CreateVisitedTriangles();
         }
 
-        List<Float2> GetSubdividedWorldBoundEdges(List<Obstacle> obstacles)
+        public List<Float2> GetSubdividedWorldBoundEdges(List<Obstacle> obstacles)
         {
             List<Float2> worldBoundCorners = GetDefaultWorldBounds();
             List<Float2> subdividedWorldBoundCorners = new List<Float2>();
@@ -307,7 +315,7 @@ namespace TriangulationNavigation
                         Float2 obstacleCorner = obstacles[j].obstacleCorners[k];
                         if (worldBounds.IsInside(obstacleCorner))
                         {
-                            Float2 projectedPoint = MathUtils.FindNearestPointOnLineSegment(p1, p2, obstacleCorner);
+                            Float2 projectedPoint = VectorUtils.FindNearestPointOnLineSegment(p1, p2, obstacleCorner);
                             float distanceSqr = (obstacleCorner - projectedPoint).LengthSquared();
 
                             if (distanceSqr > 0.0f && distanceSqr < minDistanceSqr)
@@ -374,19 +382,19 @@ namespace TriangulationNavigation
             return worldBoundCorners;
         }
 
-        void SubdivideAndBuildConstrainedTriangulation(List<Obstacle> obstacles)
+        public void SubdivideAndBuildConstrainedTriangulation(List<Obstacle> obstacles, string reason)
         {
             List<Float2> worldBoundCorners = GetSubdividedWorldBoundEdges(obstacles);
             totalNumberOfWorldBoundCorners = worldBoundCorners.Count;
 
             allPoints.Clear();
-            obstacleWalkablityIndices.Clear();
+            obstacleWalkabilityIndices.Clear();
             isObstacleCornerIntersectingWithWorldBounds.Clear();
 
             for (int i = 0; i < totalNumberOfWorldBoundCorners; i++)
             {
                 allPoints.Add(worldBoundCorners[i]);
-                obstacleWalkablityIndices.Add(-1);
+                obstacleWalkabilityIndices.Add(-1);
                 isObstacleCornerIntersectingWithWorldBounds.Add(false);
             }
 
@@ -397,7 +405,7 @@ namespace TriangulationNavigation
                     obstacles,
                     constraintEdges,
                     allPoints,
-                    obstacleWalkablityIndices,
+                    obstacleWalkabilityIndices,
                     obstacleIntersections,
                     isObstacleCornerIntersectingWithWorldBounds);
             }
@@ -405,11 +413,11 @@ namespace TriangulationNavigation
             delaunator.Create(allPoints);
             delaunator.ClearTemporaryLists();
 
-            constrainautor.Create(delaunator, constraintEdges);
+            constrainautor.Create(delaunator, constraintEdges, reason);
             constrainautor.ClearTemporaryLists();
         }
 
-        void FindWalkableTriangles(List<Obstacle> obstacles)
+        public void FindWalkableTriangles(List<Obstacle> obstacles)
         {
             unwalkableTriangles.Clear();
             walkableTriangles.Clear();
@@ -670,7 +678,7 @@ namespace TriangulationNavigation
             }
         }
 
-        void FindWalkableEdges(List<Obstacle> obstacles)
+        public void FindWalkableEdges(List<Obstacle> obstacles)
         {
             edgesWalkability.Resize(delaunator.trianglesLen);
 
@@ -747,7 +755,7 @@ namespace TriangulationNavigation
             }
         }
 
-        void CalculateSizeOfSmallestHullEdge()
+        public void CalculateSizeOfSmallestHullEdge()
         {
             smallestHullEdgeSize = worldBounds.maxX - worldBounds.minX;
 
@@ -764,7 +772,7 @@ namespace TriangulationNavigation
             }
         }
 
-        void CalculateTriangleBounds()
+        public void CalculateTriangleBounds()
         {
             int allTrianglesCount = allTriangles.Count;
             allTriangleBounds.Resize(allTrianglesCount);
@@ -796,7 +804,7 @@ namespace TriangulationNavigation
             }
         }
 
-        void CalculateTriangleCentroids()
+        public void CalculateTriangleCentroids()
         {
             int allTrianglesCount = allTriangles.Count;
             allTriangleCentroids.Resize(allTrianglesCount);
@@ -897,7 +905,7 @@ namespace TriangulationNavigation
             }
         }
 
-        void CreateTriangulationSearch()
+        public void CreateTriangulationSearch()
         {
             int trianglesCount = allTriangles.Count;
             int resolution = 40;
@@ -977,7 +985,7 @@ namespace TriangulationNavigation
             allTriangulationGridSearch.FinishCreate();
         }
 
-        void CalculateEdgesAroundPointsMap()
+        public void CalculateEdgesAroundPointsMap()
         {
             int allPointsCount = allPoints.Count;
             while (edgesAroundPointsMap.Count < allPointsCount)
@@ -1005,14 +1013,12 @@ namespace TriangulationNavigation
             }
         }
 
-        void CalulateHullEdgeTriangulationEdgeToObstacleIndices()
+        public void CalculateHullEdgeTriangulationEdgeToObstacleIndices()
         {
             hullEdgeTriangulationEdgeToObstacleIndices.Clear();
-            hullEdgeTriangulationEdgeToObstacleMask.Clear();
             for (int i = 0; i < delaunator.trianglesLen; i++)
             {
                 hullEdgeTriangulationEdgeToObstacleIndices.Add(-1);
-                hullEdgeTriangulationEdgeToObstacleMask.Add(false);
             }
 
             int obstacleHullEdgesCount = obstacleHullEdges.Count;
@@ -1021,11 +1027,10 @@ namespace TriangulationNavigation
                 int edgeIndex = obstacleHullEdges[i];
                 int halfEdgeIndex = allEdges[edgeIndex].index;
                 hullEdgeTriangulationEdgeToObstacleIndices[halfEdgeIndex] = obstacleHullEdgeObstacleIndices[i];
-                hullEdgeTriangulationEdgeToObstacleMask[halfEdgeIndex] = true;
             }
         }
 
-        void CreateVisitedTriangles()
+        public void CreateVisitedTriangles()
         {
             int allTrianglesCount = allTriangles.Count;
             visitedTriangles.Resize(allTrianglesCount);
@@ -1500,7 +1505,7 @@ namespace TriangulationNavigation
                     edgeConnections[q].Add(p);
                 }
 
-                KDTree2D constrainedEdgeCentersKdTree = KDTree2D.MakeFromPoints(constrainedEdgeCenters);
+                KdTree2D constrainedEdgeCentersKdTree = KdTree2D.MakeFromPoints(constrainedEdgeCenters);
 
                 List<int> neighbours = new List<int>();
 
@@ -1678,7 +1683,7 @@ namespace TriangulationNavigation
             for (int i = 0; i < obstacleCorners.Count; i++)
             {
                 allPoints.Add(obstacleCorners[i]);
-                obstacleWalkablityIndices.Add(obstacleIndex);
+                obstacleWalkabilityIndices.Add(obstacleIndex);
                 isObstacleCornerIntersectingWithWorldBounds.Add(obstacle.isCornerIntersectingWithWorldBounds[i]);
                 obstacle.pointsCount++;
 
@@ -1696,7 +1701,7 @@ namespace TriangulationNavigation
                     float p2 = 1.0f - p1;
 
                     allPoints.Add(obstacleCorners[i] * p2 + obstacleCorners[nextCornerIndex] * p1);
-                    obstacleWalkablityIndices.Add(obstacleIndex);
+                    obstacleWalkabilityIndices.Add(obstacleIndex);
                     isObstacleCornerIntersectingWithWorldBounds.Add(
                         obstacle.isCornerIntersectingWithWorldBounds[i] &&
                         obstacle.isCornerIntersectingWithWorldBounds[nextCornerIndex]);
@@ -1707,7 +1712,7 @@ namespace TriangulationNavigation
             obstacles[obstacleIndex] = obstacle;
         }
 
-        void ResolveObstacleHullEdges(List<Obstacle> obstacles)
+        public void ResolveObstacleHullEdges(List<Obstacle> obstacles)
         {
             int obstaclesCount = obstacles.Count;
             obstacleHullEdges.Clear();
@@ -1780,7 +1785,7 @@ namespace TriangulationNavigation
             GetNearestWalkablePositionResult nearestWalkablePositionResult = GetNearestWalkablePosition(position, epsilon);
             if (nearestWalkablePositionResult.wasMoved)
             {
-                Float2 randomInsideUnitCircle = VectorUtils.RangomInsideUnitCircle(random);
+                Float2 randomInsideUnitCircle = VectorUtils.RandomInsideUnitCircle(random);
                 nearestWalkablePositionResult.position += randomInsideUnitCircle * epsilon * 0.5f;
             }
 
@@ -1833,7 +1838,7 @@ namespace TriangulationNavigation
                                     int p = allEdges[edgeIndex].p;
                                     int q = allEdges[edgeIndex].q;
 
-                                    Float2 nearestEdgePoint = MathUtils.FindNearestPointOnLineSegment(allPoints[p], allPoints[q], position);
+                                    Float2 nearestEdgePoint = VectorUtils.FindNearestPointOnLineSegment(allPoints[p], allPoints[q], position);
                                     float sqrDistance = (nearestEdgePoint - position).LengthSquared();
 
                                     if (sqrDistance < nearestHullEdgeDistanceSqr)
@@ -1904,7 +1909,7 @@ namespace TriangulationNavigation
                 {
                     int p = allEdges[edgeIndex].p;
                     int q = allEdges[edgeIndex].q;
-                    Float2 nearestEdgePoint = MathUtils.FindNearestPointOnLineSegment(allPoints[p], allPoints[q], target);
+                    Float2 nearestEdgePoint = VectorUtils.FindNearestPointOnLineSegment(allPoints[p], allPoints[q], target);
 
                     float smallestDistanceSqr = (target - nearestEdgePoint).LengthSquared();
 

@@ -833,7 +833,7 @@ MonoBehaviour:
   agentTransforms: []
   shouldFollowPath: 1
   showPaths: 0
-  maxRepathsCount: 2
+  maxRepathsCount: 40
   velocitySmoothingMin: 0.8
   velocitySmoothingMax: 0.97
   localAvoidancePowerFactor: 5

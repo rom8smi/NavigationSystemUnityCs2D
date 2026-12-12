@@ -26,7 +26,7 @@ namespace GenericCode
 
             for (int i = 0; i < numberOfPoints; i++)
             {
-                points.Add(VectorUtils.RangomInsideUnitCircle(random) * radius);
+                points.Add(VectorUtils.RandomInsideUnitCircle(random) * radius);
             }
 
             return points;

@@ -233,6 +233,48 @@ namespace GenericCode
             return true;
         }
 
+        // Based on https://stackoverflow.com/questions/51905268/how-to-find-closest-point-on-line
+        public static Float2 FindNearestPointOnLine(Float2 origin, Float2 direction, Float2 point)
+        {
+            direction.Normalize();
+            Float2 lhs = point - origin;
+
+            float dotProduct = Float2.Dot(lhs, direction);
+            return origin + direction * dotProduct;
+        }
+
+        // Based on https://gamedev.stackexchange.com/questions/172001/shortest-distance-to-chain-of-line-segments
+        public static Float2 FindNearestPointOnLineSegment(Float2 start, Float2 end, Float2 point)
+        {
+            // Shift the problem to the origin to simplify the math.
+            Float2 startToPoint = point - start;
+            Float2 startToEnd = end - start;
+
+            // Compute how far along the line is the closest approach to our point.
+            float projectedDistance = Float2.Dot(startToPoint, startToEnd) / startToEnd.LengthSquared();
+
+            // Restrict this point to within the line segment from start to end.
+            projectedDistance = MathUtils.Clamp01(projectedDistance);
+
+            // Return this point.
+            return start + startToEnd * projectedDistance;
+        }
+
+        // Based on https://stackoverflow.com/questions/51905268/how-to-find-closest-point-on-line
+        public static Float2 FindNearestPointOnLineSegment2(Float2 start, Float2 end, Float2 point)
+        {
+            //Get heading
+            Float2 startToEnd = end - start;
+            float magnitudeMax = startToEnd.Length();
+            startToEnd.Normalize();
+
+            //Do projection from the point but clamp it
+            Float2 startToPoint = point - start;
+            float dotP = Float2.Dot(startToPoint, startToEnd);
+            dotP = MathUtils.Clamp(dotP, 0f, magnitudeMax);
+            return start + startToEnd * dotP;
+        }
+
         // Based on https://stackoverflow.com/questions/2049582/how-to-determine-if-a-point-is-in-a-2d-triangle
         public static bool PointInTriangle(Float2 p, Float2 p0, Float2 p1, Float2 p2)
         {
@@ -323,17 +365,14 @@ namespace GenericCode
         }
 
         // Based on https://stackoverflow.com/questions/49678042/get-random-point-on-a-unit-circle-circle-at-0-0
-        public static Float2 RangomOnUnitCircle(ManualRandom random)
+        public static Float2 RandomOnUnitCircle(ManualRandom random)
         {
-            var a = random.next_float(0.0f, 1.0f) * (2 * MathUtils.PI) - MathUtils.PI;
-            var x = MathUtils.Cos(a);
-            var y = MathUtils.Sin(a);
-
-            return new Float2(x, y);
+            float theta = random.next_float() * 2.0f * MathUtils.PI;
+            return new Float2(MathUtils.Cos(theta), MathUtils.Sin(theta));
         }
 
         // Based on https://stackoverflow.com/questions/5837572/generate-a-random-point-within-a-circle-uniformly
-        public static Float2 RangomInsideUnitCircle(ManualRandom random)
+        public static Float2 RandomInsideUnitCircle(ManualRandom random)
         {
             float r = MathUtils.Sqrt(random.next_float(0.0f, 1.0f));
             float theta = random.next_float(0.0f, 1.0f) * 2.0f * MathUtils.PI;

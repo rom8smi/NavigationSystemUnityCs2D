@@ -217,7 +217,7 @@ namespace GridNavigation
 
             if (boundaryEdgePositions.Count > 0)
             {
-                KDTree2D boundaryEdgesKdTree = KDTree2D.MakeFromPoints(boundaryEdgePositions.ToArray());
+                KdTree2D boundaryEdgesKdTree = KdTree2D.MakeFromPoints(boundaryEdgePositions.ToArray());
                 float distanceFromCenter = 0.9f * nodeRadius;
 
                 for (int i = 0; i < nodes.Length; i++)
@@ -225,10 +225,10 @@ namespace GridNavigation
                     if (!nodes[i].walkable)
                     {
                         Float2 center = GetWorldPosition(i);
-                        nodes[i].nearestWalkableEdgeLeft = boundaryEdgeIndices[boundaryEdgesKdTree.FindNearest(center + new Float2(-distanceFromCenter, 0.0f))];
-                        nodes[i].nearestWalkableEdgeRight = boundaryEdgeIndices[boundaryEdgesKdTree.FindNearest(center + new Float2(distanceFromCenter, 0.0f))];
-                        nodes[i].nearestWalkableEdgeBottom = boundaryEdgeIndices[boundaryEdgesKdTree.FindNearest(center + new Float2(0.0f, -distanceFromCenter))];
-                        nodes[i].nearestWalkableEdgeTop = boundaryEdgeIndices[boundaryEdgesKdTree.FindNearest(center + new Float2(0.0f, distanceFromCenter))];
+                        nodes[i].nearestWalkableEdgeLeft = boundaryEdgeIndices[boundaryEdgesKdTree.FindNearest(center + new Float2(-distanceFromCenter, 0.0f)).index];
+                        nodes[i].nearestWalkableEdgeRight = boundaryEdgeIndices[boundaryEdgesKdTree.FindNearest(center + new Float2(distanceFromCenter, 0.0f)).index];
+                        nodes[i].nearestWalkableEdgeBottom = boundaryEdgeIndices[boundaryEdgesKdTree.FindNearest(center + new Float2(0.0f, -distanceFromCenter)).index];
+                        nodes[i].nearestWalkableEdgeTop = boundaryEdgeIndices[boundaryEdgesKdTree.FindNearest(center + new Float2(0.0f, distanceFromCenter)).index];
                     }
                 }
             }
@@ -287,7 +287,7 @@ namespace GridNavigation
                 edgeIndex = nodes[nodeIndex].nearestWalkableEdgeTop;
             }
 
-            position = MathUtils.FindNearestPointOnLineSegment(nodeEdges[edgeIndex].start, nodeEdges[edgeIndex].end, position);
+            position = VectorUtils.FindNearestPointOnLineSegment(nodeEdges[edgeIndex].start, nodeEdges[edgeIndex].end, position);
             float epsilon = 0.01f;
 
             if (nodeEdges[edgeIndex].isVertical)

@@ -5,6 +5,7 @@ namespace TriangulationNavigation
 {
     public class Agent
     {
+        public int unitIndex;
         public int agentTypeIndex;
         public float speed;
         public Float2 destination;

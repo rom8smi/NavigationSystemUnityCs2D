@@ -70,7 +70,7 @@ namespace GenericCode
                 radii[i] = radius;
             }
 
-            KDTree2D kdTree = KDTree2D.MakeFromPoints(centers.ToArray());
+            KdTree2D kdTree = KdTree2D.MakeFromPoints(centers.ToArray());
             List<int> neighbours = new List<int>();
 
             for (int i = 0; i < nSegments; i++)

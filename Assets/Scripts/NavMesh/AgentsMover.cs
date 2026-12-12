@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using DelaunatorSharp;
 using GenericCode;
 
 namespace TriangulationNavigation
@@ -13,8 +12,6 @@ namespace TriangulationNavigation
         float velocitySmoothingMin;
         float velocitySmoothingMax;
         public int localAvoidancePowerFactor;
-        public int maxLocalAvoidanceNeighbours;
-        public Delaunator triangulation;
 
         float gridCellSize;
         float gridInverseCellSize;
@@ -28,7 +25,10 @@ namespace TriangulationNavigation
 
         public AgentsMover()
         {
-            triangulation = new Delaunator();
+            maxRepathsCount = 40;
+            velocitySmoothingMin = 0.8f;
+            velocitySmoothingMax = 0.97f;
+            localAvoidancePowerFactor = 5;
             gridCellSize = 1.0f;
             gridInverseCellSize = 1.0f;
             gridBucketMask = 0;
@@ -249,7 +249,7 @@ namespace TriangulationNavigation
 
                     agents[i].localAvoidanceVelocity = avoidanceVelocity;
                     agents[i].powerFactorSum = powerFactorSum;
-                    CalculateFinalVelocities(agents, agentPositions, deltaTime, navMesh, i);
+                    CalculateFinalVelocities(agents, agentPositions, navMesh, deltaTime, i);
                 }
             }
 
@@ -322,7 +322,7 @@ namespace TriangulationNavigation
 
                     agents[i].localAvoidanceVelocity = avoidanceVelocity;
                     agents[i].powerFactorSum = powerFactorSum;
-                    CalculateFinalVelocities(agents, agentPositions, deltaTime, navMesh, i);
+                    CalculateFinalVelocities(agents, agentPositions, navMesh, deltaTime, i);
                 }
             }
 
@@ -332,8 +332,8 @@ namespace TriangulationNavigation
         void CalculateFinalVelocities(
             List<Agent> agents,
             List<Float2> agentPositions,
-            float deltaTime,
             NavMesh navMesh,
+            float deltaTime,
             int i)
         {
             float previousDensity = agents[i].density;

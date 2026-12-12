@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 
 namespace GenericCode
 {
@@ -14,7 +13,10 @@ namespace GenericCode
             }
             else if (sz > cur)
             {
-                list.AddRange(Enumerable.Repeat(default(T), sz - cur));
+                for (int i = cur; i < sz; i++)
+                {
+                    list.Add(default(T));
+                }
             }
         }
     }

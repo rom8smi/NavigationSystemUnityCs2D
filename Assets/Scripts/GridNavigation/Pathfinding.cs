@@ -262,7 +262,7 @@ namespace GridNavigation
                     Float2 middle = waypoints[i + 1];
                     Float2 end = waypoints[i + 2];
 
-                    Float2 projectedPoint = MathUtils.FindNearestPointOnLine(start, end - start, middle);
+                    Float2 projectedPoint = VectorUtils.FindNearestPointOnLine(start, end - start, middle);
                     Float2 shiftDirection = projectedPoint - middle;
 
                     if (shiftDirection.LengthSquared() > 0.0f)

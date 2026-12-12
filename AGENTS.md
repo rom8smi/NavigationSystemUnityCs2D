@@ -1,0 +1,34 @@
+# Coding Conventions & Portability Guidelines
+
+## C# Conventions (Synced with C++ `.conv.txt` Rules)
+
+- One `struct` or `class` per `.cs` file. Do not define multiple types in one file.
+- Keep types flat and linear in core assemblies: no inheritance, no interfaces, no LINQ (`System.Linq`), and no lambdas/delegates in hot loops.
+- Use `Definition` instead of `Def` and use full names instead of abbreviations.
+- Do not use default arguments in methods (use explicit parameters or matching overloads).
+- Compare list sizes directly (`values.Count == 0` or `values.Count > 0`).
+- Cache collection counts before loops (`int count = items.Count;`) instead of calling `.Count` repeatedly in loop conditions.
+- Prefer nested `if` statements over `continue` statements.
+- Do not use multiple conditions in a `for` loop declaration; move additional checks inside the loop.
+- Route math functions (`Sqrt`, `Pow`, `Sin`, `Cos`, `Atan2`, `Fmod`, `Abs`, `Floor`, `RoundToInt`) through `MathUtils` instead of calling `System.Math` or `UnityEngine.Mathf` directly outside `MathUtils`.
+- Avoid mutating caller `List<T>` parameters in-place unless explicitly documented; copy into a new `List<T>(source)` before in-place modification (e.g., `ObstacleUtils.Create`).
+
+## Copy-Paste Portability & Engine Isolation
+
+- Maintain 1-to-1 file, method, parameter order, and control-flow structure with `NavigationSystemCpp2D` so code can be ported between C# and C++ with minimal mechanical edits.
+- Keep `Assets/Scripts/File/`, `Assets/Scripts/Debug/`, `Assets/Scripts/Math/`, and `Assets/Scripts/NavMesh/` (including `Delaunator/` and `Constrainautor/`) strictly free of `UnityEngine` and `UnityEditor` references (`"noEngineReferences": true` in their `.asmdef` files).
+- Wrap any `UnityEditor` API usage in Demo/Tests/BowyerWatson scripts with `#if UNITY_EDITOR ... #endif`.
+- Preserve Unity `.meta` files whenever moving or deleting `.cs` files.
+
+## Licensing & Attribution
+
+- Preserve `GenericCode`, `DelaunatorSharp`, and `TriangulationNavigation` namespaces (`ThirdPartyNotices.md` cites `GenericCode`).
+- Preserve all `// Based on https://...` and `// Ported and based on https://...` attribution comments above adapted methods.
+- Keep `Assets/Scripts/GridNavigation/` and `Assets/Scenes/GridNavigation/` intact (`README.md` documents both grid and navmesh systems).
+- Do not add third-party libraries or NuGet packages without updating `ThirdPartyNotices.md`.
+
+## Build & Verification Commands
+
+- **Headless simulation build & run**:
+  `dotnet build HeadlessSimulation/NavigationHeadless.csproj -c Release`
+  `./HeadlessSimulation/run_headless_simulation.sh --config HeadlessSimulation/configs/all_scenes.json`

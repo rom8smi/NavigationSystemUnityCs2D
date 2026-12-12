@@ -17,12 +17,12 @@ namespace BowyerWatsonTriangulationNamespace
         public Float2 tri1;
         public Float2 tri2;
         public Float2 tri3;
-        KDTree2D kdtree;
+        KdTree2D kdtree;
 
         public void Triangulate(List<Float2> p_points)
         {
             // p_points = Sort.SortByX(p_points);
-            // kdtree = KDTree2D.MakeFromPoints(p_points.ToArray());
+            // kdtree = KdTree2D.MakeFromPoints(p_points.ToArray());
 
             points = new List<Point>();
             for (int i = 0; i < p_points.Count; i++)

@@ -38,7 +38,7 @@ namespace GenericCode
 
         public static int FindDuplicatesCountKdTree(List<Float2> points, float epsilon)
         {
-            KDTree2D kdTree = KDTree2D.MakeFromPoints(points);
+            KdTree2D kdTree = KdTree2D.MakeFromPoints(points);
 
             int count = 0;
             float epsilonSqr = epsilon * epsilon;
@@ -80,7 +80,7 @@ namespace GenericCode
 
         public static void RemoveDuplicates(List<Float2> points, float epsilon)
         {
-            KDTree2D kdTree = KDTree2D.MakeFromPoints(points);
+            KdTree2D kdTree = KdTree2D.MakeFromPoints(points);
 
             float epsilonSqr = epsilon * epsilon;
             List<bool> duplicates = new List<bool>();

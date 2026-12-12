@@ -134,7 +134,7 @@ namespace DelaunatorSharp
             double cx = (minX + maxX) / 2;
             double cy = (minY + maxY) / 2;
 
-            double minDist = double.PositiveInfinity;
+            double minDist = MathUtils.DOUBLE_MAX_VALUE;
             int i0 = 0;
             int i1 = 0;
             int i2 = 0;
@@ -152,7 +152,7 @@ namespace DelaunatorSharp
             double i0x = coords[2 * i0];
             double i0y = coords[2 * i0 + 1];
 
-            minDist = double.PositiveInfinity;
+            minDist = MathUtils.DOUBLE_MAX_VALUE;
 
             // find the point closest to the seed
             for (int i = 0; i < n; i++)
@@ -169,7 +169,7 @@ namespace DelaunatorSharp
             double i1x = coords[2 * i1];
             double i1y = coords[2 * i1 + 1];
 
-            double minRadius = double.PositiveInfinity;
+            double minRadius = MathUtils.DOUBLE_MAX_VALUE;
 
             // find the third point which forms the smallest circumcircle with the first two
             for (int i = 0; i < n; i++)
@@ -185,7 +185,7 @@ namespace DelaunatorSharp
             double i2x = coords[2 * i2];
             double i2y = coords[2 * i2 + 1];
 
-            if (minRadius == double.PositiveInfinity)
+            if (minRadius == MathUtils.DOUBLE_MAX_VALUE)
             {
                 GenericCode.Debug.Log("No Delaunay triangulation exists for this input.");
                 return;

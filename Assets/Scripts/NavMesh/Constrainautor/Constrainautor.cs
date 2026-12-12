@@ -28,6 +28,11 @@ namespace DelaunatorSharp
 
         public void Create(Delaunator del, List<ConstraintEdge> edges)
         {
+            Create(del, edges, "");
+        }
+
+        public void Create(Delaunator del, List<ConstraintEdge> edges, string reason)
+        {
             int coordsCount = del.coords.Count;
             int numPoints = coordsCount / 2;
             int numEdges = del.triangles.Count;
@@ -62,7 +67,7 @@ namespace DelaunatorSharp
                 }
             }
 
-            ConstrainAll(edges, del);
+            ConstrainAll(edges, del, reason);
         }
 
         public void ClearTemporaryLists()
@@ -81,6 +86,11 @@ namespace DelaunatorSharp
 
         public void ConstrainOne(int segP1, int segP2, Delaunator del)
         {
+            ConstrainOne(segP1, segP2, del, "");
+        }
+
+        public void ConstrainOne(int segP1, int segP2, Delaunator del, string reason)
+        {
             int start = vertMap[segP1];
             int edg = start;
 
@@ -91,12 +101,11 @@ namespace DelaunatorSharp
                 iLoop++;
                 if (iLoop > loopMax)
                 {
+                    Debug.Log("Constrainautor 1 loopMax " + loopMax.ToString());
                     return;
                 }
                 if (edg == -1)
                 {
-                    // This is sometimes randomly happening
-                    Debug.Log($"ConstrainOne edg == -1 {iLoop} {loopMax}");
                     return;
                 }
 
@@ -140,6 +149,7 @@ namespace DelaunatorSharp
                 iLoop++;
                 if (iLoop > loopMax)
                 {
+                    Debug.Log("Constrainautor 2 loopMax " + loopMax.ToString());
                     return;
                 }
 
@@ -150,18 +160,18 @@ namespace DelaunatorSharp
                 }
 
                 int adj = del.halfedges[edg];
-                int bot = PrevEdge(edg);
-                int top = PrevEdge(adj);
-                int rgt = NextEdge(adj);
-
-                Debug.IndexAssert(edg, del.triangles.Count, "bbb7");
-                Debug.IndexAssert(adj, del.triangles.Count, "bbb8");
+                Debug.IndexAssert(adj, del.triangles.Count, "bbb7 " + reason);
 
                 if (adj < 0)
                 {
                     return;
                 }
 
+                int bot = PrevEdge(edg);
+                int top = PrevEdge(adj);
+                int rgt = NextEdge(adj);
+
+                Debug.IndexAssert(edg, del.triangles.Count, "bbb8");
                 Debug.IndexAssert(bot, del.triangles.Count, "bbb9");
 
                 if (bot < 0)
@@ -195,7 +205,6 @@ namespace DelaunatorSharp
                     {
                         if (edg == rescan)
                         {
-                            Debug.Log("Infinite loop: non-convex quadrilateral");
                             return;
                         }
                         edg = rescan;
@@ -260,9 +269,15 @@ namespace DelaunatorSharp
 
         public void ConstrainAll(List<ConstraintEdge> edges, Delaunator del)
         {
-            for (int i = 0; i < edges.Count; i++)
+            ConstrainAll(edges, del, "");
+        }
+
+        public void ConstrainAll(List<ConstraintEdge> edges, Delaunator del, string reason)
+        {
+            int edgesCount = edges.Count;
+            for (int i = 0; i < edgesCount; i++)
             {
-                ConstrainOne(edges[i].p, edges[i].q, del);
+                ConstrainOne(edges[i].p, edges[i].q, del, reason);
             }
         }
 
@@ -581,7 +596,7 @@ namespace DelaunatorSharp
             if ((x1 > 0 && y1 > 0) || (x1 < 0 && y1 < 0))
                 return false;
 
-            double epsilon = 0.0001f;
+            double epsilon = 0.00000001;
             // Check for degenerate collinear case
             // if (x0 == 0 && y0 == 0 && x1 == 0 && y1 == 0)
             if (x0 < epsilon && x0 > -epsilon &&

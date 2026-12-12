@@ -6,3 +6,7 @@
 /Temp/
 /UserSettings/
 ProjectSettings/EditorUserSettings.asset
+HeadlessSimulation/bin/
+HeadlessSimulation/obj/
+HeadlessSimulation/outputs/
+HeadlessSimulation/.local/

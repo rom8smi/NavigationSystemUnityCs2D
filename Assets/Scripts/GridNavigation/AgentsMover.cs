@@ -32,7 +32,7 @@ namespace GridNavigation
             List<List<int>> radialAgentIndices = new List<List<int>>();
             List<List<Float2>> radialAgentPositions = new List<List<Float2>>();
             List<int> radialAgentCounts = new List<int>();
-            List<KDTree2D> radialKdTrees = new List<KDTree2D>();
+            List<KdTree2D> radialKdTrees = new List<KdTree2D>();
 
             for (int i = 0; i < agentRadii.Length; i++)
             {
@@ -54,7 +54,7 @@ namespace GridNavigation
             {
                 if (radialAgentCounts[i] > 0)
                 {
-                    radialKdTrees[i] = KDTree2D.MakeFromPoints(radialAgentPositions[i].ToArray());
+                    radialKdTrees[i] = KdTree2D.MakeFromPoints(radialAgentPositions[i].ToArray());
                 }
             }
 

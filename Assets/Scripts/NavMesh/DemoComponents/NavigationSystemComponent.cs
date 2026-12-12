@@ -46,9 +46,14 @@ namespace TriangulationNavigation
         void Awake()
         {
             active = this;
+            GenericCode.Debug.logCallback = UnityEngine.Debug.Log;
 
             navigationSystem = new NavigationSystem(agentTypes);
-            navigationSystem.use_debug_agents_mover = useDebugAgentsMover;
+            navigationSystem.useDebugAgentsMover = useDebugAgentsMover;
+            if (useDebugAgentsMover)
+            {
+                navigationSystem.debugAgentsMover.Ready();
+            }
 
             gizmoDrawer = new GizmoDrawer();
             navMeshDrawer = new NavMeshDrawer();
@@ -58,14 +63,13 @@ namespace TriangulationNavigation
             AddChainedObstacles(obstacles);
 
             navigationSystem.obstacles = obstacles;
-            navigationSystem.CreateNavMesh(obstacles, worldSize);
+            navigationSystem.CreateNavMesh(obstacles, worldSize, "NavigationSystemComponent.Awake");
             UpdateNavMeshDrawer();
 
             navigationSystem.pathfinding.CreateNodes(navigationSystem.navMesh);
 
             navigationSystem.agentsMover.maxRepathsCount = maxRepathsCount;
             navigationSystem.agentsMover.localAvoidancePowerFactor = localAvoidancePowerFactor;
-            navigationSystem.agentsMover.maxLocalAvoidanceNeighbours = maxLocalAvoidanceNeighbours;
             navigationSystem.agentsMover.SetVelocitySmoothing(velocitySmoothingMin, velocitySmoothingMax);
 
             agentTransforms = new List<Transform>();

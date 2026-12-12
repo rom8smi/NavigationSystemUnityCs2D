@@ -5,14 +5,14 @@ namespace TriangulationNavigation
 {
     public class ObstaclesKdTree
     {
-        public KDTree2D kdTree;
+        public KdTree2D kdTree;
         public List<Float2> centers;
         public List<int> centerNeighbours;
         float largestCornersDistance;
 
         public ObstaclesKdTree()
         {
-            kdTree = new KDTree2D();
+            kdTree = new KdTree2D();
             centers = new List<Float2>();
             centerNeighbours = new List<int>();
         }

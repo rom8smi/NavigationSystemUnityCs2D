@@ -22,7 +22,7 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < nPoints; i++)
             {
-                points[i] = VectorUtils.RangomInsideUnitCircle(random) * 10.0f;
+                points[i] = VectorUtils.RandomInsideUnitCircle(random) * 10.0f;
             }
 
             int nDuplicates = 200;

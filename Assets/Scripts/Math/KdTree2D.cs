@@ -2,14 +2,14 @@ using System.Collections.Generic;
 
 namespace GenericCode
 {
-    public class KDTree2D
+    public class KdTree2D
     {
         public List<Float2> points;
         public int size;
         public KdTree kdTree;
         public List<float> queryBuffer;
 
-        public KDTree2D()
+        public KdTree2D()
         {
             points = new List<Float2>();
             size = 0;
@@ -19,16 +19,16 @@ namespace GenericCode
             queryBuffer.Add(0.0f);
         }
 
-        public static KDTree2D MakeFromPoints(params Float2[] p_points)
+        public static KdTree2D MakeFromPoints(params Float2[] p_points)
         {
-            KDTree2D tree = new KDTree2D();
+            KdTree2D tree = new KdTree2D();
             tree.MakeFromPointsArray(p_points);
             return tree;
         }
 
-        public static KDTree2D MakeFromPoints(List<Float2> p_points)
+        public static KdTree2D MakeFromPoints(List<Float2> p_points)
         {
-            KDTree2D tree = new KDTree2D();
+            KdTree2D tree = new KdTree2D();
             tree.MakeFromPointsList(p_points);
             return tree;
         }
@@ -51,14 +51,7 @@ namespace GenericCode
             size = kdTree.size;
         }
 
-        public int FindNearest(Float2 query)
-        {
-            queryBuffer[0] = query.x;
-            queryBuffer[1] = query.y;
-            return kdTree.FindNearest(queryBuffer).index;
-        }
-
-        public KdTreeNeighbourResult FindNearestResult(Float2 query)
+        public KdTreeNeighbourResult FindNearest(Float2 query)
         {
             queryBuffer[0] = query.x;
             queryBuffer[1] = query.y;

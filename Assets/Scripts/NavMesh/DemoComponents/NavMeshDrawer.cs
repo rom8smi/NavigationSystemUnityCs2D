@@ -15,6 +15,12 @@ namespace TriangulationNavigation
 
         public void CreateNavMeshSurfaceDrawer(NavMesh navMesh)
         {
+            if (navMeshSurface != null)
+            {
+                Object.Destroy(navMeshSurface);
+                navMeshSurface = null;
+            }
+
             List<Triangle> triangles = navMesh.delaunator.GetTriangles();
 
             List<Vector3> meshVertices = new List<Vector3>();
@@ -196,8 +202,10 @@ namespace TriangulationNavigation
 
         public void DrawNumber(Float2 pos2d, int number, float cameraScaleMultiplier)
         {
+#if UNITY_EDITOR
             Vector3 pos = new Vector3(pos2d.x, 0.0f, pos2d.y) - new Vector3(1.5f, 0.0f, -3.5f) * cameraScaleMultiplier;
             UnityEditor.Handles.Label(pos, $"{number}");
+#endif
         }
     }
 }
