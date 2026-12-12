@@ -1,15 +1,43 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 11.00
 # Visual Studio 2010
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NavigationSystem.Demo", "NavigationSystem.Demo.csproj", "{264e9e45-33e9-61be-6a66-5354b72f49d6}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Assembly-CSharp", "Assembly-CSharp.csproj", "{0f333fc2-2775-1966-1da3-a59c5c21a4a3}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NavigationSystem.Math", "NavigationSystem.Math.csproj", "{115c5c33-4345-8dd7-36f3-63393e85c662}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NavigationSystem.Core", "NavigationSystem.Core.csproj", "{d799e7fb-729b-8c7c-e3c2-0885fb400725}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NavigationSystem.BowyerWatson", "NavigationSystem.BowyerWatson.csproj", "{ddaa2c6b-1846-4184-b790-2c4b6dda0e7a}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NavigationSystem.Tests", "NavigationSystem.Tests.csproj", "{b6ae7842-b953-8701-ff0f-c49a66bdfebf}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NavigationSystem.File", "NavigationSystem.File.csproj", "{9d92d98f-f713-0031-e97d-6425551e08e4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NavigationSystem.Debug", "NavigationSystem.Debug.csproj", "{0fac710b-d811-79d6-444a-05999354281b}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{264e9e45-33e9-61be-6a66-5354b72f49d6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{264e9e45-33e9-61be-6a66-5354b72f49d6}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0f333fc2-2775-1966-1da3-a59c5c21a4a3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{0f333fc2-2775-1966-1da3-a59c5c21a4a3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{115c5c33-4345-8dd7-36f3-63393e85c662}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{115c5c33-4345-8dd7-36f3-63393e85c662}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{d799e7fb-729b-8c7c-e3c2-0885fb400725}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{d799e7fb-729b-8c7c-e3c2-0885fb400725}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{ddaa2c6b-1846-4184-b790-2c4b6dda0e7a}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{ddaa2c6b-1846-4184-b790-2c4b6dda0e7a}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{b6ae7842-b953-8701-ff0f-c49a66bdfebf}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{b6ae7842-b953-8701-ff0f-c49a66bdfebf}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9d92d98f-f713-0031-e97d-6425551e08e4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9d92d98f-f713-0031-e97d-6425551e08e4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0fac710b-d811-79d6-444a-05999354281b}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0fac710b-d811-79d6-444a-05999354281b}.Debug|Any CPU.Build.0 = Debug|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -40,106 +40,28 @@
     <Analyzer Include="/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Tools/Unity.SourceGenerators/Unity.Properties.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DynamicObstacle.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/AgentMonobehaviour.cs" />
-     <Compile Include="Assets/Scripts/Math/DuplicateUtils.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Tests/NearestWalkablePositionTests.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Constrainautor/ConstraintEdge.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/GetNearestWalkablePositionResult.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Tests/PathTests.cs" />
-     <Compile Include="Assets/Scripts/Math/KdTreeNeighbourResult.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/PathfindingNode.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/AgentsCentralPassageSpawner.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/AgentType.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/BowyerWatson/Edge.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Constrainautor/Constrainautor.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Obstacle.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/BowyerWatson/Point.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/ChainedObstaclesSpawner.cs" />
-     <Compile Include="Assets/Scripts/Math/LineSegmentUtils.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/PathUtils.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Agent.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DebugAgentsMover.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Pathfinding.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/NavigationSystem.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationSystemComponent.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Delaunator/DelaunatorDebugger.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/TriangulationSearch.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Tests/LineSegmentIntersectionThreeTests.cs" />
-     <Compile Include="Assets/Scripts/Math/MathUtils.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Tests/LineSegmentIntersectionTests.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Pathfinding.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/RectangularObstacle.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DelaunatorValidator.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/AgentsRandomSpawner.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Grid.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/GizmosDrawer.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/AgentMonobehaviour.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Delaunator/Delaunator.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/TriangulationSystem.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Delaunator/DelaunatorStatistics.cs" />
-     <Compile Include="Assets/Scripts/Math/KdTree2D.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/GridNeighbours.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Tests/TriangleSearchTests.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/BowyerWatson/Triangle.cs" />
-     <Compile Include="Assets/Scripts/Math/Random.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Path.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/ObstaclesKdTree.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Obstacle.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Node.cs" />
-     <Compile Include="Assets/Scripts/Math/Float2.cs" />
-     <Compile Include="Assets/Scripts/Math/UnionPolygonFinder.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/PointsGenerator.cs" />
-     <Compile Include="Assets/Scripts/Math/KdTreeNode.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/BowyerWatson/BowyerWatsonTriangulation.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/NavMesh.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/RandomObstaclesSpawner.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/BowyerWatson/PerformanceMeasurerBowyerWatson.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Delaunator/VoronoiCell.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/AgentsCentralPassageSpawner.cs" />
-     <Compile Include="Assets/Scripts/Math/RuntimeConstants.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/ManualAgentController.cs" />
-     <Compile Include="Assets/Scripts/Math/VectorUtils.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Tests/UnionPolygonFinderTests.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomObstaclesSpawner.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Path.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Tests/KdTreeSearchBallTests.cs" />
-     <Compile Include="Assets/Scripts/Math/TargetFrameRate.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Tests/ConstrainautorTests.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/LineSegment.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Agent.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/PathfindingNode.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/AgentsMover.cs" />
-     <Compile Include="Assets/Scripts/Debug/Debug.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/WalkableObstacleMonobehaviour.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/TriangulationGridSearch.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/CameraController.cs" />
-     <Compile Include="Assets/Scripts/Math/ListUtils.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomDynamicAgentsSpawner.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Tests/LineSegmentIntersectionTwoTests.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Heap.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomDynamicObstaclesSpawner.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Delaunator/Triangle.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Constrainautor/BoolSet.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/AABB.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/NodeEdge.cs" />
-     <Compile Include="Assets/Scripts/Math/HeapSort.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/PortingTestsScene.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/AgentsMover.cs" />
-     <Compile Include="Assets/Scripts/Math/LineSegmentIntersectionResult.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Heap.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/NavMeshDrawer.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/AgentsRandomSpawner.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/NavigationSystem.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/ObstacleUtils.cs" />
-     <Compile Include="Assets/Scripts/Math/KdTree.cs" />
-     <Compile Include="Assets/Scripts/Math/RandomUtils.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/PenaltyObstacle.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/AgentColorCoder.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Delaunator/Edge.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/GizmoDrawer.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/NavMeshFreePointsUtils.cs" />
-     <Compile Include="Assets/Scripts/Math/QuickSelect.cs" />
     <Reference Include="UnityEngine">
         <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Managed/UnityEngine/UnityEngine.dll</HintPath>
     </Reference>
@@ -751,6 +673,34 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="NavigationSystem.File.csproj">
+      <Project>{9d92d98f-f713-0031-e97d-6425551e08e4}</Project>
+      <Name>NavigationSystem.File</Name>
+    </ProjectReference>
+    <ProjectReference Include="NavigationSystem.BowyerWatson.csproj">
+      <Project>{ddaa2c6b-1846-4184-b790-2c4b6dda0e7a}</Project>
+      <Name>NavigationSystem.BowyerWatson</Name>
+    </ProjectReference>
+    <ProjectReference Include="NavigationSystem.Debug.csproj">
+      <Project>{0fac710b-d811-79d6-444a-05999354281b}</Project>
+      <Name>NavigationSystem.Debug</Name>
+    </ProjectReference>
+    <ProjectReference Include="NavigationSystem.Demo.csproj">
+      <Project>{264e9e45-33e9-61be-6a66-5354b72f49d6}</Project>
+      <Name>NavigationSystem.Demo</Name>
+    </ProjectReference>
+    <ProjectReference Include="NavigationSystem.Core.csproj">
+      <Project>{d799e7fb-729b-8c7c-e3c2-0885fb400725}</Project>
+      <Name>NavigationSystem.Core</Name>
+    </ProjectReference>
+    <ProjectReference Include="NavigationSystem.Tests.csproj">
+      <Project>{b6ae7842-b953-8701-ff0f-c49a66bdfebf}</Project>
+      <Name>NavigationSystem.Tests</Name>
+    </ProjectReference>
+    <ProjectReference Include="NavigationSystem.Math.csproj">
+      <Project>{115c5c33-4345-8dd7-36f3-63393e85c662}</Project>
+      <Name>NavigationSystem.Math</Name>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it.
