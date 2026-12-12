@@ -536,29 +536,41 @@ namespace DelaunatorSharp
 
         public List<Triangle> GetTriangles()
         {
-            List<Triangle> triangles = new List<Triangle>();
+            List<Triangle> resultTriangles = new List<Triangle>();
+            GetTriangles(resultTriangles);
+            return resultTriangles;
+        }
 
-            for (int t = 0; t < trianglesLen / 3; t++)
+        public void GetTriangles(List<Triangle> outTriangles)
+        {
+            int trianglesCount = trianglesLen / 3;
+            outTriangles.Resize(trianglesCount);
+            for (int t = 0; t < trianglesCount; t++)
             {
-                List<int> pointsOfTriangle = PointsOfTriangle(t);
-                triangles.Add(new Triangle(t, pointsOfTriangle));
+                int e0 = 3 * t;
+                outTriangles[t] = new Triangle(t, triangles[e0], triangles[e0 + 1], triangles[e0 + 2]);
             }
-            return triangles;
         }
 
         public List<Edge> GetEdges()
         {
-            List<Edge> edges = new List<Edge>();
+            List<Edge> resultEdges = new List<Edge>();
+            GetEdges(resultEdges);
+            return resultEdges;
+        }
+
+        public void GetEdges(List<Edge> outEdges)
+        {
+            outEdges.Clear();
             for (int e = 0; e < trianglesLen; e++)
             {
                 if (e > halfedges[e])
                 {
                     int p = triangles[e];
                     int q = triangles[NextHalfedge(e)];
-                    edges.Add(new Edge(e, p, q));
+                    outEdges.Add(new Edge(e, p, q));
                 }
             }
-            return edges;
         }
 
         /// <summary>

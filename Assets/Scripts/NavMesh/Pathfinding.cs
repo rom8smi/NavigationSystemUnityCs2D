@@ -11,15 +11,25 @@ namespace TriangulationNavigation
         List<PathfindingNode> nodes;
         public List<Float2> nodePositions;
         public List<List<int>> nodeNeighbours;
+        public int edgeNodeNeighbourStride;
+        public List<int> edgeNodeNeighbours;
+        public List<int> edgeNodeNeighbourCounts;
         List<int> nodeEdgeRefs;
         List<int> nodeEdgeRefsInverted;
         List<float> additionalCosts;
         List<bool> additionalCostsModified;
         List<int> addedAdditionalCosts;
+        List<int> reusableWalkableIndices;
+        List<bool> reusableRepetitive;
+        List<int> reusableNodeIndicesInTriangle;
+        List<int> reusableWaypointIndices;
+        List<int> reusableLeftPortals;
+        List<int> reusableRightPortals;
+        List<Float2> reusableSimplifiedWaypoints;
         int nodesCount;
         bool useIterations;
         float costIncrement;
-        bool triangleEdgesMode;
+        public bool triangleEdgesMode;
 
         public Pathfinding()
         {
@@ -28,11 +38,21 @@ namespace TriangulationNavigation
             nodes = new List<PathfindingNode>();
             nodePositions = new List<Float2>();
             nodeNeighbours = new List<List<int>>();
+            edgeNodeNeighbourStride = 6;
+            edgeNodeNeighbours = new List<int>();
+            edgeNodeNeighbourCounts = new List<int>();
             nodeEdgeRefs = new List<int>();
             nodeEdgeRefsInverted = new List<int>();
             additionalCosts = new List<float>();
             additionalCostsModified = new List<bool>();
             addedAdditionalCosts = new List<int>();
+            reusableWalkableIndices = new List<int>();
+            reusableRepetitive = new List<bool>();
+            reusableNodeIndicesInTriangle = new List<int>();
+            reusableWaypointIndices = new List<int>();
+            reusableLeftPortals = new List<int>();
+            reusableRightPortals = new List<int>();
+            reusableSimplifiedWaypoints = new List<Float2>();
 
             triangleEdgesMode = true;
         }
@@ -57,6 +77,8 @@ namespace TriangulationNavigation
             nodes.Clear();
             nodePositions.Clear();
             nodeNeighbours.Clear();
+            edgeNodeNeighbours.Clear();
+            edgeNodeNeighbourCounts.Clear();
             additionalCosts.Clear();
             additionalCostsModified.Clear();
             nodeEdgeRefsInverted.Clear();
@@ -108,10 +130,13 @@ namespace TriangulationNavigation
         {
             useIterations = false;
             costIncrement = 1.0f;
+            edgeNodeNeighbourStride = 6;
             openSet.Clear(nodes);
             nodes.Clear();
             nodePositions.Clear();
             nodeNeighbours.Clear();
+            edgeNodeNeighbours.Clear();
+            edgeNodeNeighbourCounts.Clear();
             additionalCosts.Clear();
             additionalCostsModified.Clear();
             nodeEdgeRefsInverted.Clear();
@@ -123,16 +148,12 @@ namespace TriangulationNavigation
                 nodeEdgeRefs[i] = -1;
             }
 
-            List<int> walkableIndices = new List<int>();
-            List<bool> repetitive = new List<bool>();
-            List<int> nodeIndicesInTriangle = new List<int>();
-
             int trianglesCount = navMesh.delaunator.trianglesLen / 3;
 
             for (int t = 0; t < trianglesCount; t++)
             {
-                walkableIndices.Clear();
-                repetitive.Clear();
+                reusableWalkableIndices.Clear();
+                reusableRepetitive.Clear();
 
                 for (int i = 0; i < 3; i++)
                 {
@@ -144,34 +165,34 @@ namespace TriangulationNavigation
                         if (navMesh.trianglesWalkability[Delaunator.TriangleOfEdge(e)] == -1 &&
                             navMesh.trianglesWalkability[Delaunator.TriangleOfEdge(opposite)] == -1)
                         {
-                            walkableIndices.Add(i);
+                            reusableWalkableIndices.Add(i);
                             if (e > opposite)
                             {
-                                repetitive.Add(true);
+                                reusableRepetitive.Add(true);
                             }
                             else
                             {
-                                repetitive.Add(false);
+                                reusableRepetitive.Add(false);
                             }
                         }
                     }
                 }
 
-                int walkableIndicesCount = walkableIndices.Count;
-                nodeIndicesInTriangle.Resize(walkableIndicesCount);
+                int walkableIndicesCount = reusableWalkableIndices.Count;
+                reusableNodeIndicesInTriangle.Resize(walkableIndicesCount);
 
                 for (int i = 0; i < walkableIndicesCount; i++)
                 {
-                    if (repetitive[i])
+                    if (reusableRepetitive[i])
                     {
-                        int e = t * 3 + walkableIndices[i];
+                        int e = t * 3 + reusableWalkableIndices[i];
                         int opposite = navMesh.delaunator.halfedges[e];
 
-                        nodeIndicesInTriangle[i] = nodeEdgeRefs[opposite];
+                        reusableNodeIndicesInTriangle[i] = nodeEdgeRefs[opposite];
                     }
                     else
                     {
-                        int e = t * 3 + walkableIndices[i];
+                        int e = t * 3 + reusableWalkableIndices[i];
                         int opposite = navMesh.delaunator.halfedges[e];
 
                         int p = navMesh.delaunator.triangles[e];
@@ -180,7 +201,7 @@ namespace TriangulationNavigation
                         Float2 center = (navMesh.allPoints[p] + navMesh.allPoints[q]) * 0.5f;
 
                         int currentNodesCount = nodes.Count;
-                        nodeIndicesInTriangle[i] = currentNodesCount;
+                        reusableNodeIndicesInTriangle[i] = currentNodesCount;
 
                         nodes.Add(new PathfindingNode
                         {
@@ -191,7 +212,11 @@ namespace TriangulationNavigation
                             isInClosedSet = false
                         });
                         nodePositions.Add(center);
-                        nodeNeighbours.Add(new List<int>());
+                        edgeNodeNeighbourCounts.Add(0);
+                        for (int s = 0; s < edgeNodeNeighbourStride; s++)
+                        {
+                            edgeNodeNeighbours.Add(-1);
+                        }
                         additionalCosts.Add(0.0f);
                         additionalCostsModified.Add(false);
                         nodeEdgeRefsInverted.Add(e);
@@ -204,10 +229,10 @@ namespace TriangulationNavigation
                 {
                     for (int j = i + 1; j < walkableIndicesCount; j++)
                     {
-                        int nodeA = nodeIndicesInTriangle[i];
-                        int nodeB = nodeIndicesInTriangle[j];
-                        nodeNeighbours[nodeA].Add(nodeB);
-                        nodeNeighbours[nodeB].Add(nodeA);
+                        int nodeA = reusableNodeIndicesInTriangle[i];
+                        int nodeB = reusableNodeIndicesInTriangle[j];
+                        AddEdgeNodeNeighbour(nodeA, nodeB);
+                        AddEdgeNodeNeighbour(nodeB, nodeA);
                     }
                 }
             }
@@ -218,10 +243,24 @@ namespace TriangulationNavigation
             {
                 nodes.Add(new PathfindingNode());
                 nodePositions.Add(Float2.Zero());
-                nodeNeighbours.Add(new List<int>());
+                edgeNodeNeighbourCounts.Add(0);
+                for (int s = 0; s < edgeNodeNeighbourStride; s++)
+                {
+                    edgeNodeNeighbours.Add(-1);
+                }
                 additionalCosts.Add(0.0f);
                 additionalCostsModified.Add(false);
                 nodeEdgeRefsInverted.Add(-1);
+            }
+        }
+
+        void AddEdgeNodeNeighbour(int nodeA, int nodeB)
+        {
+            int count = edgeNodeNeighbourCounts[nodeA];
+            if (count < edgeNodeNeighbourStride)
+            {
+                edgeNodeNeighbours[nodeA * edgeNodeNeighbourStride + count] = nodeB;
+                edgeNodeNeighbourCounts[nodeA] = count + 1;
             }
         }
 
@@ -301,7 +340,8 @@ namespace TriangulationNavigation
                     return path;
                 }
 
-                for (int j = 0; j < closedSet.Count; j++)
+                int closedSetCount = closedSet.Count;
+                for (int j = 0; j < closedSetCount; j++)
                 {
                     int nodeIndex = closedSet[j];
                     additionalCosts[nodeIndex] += costIncrement;
@@ -409,44 +449,42 @@ namespace TriangulationNavigation
                         break;
                     }
 
-                    List<int> neighbours = nodeNeighbours[currentNode];
-                    int neighboursCount = neighbours.Count;
+                    int neighboursCount = triangleEdgesMode ? edgeNodeNeighbourCounts[currentNode] : nodeNeighbours[currentNode].Count;
+                    int edgeNeighboursOffset = currentNode * edgeNodeNeighbourStride;
 
                     for (int i = 0; i < neighboursCount; i++)
                     {
-                        int neighbour = neighbours[i];
+                        int neighbour = triangleEdgesMode ? edgeNodeNeighbours[edgeNeighboursOffset + i] : nodeNeighbours[currentNode][i];
 
-                        if (nodes[neighbour].isInClosedSet)
+                        if (!nodes[neighbour].isInClosedSet)
                         {
-                            continue;
-                        }
-
-                        float newMovementCostToNeighbour = nodes[currentNode].gCost + GetDistance(currentNode, neighbour);
-                        if (newMovementCostToNeighbour + additionalCosts[currentNode] < nodes[neighbour].gCost || nodes[neighbour].heapIndex == -1)
-                        {
-                            node = nodes[neighbour];
-                            node.gCost = newMovementCostToNeighbour;
-                            nodes[neighbour] = node;
-
-                            float hCost = GetDistance(neighbour, targetNode);
-                            if (hCost < lowestHCost)
+                            float newMovementCostToNeighbour = nodes[currentNode].gCost + GetDistance(currentNode, neighbour);
+                            if (newMovementCostToNeighbour + additionalCosts[currentNode] < nodes[neighbour].gCost || nodes[neighbour].heapIndex == -1)
                             {
-                                lowestHCostNode = neighbour;
-                                lowestHCost = hCost;
-                            }
+                                node = nodes[neighbour];
+                                node.gCost = newMovementCostToNeighbour;
+                                nodes[neighbour] = node;
 
-                            node = nodes[neighbour];
-                            node.hCost = hCost;
-                            node.parent = currentNode;
-                            nodes[neighbour] = node;
+                                float hCost = GetDistance(neighbour, targetNode);
+                                if (hCost < lowestHCost)
+                                {
+                                    lowestHCostNode = neighbour;
+                                    lowestHCost = hCost;
+                                }
 
-                            if (nodes[neighbour].heapIndex == -1)
-                            {
-                                openSet.Add(neighbour, nodes);
-                            }
-                            else
-                            {
-                                openSet.UpdateItem(neighbour, nodes);
+                                node = nodes[neighbour];
+                                node.hCost = hCost;
+                                node.parent = currentNode;
+                                nodes[neighbour] = node;
+
+                                if (nodes[neighbour].heapIndex == -1)
+                                {
+                                    openSet.Add(neighbour, nodes);
+                                }
+                                else
+                                {
+                                    openSet.UpdateItem(neighbour, nodes);
+                                }
                             }
                         }
                     }
@@ -457,12 +495,12 @@ namespace TriangulationNavigation
 
             if (pathSuccess)
             {
-                List<int> waypointIndices = new List<int>();
-                RetracePath(waypoints, waypointIndices, startNode, targetNode);
+                reusableWaypointIndices.Clear();
+                RetracePath(waypoints, reusableWaypointIndices, startNode, targetNode);
 
                 if (triangleEdgesMode)
                 {
-                    SimplifyPathEdges(waypoints, waypointIndices, navMesh);
+                    SimplifyPathEdges(waypoints, reusableWaypointIndices, navMesh);
                 }
                 else
                 {
@@ -470,7 +508,7 @@ namespace TriangulationNavigation
                 }
 
                 waypoints.RemoveAt(waypoints.Count - 1);
-                waypoints = ReversePath(waypoints);
+                ReversePathInPlace(waypoints);
             }
 
             return new Path
@@ -484,7 +522,8 @@ namespace TriangulationNavigation
         void ClearPathSearch()
         {
             PathfindingNode node;
-            for (int i = 0; i < closedSet.Count; i++)
+            int closedSetCount = closedSet.Count;
+            for (int i = 0; i < closedSetCount; i++)
             {
                 int nodeIndex = closedSet[i];
 
@@ -500,22 +539,43 @@ namespace TriangulationNavigation
             openSet.Clear(nodes);
             closedSet.Clear();
 
-            for (int i = nodesCount; i < nodesCount + 2; i++)
+            if (triangleEdgesMode)
             {
-                List<int> currentNodeNeighbours = nodeNeighbours[i];
-
-                for (int j = 0; j < currentNodeNeighbours.Count; j++)
+                for (int i = nodesCount; i < nodesCount + 2; i++)
                 {
-                    int p = currentNodeNeighbours[j];
-                    int lastNeighbourNode = nodeNeighbours[p].Count - 1;
-                    nodeNeighbours[p].RemoveAt(lastNeighbourNode);
+                    int offset = i * edgeNodeNeighbourStride;
+                    int currentNodeNeighboursCount = edgeNodeNeighbourCounts[i];
+                    for (int j = 0; j < currentNodeNeighboursCount; j++)
+                    {
+                        int p = edgeNodeNeighbours[offset + j];
+                        if (edgeNodeNeighbourCounts[p] > 0)
+                        {
+                            edgeNodeNeighbourCounts[p]--;
+                        }
+                    }
+                    edgeNodeNeighbourCounts[i] = 0;
+                }
+            }
+            else
+            {
+                for (int i = nodesCount; i < nodesCount + 2; i++)
+                {
+                    int currentNodeNeighboursCount = nodeNeighbours[i].Count;
+                    for (int j = 0; j < currentNodeNeighboursCount; j++)
+                    {
+                        int p = nodeNeighbours[i][j];
+                        int lastNeighbourNode = nodeNeighbours[p].Count - 1;
+                        nodeNeighbours[p].RemoveAt(lastNeighbourNode);
+                    }
+                    nodeNeighbours[i].Clear();
                 }
             }
         }
 
         void ClearAdditionalCosts()
         {
-            for (int i = 0; i < addedAdditionalCosts.Count; i++)
+            int addedAdditionalCostsCount = addedAdditionalCosts.Count;
+            for (int i = 0; i < addedAdditionalCostsCount; i++)
             {
                 int nodeIndex = addedAdditionalCosts[i];
                 additionalCosts[nodeIndex] = 0.0f;
@@ -558,19 +618,16 @@ namespace TriangulationNavigation
                 return;
             }
 
-            List<int> leftPortalsEdgeIndices = new List<int>();
-            List<int> rightPortalsEdgeIndices = new List<int>();
+            reusableLeftPortals.Resize(waypointIndicesCount);
+            reusableRightPortals.Resize(waypointIndicesCount);
 
-            leftPortalsEdgeIndices.Resize(waypointIndicesCount);
-            rightPortalsEdgeIndices.Resize(waypointIndicesCount);
+            reusableLeftPortals[0] = -1;
+            reusableRightPortals[0] = -1;
 
-            leftPortalsEdgeIndices[0] = -1;
-            rightPortalsEdgeIndices[0] = -1;
+            reusableLeftPortals[waypointIndicesCount - 1] = -1;
+            reusableRightPortals[waypointIndicesCount - 1] = -1;
 
-            leftPortalsEdgeIndices[waypointIndicesCount - 1] = -1;
-            rightPortalsEdgeIndices[waypointIndicesCount - 1] = -1;
-
-            for (int i = 0; i < waypointIndices.Count - 2; i++)
+            for (int i = 0; i < waypointIndicesCount - 2; i++)
             {
                 int previousWaypointIndex = waypointIndices[i];
                 int currentWaypointIndex = waypointIndices[i + 1];
@@ -590,29 +647,30 @@ namespace TriangulationNavigation
 
                 if (pathDirection.Cross(perpendicularDirection) < 0.0f)
                 {
-                    leftPortalsEdgeIndices[i + 1] = p;
-                    rightPortalsEdgeIndices[i + 1] = q;
+                    reusableLeftPortals[i + 1] = p;
+                    reusableRightPortals[i + 1] = q;
                 }
                 else
                 {
-                    leftPortalsEdgeIndices[i + 1] = q;
-                    rightPortalsEdgeIndices[i + 1] = p;
+                    reusableLeftPortals[i + 1] = q;
+                    reusableRightPortals[i + 1] = p;
                 }
             }
 
-            List<Float2> simplifiedWaypoints = new List<Float2>();
+            reusableSimplifiedWaypoints.Clear();
 
             SimplifyPathEdgesInner(
                 waypoints,
-                leftPortalsEdgeIndices,
-                rightPortalsEdgeIndices,
+                reusableLeftPortals,
+                reusableRightPortals,
                 navMesh,
-                simplifiedWaypoints);
+                reusableSimplifiedWaypoints);
 
             waypoints.Clear();
-            for (int i = 0; i < simplifiedWaypoints.Count; i++)
+            int simplifiedWaypointsCount = reusableSimplifiedWaypoints.Count;
+            for (int i = 0; i < simplifiedWaypointsCount; i++)
             {
-                waypoints.Add(simplifiedWaypoints[i]);
+                waypoints.Add(reusableSimplifiedWaypoints[i]);
             }
         }
 
@@ -637,6 +695,7 @@ namespace TriangulationNavigation
 
             for (int i = 1; i < totalPoints; i++)
             {
+                bool apexUpdated = false;
                 int currentLeftCornerIndex = leftPortalsEdgeIndices[i];
                 int currentRightCornerIndex = rightPortalsEdgeIndices[i];
 
@@ -683,51 +742,53 @@ namespace TriangulationNavigation
                         rightIndex = apexIndex;
 
                         i = apexIndex;
-                        continue;
+                        apexUpdated = true;
                     }
                 }
 
-                Float2 currentLeftPosition;
-                GetPortalPosition(i, currentLeftCornerIndex, waypoints, navMesh, out currentLeftPosition);
-
-                Float2 activeLeftPositionCurrent;
-                GetPortalPosition(leftIndex, activeLeftCornerIndex, waypoints, navMesh, out activeLeftPositionCurrent);
-
-                bool isLeftTightening = (leftIndex == apexIndex) ||
-                                        (Orient2D(apexPosition, activeLeftPositionCurrent, currentLeftPosition) >= 0.0f);
-
-                if (isLeftTightening)
+                if (!apexUpdated)
                 {
-                    bool sameAsRight = (currentLeftCornerIndex != -1 && currentLeftCornerIndex == activeRightCornerIndex);
-                    bool sameAsApex = (currentLeftCornerIndex != -1 && apexCornerIndex != -1 && currentLeftCornerIndex == apexCornerIndex);
+                    Float2 currentLeftPosition;
+                    GetPortalPosition(i, currentLeftCornerIndex, waypoints, navMesh, out currentLeftPosition);
 
-                    Float2 activeRightPositionCurrent;
-                    GetPortalPosition(rightIndex, activeRightCornerIndex, waypoints, navMesh, out activeRightPositionCurrent);
+                    Float2 activeLeftPositionCurrent;
+                    GetPortalPosition(leftIndex, activeLeftCornerIndex, waypoints, navMesh, out activeLeftPositionCurrent);
 
-                    if (leftIndex == apexIndex || sameAsRight || sameAsApex ||
-                        Orient2D(apexPosition, activeRightPositionCurrent, currentLeftPosition) <= 0.0f)
+                    bool isLeftTightening = (leftIndex == apexIndex) ||
+                                            (Orient2D(apexPosition, activeLeftPositionCurrent, currentLeftPosition) >= 0.0f);
+
+                    if (isLeftTightening)
                     {
-                        leftIndex = i;
-                    }
-                    else
-                    {
-                        int rightCornerIndex = activeRightCornerIndex;
+                        bool sameAsRight = (currentLeftCornerIndex != -1 && currentLeftCornerIndex == activeRightCornerIndex);
+                        bool sameAsApex = (currentLeftCornerIndex != -1 && apexCornerIndex != -1 && currentLeftCornerIndex == apexCornerIndex);
 
-                        if (rightCornerIndex < 0 || rightCornerIndex != lastAddedCornerIndex)
+                        Float2 activeRightPositionCurrent;
+                        GetPortalPosition(rightIndex, activeRightCornerIndex, waypoints, navMesh, out activeRightPositionCurrent);
+
+                        if (leftIndex == apexIndex || sameAsRight || sameAsApex ||
+                            Orient2D(apexPosition, activeRightPositionCurrent, currentLeftPosition) <= 0.0f)
                         {
-                            simplifiedWaypoints.Add(activeRightPositionCurrent);
-                            lastAddedCornerIndex = rightCornerIndex;
+                            leftIndex = i;
                         }
+                        else
+                        {
+                            int rightCornerIndex = activeRightCornerIndex;
 
-                        apexPosition = activeRightPositionCurrent;
-                        apexIndex = rightIndex;
-                        apexCornerIndex = rightCornerIndex;
+                            if (rightCornerIndex < 0 || rightCornerIndex != lastAddedCornerIndex)
+                            {
+                                simplifiedWaypoints.Add(activeRightPositionCurrent);
+                                lastAddedCornerIndex = rightCornerIndex;
+                            }
 
-                        leftIndex = apexIndex;
-                        rightIndex = apexIndex;
+                            apexPosition = activeRightPositionCurrent;
+                            apexIndex = rightIndex;
+                            apexCornerIndex = rightCornerIndex;
 
-                        i = apexIndex;
-                        continue;
+                            leftIndex = apexIndex;
+                            rightIndex = apexIndex;
+
+                            i = apexIndex;
+                        }
                     }
                 }
             }
@@ -852,6 +913,20 @@ namespace TriangulationNavigation
             return reversedWaypoints;
         }
 
+        void ReversePathInPlace(List<Float2> waypoints)
+        {
+            int left = 0;
+            int right = waypoints.Count - 1;
+            while (left < right)
+            {
+                Float2 temp = waypoints[left];
+                waypoints[left] = waypoints[right];
+                waypoints[right] = temp;
+                left++;
+                right--;
+            }
+        }
+
         int UpdatePositionNodeEdges(Float2 position, NavMesh navMesh, int nodeIndex)
         {
             int triangle = navMesh.FindWalkableTriangleForPoint(position);
@@ -869,7 +944,10 @@ namespace TriangulationNavigation
                 heapIndex = -1,
                 isInClosedSet = false
             };
-            List<int> neighbours = new List<int>();
+
+            nodes[nodeIndex] = node;
+            nodePositions[nodeIndex] = position;
+            edgeNodeNeighbourCounts[nodeIndex] = 0;
 
             if (triangle != -1)
             {
@@ -881,18 +959,16 @@ namespace TriangulationNavigation
                     if (opposite != -1)
                     {
                         if (navMesh.trianglesWalkability[Delaunator.TriangleOfEdge(e)] == -1 &&
-                        navMesh.trianglesWalkability[Delaunator.TriangleOfEdge(opposite)] == -1)
+                            navMesh.trianglesWalkability[Delaunator.TriangleOfEdge(opposite)] == -1)
                         {
-                            neighbours.Add(nodeEdgeRefs[e]);
-                            nodeNeighbours[nodeEdgeRefs[e]].Add(nodeIndex);
+                            int edgeNode = nodeEdgeRefs[e];
+                            AddEdgeNodeNeighbour(nodeIndex, edgeNode);
+                            AddEdgeNodeNeighbour(edgeNode, nodeIndex);
                         }
                     }
                 }
             }
 
-            nodes[nodeIndex] = node;
-            nodePositions[nodeIndex] = position;
-            nodeNeighbours[nodeIndex] = neighbours;
             return triangle;
         }
 
@@ -917,9 +993,10 @@ namespace TriangulationNavigation
 
             if (triangle != -1)
             {
-                for (int i = 0; i < navMesh.allTriangles[triangle].points.Count; i++)
+                int e0 = 3 * triangle;
+                for (int i = 0; i < 3; i++)
                 {
-                    int p = navMesh.allTriangles[triangle].points[i];
+                    int p = navMesh.delaunator.triangles[e0 + i];
 
                     neighbours.Add(p);
                     nodeNeighbours[p].Add(nodeIndex);

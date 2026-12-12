@@ -168,8 +168,7 @@ namespace TriangulationNavigation
             }
 
             navigationSystem.agentPositions.Add(agentPosition);
-            navigationSystem.agentNeighbours.Add(new List<int>());
-            navigationSystem.agentNeighbourCounts.Add(0);
+            navigationSystem.agentsMover.forceWalkableCheckNextStep = true;
         }
 
         public List<Obstacle> GetObstacles(float worldSize)

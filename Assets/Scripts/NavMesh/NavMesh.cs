@@ -13,8 +13,68 @@ namespace TriangulationNavigation
         public List<Triangle> allTriangles;
         public List<AABB> allTriangleBounds;
         public List<Float2> allTriangleCentroids;
-        public KDTree2D allTriangleCentroidsKdTree;
         public List<Edge> allEdges;
+
+        int centroidGridResolution;
+        float centroidGridMinimumX;
+        float centroidGridMaximumX;
+        float centroidGridMinimumY;
+        float centroidGridMaximumY;
+        float centroidGridInverseCellX;
+        float centroidGridInverseCellY;
+        List<int> centroidGridCellStarts;
+        List<int> centroidGridCellCounts;
+        List<int> centroidGridWriteOffsets;
+        List<int> centroidGridTriangles;
+        List<int> centroidGridTriangleCells;
+
+        List<Float2> segmentStarts;
+        List<Float2> segmentEnds;
+        List<float> segmentMinimumX;
+        List<float> segmentMaximumX;
+        List<float> segmentMinimumY;
+        List<float> segmentMaximumY;
+        List<int> segmentObstacleIndices;
+        List<int> segmentCellMinimumX;
+        List<int> segmentCellMaximumX;
+        List<int> segmentCellMinimumY;
+        List<int> segmentCellMaximumY;
+        List<int> obstacleCornerOffsets;
+
+        List<int> segmentGridCellStarts;
+        List<int> segmentGridCellCounts;
+        List<int> segmentGridWriteOffsets;
+        List<int> segmentGridEntries;
+        List<int> segmentGridTemporaryCells;
+        List<int> segmentGridTemporarySegments;
+        List<int> segmentVisitedStamps;
+        List<int> segmentCandidates;
+
+        List<int> cornerIntersectionHeads;
+        List<int> cornerIntersectionCounts;
+        List<Float2> intersectionPointsPool;
+        List<int> intersectionPartnerRecords;
+        List<int> intersectionNewPointIndices;
+        List<int> intersectionNextRecords;
+
+        List<int> constraintSegmentsBegin;
+        List<int> constraintSegmentsEnd;
+        List<int> cornerIntersectionRecords;
+        List<int> sortedIntersectionIndices;
+        List<float> squareDistancesFromInitialPoint;
+
+        List<int> polygonRowEdgeCounts;
+        List<int> polygonRowEdgeStarts;
+        List<int> polygonRowEdgeWriteOffsets;
+        List<float> polygonRowMinimumX;
+        List<float> polygonRowMaximumX;
+        List<int> polygonRowTemporaryRows;
+        List<int> polygonRowTemporaryEdges;
+        List<int> polygonRowEdges;
+        List<float> polygonEdgeX0;
+        List<float> polygonEdgeY0;
+        List<float> polygonEdgeX1;
+        List<float> polygonEdgeY1;
 
         List<List<int>> edgesAroundPointsMap;
 
@@ -30,15 +90,16 @@ namespace TriangulationNavigation
         public List<int> obstacleHullEdges;
         public List<List<int>> obstacleHullEdgesByObstacles;
         public List<int> obstacleHullEdgeObstacleIndices;
+        public List<bool> hullEdgeTriangulationEdgeToObstacleMask;
         public List<int> hullEdgeTriangulationEdgeToObstacleIndices;
         public List<bool> edgesWalkability;
+        List<int> reusableObstacleIndicesToConsider;
+        List<int> reusableCurrentlyVisitedTriangles;
         public float smallestHullEdgeSize;
         public AABB worldBounds;
         public int totalNumberOfWorldBoundCorners;
         ManualRandom random;
         TriangulationGridSearch allTriangulationGridSearch;
-        TriangulationGridSearch walkableTriangulationGridSearch;
-        TriangulationGridSearch unwalkableTriangulationGridSearch;
         List<bool> visitedTriangles;
 
         public NavMesh()
@@ -47,6 +108,9 @@ namespace TriangulationNavigation
             constrainautor = new Constrainautor();
 
             allPoints = new List<Float2>();
+            allTriangles = new List<Triangle>();
+            allTriangleBounds = new List<AABB>();
+            allEdges = new List<Edge>();
             obstacleWalkablityIndices = new List<int>();
             isObstacleCornerIntersectingWithWorldBounds = new List<bool>();
 
@@ -59,15 +123,80 @@ namespace TriangulationNavigation
 
             allTriangleCentroids = new List<Float2>();
 
+            centroidGridResolution = 0;
+            centroidGridMinimumX = 0.0f;
+            centroidGridMaximumX = 0.0f;
+            centroidGridMinimumY = 0.0f;
+            centroidGridMaximumY = 0.0f;
+            centroidGridInverseCellX = 1.0f;
+            centroidGridInverseCellY = 1.0f;
+            centroidGridCellStarts = new List<int>();
+            centroidGridCellCounts = new List<int>();
+            centroidGridWriteOffsets = new List<int>();
+            centroidGridTriangles = new List<int>();
+            centroidGridTriangleCells = new List<int>();
+
+            segmentStarts = new List<Float2>();
+            segmentEnds = new List<Float2>();
+            segmentMinimumX = new List<float>();
+            segmentMaximumX = new List<float>();
+            segmentMinimumY = new List<float>();
+            segmentMaximumY = new List<float>();
+            segmentObstacleIndices = new List<int>();
+            segmentCellMinimumX = new List<int>();
+            segmentCellMaximumX = new List<int>();
+            segmentCellMinimumY = new List<int>();
+            segmentCellMaximumY = new List<int>();
+            obstacleCornerOffsets = new List<int>();
+
+            segmentGridCellStarts = new List<int>();
+            segmentGridCellCounts = new List<int>();
+            segmentGridWriteOffsets = new List<int>();
+            segmentGridEntries = new List<int>();
+            segmentGridTemporaryCells = new List<int>();
+            segmentGridTemporarySegments = new List<int>();
+            segmentVisitedStamps = new List<int>();
+            segmentCandidates = new List<int>();
+
+            cornerIntersectionHeads = new List<int>();
+            cornerIntersectionCounts = new List<int>();
+            intersectionPointsPool = new List<Float2>();
+            intersectionPartnerRecords = new List<int>();
+            intersectionNewPointIndices = new List<int>();
+            intersectionNextRecords = new List<int>();
+
+            constraintSegmentsBegin = new List<int>();
+            constraintSegmentsEnd = new List<int>();
+            cornerIntersectionRecords = new List<int>();
+            sortedIntersectionIndices = new List<int>();
+            squareDistancesFromInitialPoint = new List<float>();
+
+            polygonRowEdgeCounts = new List<int>();
+            polygonRowEdgeStarts = new List<int>();
+            polygonRowEdgeWriteOffsets = new List<int>();
+            polygonRowMinimumX = new List<float>();
+            polygonRowMaximumX = new List<float>();
+            polygonRowTemporaryRows = new List<int>();
+            polygonRowTemporaryEdges = new List<int>();
+            polygonRowEdges = new List<int>();
+            polygonEdgeX0 = new List<float>();
+            polygonEdgeY0 = new List<float>();
+            polygonEdgeX1 = new List<float>();
+            polygonEdgeY1 = new List<float>();
+
             edgesWalkability = new List<bool>();
 
             edgesAroundPointsMap = new List<List<int>>();
             hullEdgeTriangulationEdgeToObstacleIndices = new List<int>();
+            hullEdgeTriangulationEdgeToObstacleMask = new List<bool>();
 
             obstacleHullEdges = new List<int>();
             obstacleHullEdgesByObstacles = new List<List<int>>();
             obstacleHullEdgeObstacleIndices = new List<int>();
+            reusableObstacleIndicesToConsider = new List<int>();
+            reusableCurrentlyVisitedTriangles = new List<int>();
 
+            allTriangulationGridSearch = new TriangulationGridSearch();
             visitedTriangles = new List<bool>();
 
             random = new ManualRandom(8);
@@ -90,33 +219,10 @@ namespace TriangulationNavigation
             worldBounds = bounds;
             SubdivideAndBuildConstrainedTriangulation(obstacles);
 
-            allTriangles = delaunator.GetTriangles();
-            allEdges = delaunator.GetEdges();
+            delaunator.GetTriangles(allTriangles);
+            delaunator.GetEdges(allEdges);
 
-            allTriangleBounds = new List<AABB>();
-
-            for (int i = 0; i < allTriangles.Count; i++)
-            {
-                AABB aabb = new AABB
-                {
-                    minX = float.MaxValue,
-                    maxX = float.MinValue,
-                    minY = float.MaxValue,
-                    maxY = float.MinValue,
-                };
-                List<int> trianglePoints = allTriangles[i].points;
-
-                for (int j = 0; j < trianglePoints.Count; j++)
-                {
-                    Float2 point = allPoints[trianglePoints[j]];
-                    aabb.minX = MathUtils.Min(aabb.minX, point.x);
-                    aabb.maxX = MathUtils.Max(aabb.maxX, point.x);
-                    aabb.minY = MathUtils.Min(aabb.minY, point.y);
-                    aabb.maxY = MathUtils.Max(aabb.maxY, point.y);
-                }
-
-                allTriangleBounds.Add(aabb);
-            }
+            CalculateTriangleBounds();
 
             CalculateTriangleCentroids();
             CalculateEdgesAroundPointsMap();
@@ -136,27 +242,73 @@ namespace TriangulationNavigation
             List<Float2> worldBoundCorners = GetDefaultWorldBounds();
             List<Float2> subdividedWorldBoundCorners = new List<Float2>();
 
-            for (int i = 0; i < worldBoundCorners.Count; i++)
+            int worldBoundCornersCount = worldBoundCorners.Count;
+            int obstaclesCount = obstacles.Count;
+
+            List<float> obstacleMinimumX = new List<float>();
+            List<float> obstacleMaximumX = new List<float>();
+            List<float> obstacleMinimumY = new List<float>();
+            List<float> obstacleMaximumY = new List<float>();
+            obstacleMinimumX.Resize(obstaclesCount);
+            obstacleMaximumX.Resize(obstaclesCount);
+            obstacleMinimumY.Resize(obstaclesCount);
+            obstacleMaximumY.Resize(obstaclesCount);
+
+            for (int j = 0; j < obstaclesCount; j++)
+            {
+                int obstacleCornersCount = obstacles[j].obstacleCorners.Count;
+                if (obstacleCornersCount > 0)
+                {
+                    float minX = obstacles[j].obstacleCorners[0].x;
+                    float maxX = minX;
+                    float minY = obstacles[j].obstacleCorners[0].y;
+                    float maxY = minY;
+
+                    for (int k = 1; k < obstacleCornersCount; k++)
+                    {
+                        Float2 obstacleCorner = obstacles[j].obstacleCorners[k];
+                        minX = MathUtils.Min(minX, obstacleCorner.x);
+                        maxX = MathUtils.Max(maxX, obstacleCorner.x);
+                        minY = MathUtils.Min(minY, obstacleCorner.y);
+                        maxY = MathUtils.Max(maxY, obstacleCorner.y);
+                    }
+
+                    obstacleMinimumX[j] = minX;
+                    obstacleMaximumX[j] = maxX;
+                    obstacleMinimumY[j] = minY;
+                    obstacleMaximumY[j] = maxY;
+                }
+                else
+                {
+                    obstacleMinimumX[j] = 0.0f;
+                    obstacleMaximumX[j] = -1.0f;
+                    obstacleMinimumY[j] = 0.0f;
+                    obstacleMaximumY[j] = -1.0f;
+                }
+            }
+
+            for (int i = 0; i < worldBoundCornersCount; i++)
             {
                 int iNext = i + 1;
-                if (iNext == worldBoundCorners.Count)
+                if (iNext == worldBoundCornersCount)
                 {
                     iNext = 0;
                 }
 
                 Float2 p1 = worldBoundCorners[i];
                 Float2 p2 = worldBoundCorners[iNext];
-                float minDistanceSqr = float.MaxValue;
+                float minDistanceSqr = MathUtils.FLOAT_MAX_VALUE;
 
-                for (int j = 0; j < obstacles.Count; j++)
+                for (int j = 0; j < obstaclesCount; j++)
                 {
-                    List<Float2> obstacleCorners = obstacles[j].obstacleCorners;
-                    for (int k = 0; k < obstacleCorners.Count; k++)
+                    int obstacleCornersCount = obstacles[j].obstacleCorners.Count;
+                    for (int k = 0; k < obstacleCornersCount; k++)
                     {
-                        if (worldBounds.IsInside(obstacleCorners[k]))
+                        Float2 obstacleCorner = obstacles[j].obstacleCorners[k];
+                        if (worldBounds.IsInside(obstacleCorner))
                         {
-                            Float2 projectedPoint = MathUtils.FindNearestPointOnLineSegment(p1, p2, obstacleCorners[k]);
-                            float distanceSqr = (obstacleCorners[k] - projectedPoint).LengthSquared();
+                            Float2 projectedPoint = MathUtils.FindNearestPointOnLineSegment(p1, p2, obstacleCorner);
+                            float distanceSqr = (obstacleCorner - projectedPoint).LengthSquared();
 
                             if (distanceSqr > 0.0f && distanceSqr < minDistanceSqr)
                             {
@@ -172,7 +324,8 @@ namespace TriangulationNavigation
                     nSubdivides = 5;
                 }
 
-                Float2 normal = VectorUtils.PerpendicularCounterClockwise(p2 - p1).Normalized() * 0.001f;
+                Float2 diffP2P1 = p2 - p1;
+                Float2 normal = VectorUtils.PerpendicularCounterClockwise(diffP2P1).Normalized() * 0.001f;
 
                 for (int j = 0; j < nSubdivides; j++)
                 {
@@ -182,13 +335,26 @@ namespace TriangulationNavigation
                     Float2 subdividedCorner = p1 * f1 + p2 * f2;
                     bool isInsideObstacle = false;
 
-                    for (int k = 0; k < obstacles.Count; k++)
+                    for (int k = 0; k < obstaclesCount; k++)
                     {
-                        Float2 subdividedCornerWithOffset = subdividedCorner + normal;
-
-                        if (!isInsideObstacle && VectorUtils.IsPointInPolygon(subdividedCornerWithOffset, obstacles[k].obstacleCorners))
+                        if (!isInsideObstacle)
                         {
-                            isInsideObstacle = true;
+                            Float2 subdividedCornerWithOffset = subdividedCorner + normal;
+
+                            if (subdividedCornerWithOffset.x >= obstacleMinimumX[k] &&
+                                subdividedCornerWithOffset.x <= obstacleMaximumX[k] &&
+                                subdividedCornerWithOffset.y >= obstacleMinimumY[k] &&
+                                subdividedCornerWithOffset.y <= obstacleMaximumY[k] &&
+                                VectorUtils.IsPointInPolygonWithAabb(
+                                    subdividedCornerWithOffset,
+                                    obstacles[k].obstacleCorners,
+                                    obstacleMinimumX[k],
+                                    obstacleMaximumX[k],
+                                    obstacleMinimumY[k],
+                                    obstacleMaximumY[k]))
+                            {
+                                isInsideObstacle = true;
+                            }
                         }
                     }
 
@@ -199,7 +365,8 @@ namespace TriangulationNavigation
                 }
             }
 
-            for (int i = 0; i < subdividedWorldBoundCorners.Count; i++)
+            int subdividedWorldBoundCornersCount = subdividedWorldBoundCorners.Count;
+            for (int i = 0; i < subdividedWorldBoundCornersCount; i++)
             {
                 worldBoundCorners.Add(subdividedWorldBoundCorners[i]);
             }
@@ -216,7 +383,7 @@ namespace TriangulationNavigation
             obstacleWalkablityIndices.Clear();
             isObstacleCornerIntersectingWithWorldBounds.Clear();
 
-            for (int i = 0; i < worldBoundCorners.Count; i++)
+            for (int i = 0; i < totalNumberOfWorldBoundCorners; i++)
             {
                 allPoints.Add(worldBoundCorners[i]);
                 obstacleWalkablityIndices.Add(-1);
@@ -247,25 +414,258 @@ namespace TriangulationNavigation
             unwalkableTriangles.Clear();
             walkableTriangles.Clear();
             unwalkableTrianglesObstacleIndices.Clear();
-            allToUnwalkableTriangleIndices.Clear();
 
-            for (int i = 0; i < allTriangles.Count; i++)
+            int allTrianglesCount = allTriangles.Count;
+            allToUnwalkableTriangleIndices.Resize(allTrianglesCount);
+
+            for (int i = 0; i < allTrianglesCount; i++)
             {
-                Triangle triangle = allTriangles[i];
-                List<int> trianglePoints = triangle.points;
+                int obstacleIndex = trianglesWalkability[i];
 
-                bool isWalkable = trianglesWalkability[i] == -1;
-
-                if (!isWalkable)
+                if (obstacleIndex != -1)
                 {
-                    allToUnwalkableTriangleIndices.Add(unwalkableTriangles.Count);
+                    allToUnwalkableTriangleIndices[i] = unwalkableTriangles.Count;
                     unwalkableTriangles.Add(i);
-                    unwalkableTrianglesObstacleIndices.Add(trianglesWalkability[i]);
+                    unwalkableTrianglesObstacleIndices.Add(obstacleIndex);
                 }
                 else
                 {
-                    allToUnwalkableTriangleIndices.Add(-1);
+                    allToUnwalkableTriangleIndices[i] = -1;
                     walkableTriangles.Add(i);
+                }
+            }
+        }
+
+        void MarkObstacleTrianglesInGrid(
+            List<Float2> obstacleCorners,
+            int markValue,
+            bool checkUnmarkedOnly)
+        {
+            int cornersCount = obstacleCorners.Count;
+            if (cornersCount == 0 || centroidGridResolution <= 0)
+            {
+                return;
+            }
+
+            float obstacleMinimumX = obstacleCorners[0].x;
+            float obstacleMaximumX = obstacleMinimumX;
+            float obstacleMinimumY = obstacleCorners[0].y;
+            float obstacleMaximumY = obstacleMinimumY;
+
+            for (int c = 1; c < cornersCount; c++)
+            {
+                Float2 corner = obstacleCorners[c];
+                obstacleMinimumX = MathUtils.Min(obstacleMinimumX, corner.x);
+                obstacleMaximumX = MathUtils.Max(obstacleMaximumX, corner.x);
+                obstacleMinimumY = MathUtils.Min(obstacleMinimumY, corner.y);
+                obstacleMaximumY = MathUtils.Max(obstacleMaximumY, corner.y);
+            }
+
+            float epsilon = 0.001f;
+            if (obstacleMaximumX + epsilon < centroidGridMinimumX ||
+                obstacleMinimumX - epsilon > centroidGridMaximumX ||
+                obstacleMaximumY + epsilon < centroidGridMinimumY ||
+                obstacleMinimumY - epsilon > centroidGridMaximumY)
+            {
+                return;
+            }
+
+            int maximumCellIndex = centroidGridResolution - 1;
+            int minimumCellX = MathUtils.Clamp(
+                (int)MathUtils.Floor((obstacleMinimumX - epsilon - centroidGridMinimumX) * centroidGridInverseCellX),
+                0,
+                maximumCellIndex);
+            int maximumCellX = MathUtils.Clamp(
+                (int)MathUtils.Floor((obstacleMaximumX + epsilon - centroidGridMinimumX) * centroidGridInverseCellX),
+                0,
+                maximumCellIndex);
+            int minimumCellY = MathUtils.Clamp(
+                (int)MathUtils.Floor((obstacleMinimumY - epsilon - centroidGridMinimumY) * centroidGridInverseCellY),
+                0,
+                maximumCellIndex);
+            int maximumCellY = MathUtils.Clamp(
+                (int)MathUtils.Floor((obstacleMaximumY + epsilon - centroidGridMinimumY) * centroidGridInverseCellY),
+                0,
+                maximumCellIndex);
+
+            if (cornersCount < 16)
+            {
+                for (int cx = minimumCellX; cx <= maximumCellX; cx++)
+                {
+                    int rowOffset = cx * centroidGridResolution;
+                    for (int cy = minimumCellY; cy <= maximumCellY; cy++)
+                    {
+                        int cellIndex = rowOffset + cy;
+                        int start = centroidGridCellStarts[cellIndex];
+                        int end = start + centroidGridCellCounts[cellIndex];
+
+                        for (int entryIndex = start; entryIndex < end; entryIndex++)
+                        {
+                            int triangleIndex = centroidGridTriangles[entryIndex];
+                            bool shouldTest = checkUnmarkedOnly
+                                ? (trianglesWalkability[triangleIndex] == -1)
+                                : (trianglesWalkability[triangleIndex] != -1);
+
+                            if (shouldTest &&
+                                VectorUtils.IsPointInPolygonWithAabb(
+                                    allTriangleCentroids[triangleIndex],
+                                    obstacleCorners,
+                                    obstacleMinimumX,
+                                    obstacleMaximumX,
+                                    obstacleMinimumY,
+                                    obstacleMaximumY))
+                            {
+                                trianglesWalkability[triangleIndex] = markValue;
+                            }
+                        }
+                    }
+                }
+                return;
+            }
+
+            int rowCount = maximumCellY - minimumCellY + 1;
+            polygonRowEdgeCounts.Resize(rowCount);
+            polygonRowEdgeStarts.Resize(rowCount);
+            polygonRowEdgeWriteOffsets.Resize(rowCount);
+            polygonRowMinimumX.Resize(rowCount);
+            polygonRowMaximumX.Resize(rowCount);
+
+            for (int r = 0; r < rowCount; r++)
+            {
+                polygonRowEdgeCounts[r] = 0;
+                polygonRowMinimumX[r] = MathUtils.FLOAT_MAX_VALUE;
+                polygonRowMaximumX[r] = -MathUtils.FLOAT_MAX_VALUE;
+            }
+
+            polygonEdgeX0.Resize(cornersCount);
+            polygonEdgeY0.Resize(cornersCount);
+            polygonEdgeX1.Resize(cornersCount);
+            polygonEdgeY1.Resize(cornersCount);
+            polygonRowTemporaryRows.Clear();
+            polygonRowTemporaryEdges.Clear();
+
+            int prevCornerIndex = cornersCount - 1;
+            for (int i = 0; i < cornersCount; i++)
+            {
+                float x0 = obstacleCorners[i].x;
+                float y0 = obstacleCorners[i].y;
+                float x1 = obstacleCorners[prevCornerIndex].x;
+                float y1 = obstacleCorners[prevCornerIndex].y;
+                polygonEdgeX0[i] = x0;
+                polygonEdgeY0[i] = y0;
+                polygonEdgeX1[i] = x1;
+                polygonEdgeY1[i] = y1;
+                prevCornerIndex = i;
+
+                if (y0 != y1)
+                {
+                    float edgeMinimumY = MathUtils.Min(y0, y1);
+                    float edgeMaximumY = MathUtils.Max(y0, y1);
+                    float edgeMinimumX = MathUtils.Min(x0, x1);
+                    float edgeMaximumX = MathUtils.Max(x0, x1);
+
+                    int rowMinimum = MathUtils.Clamp(
+                        (int)MathUtils.Floor((edgeMinimumY - epsilon - centroidGridMinimumY) * centroidGridInverseCellY),
+                        minimumCellY,
+                        maximumCellY) - minimumCellY;
+                    int rowMaximum = MathUtils.Clamp(
+                        (int)MathUtils.Floor((edgeMaximumY + epsilon - centroidGridMinimumY) * centroidGridInverseCellY),
+                        minimumCellY,
+                        maximumCellY) - minimumCellY;
+
+                    for (int r = rowMinimum; r <= rowMaximum; r++)
+                    {
+                        polygonRowTemporaryRows.Add(r);
+                        polygonRowTemporaryEdges.Add(i);
+                        polygonRowEdgeCounts[r]++;
+                        polygonRowMinimumX[r] = MathUtils.Min(polygonRowMinimumX[r], edgeMinimumX);
+                        polygonRowMaximumX[r] = MathUtils.Max(polygonRowMaximumX[r], edgeMaximumX);
+                    }
+                }
+            }
+
+            int totalRowEntries = polygonRowTemporaryRows.Count;
+            polygonRowEdges.Resize(totalRowEntries);
+
+            int runningStart = 0;
+            for (int r = 0; r < rowCount; r++)
+            {
+                polygonRowEdgeStarts[r] = runningStart;
+                polygonRowEdgeWriteOffsets[r] = runningStart;
+                runningStart += polygonRowEdgeCounts[r];
+            }
+
+            for (int k = 0; k < totalRowEntries; k++)
+            {
+                int r = polygonRowTemporaryRows[k];
+                int writeIndex = polygonRowEdgeWriteOffsets[r];
+                polygonRowEdgeWriteOffsets[r] = writeIndex + 1;
+                polygonRowEdges[writeIndex] = polygonRowTemporaryEdges[k];
+            }
+
+            for (int cy = minimumCellY; cy <= maximumCellY; cy++)
+            {
+                int r = cy - minimumCellY;
+                int rowEdgesCount = polygonRowEdgeCounts[r];
+                if (rowEdgesCount > 0)
+                {
+                    float rowMinimumX = polygonRowMinimumX[r] - epsilon;
+                    float rowMaximumX = polygonRowMaximumX[r] + epsilon;
+                    int rowMinimumCellX = MathUtils.Clamp(
+                        (int)MathUtils.Floor((rowMinimumX - centroidGridMinimumX) * centroidGridInverseCellX),
+                        minimumCellX,
+                        maximumCellX);
+                    int rowMaximumCellX = MathUtils.Clamp(
+                        (int)MathUtils.Floor((rowMaximumX - centroidGridMinimumX) * centroidGridInverseCellX),
+                        minimumCellX,
+                        maximumCellX);
+
+                    int rowEdgeStart = polygonRowEdgeStarts[r];
+                    int rowEdgeEnd = rowEdgeStart + rowEdgesCount;
+
+                    for (int cx = rowMinimumCellX; cx <= rowMaximumCellX; cx++)
+                    {
+                        int cellIndex = cx * centroidGridResolution + cy;
+                        int start = centroidGridCellStarts[cellIndex];
+                        int end = start + centroidGridCellCounts[cellIndex];
+
+                        for (int entryIndex = start; entryIndex < end; entryIndex++)
+                        {
+                            int triangleIndex = centroidGridTriangles[entryIndex];
+                            bool shouldTest = checkUnmarkedOnly
+                                ? (trianglesWalkability[triangleIndex] == -1)
+                                : (trianglesWalkability[triangleIndex] != -1);
+
+                            if (shouldTest)
+                            {
+                                float px = allTriangleCentroids[triangleIndex].x;
+                                float py = allTriangleCentroids[triangleIndex].y;
+
+                                if (px >= rowMinimumX && px <= rowMaximumX &&
+                                    py >= obstacleMinimumY && py <= obstacleMaximumY)
+                                {
+                                    bool inside = false;
+                                    for (int e = rowEdgeStart; e < rowEdgeEnd; e++)
+                                    {
+                                        int edgeIndex = polygonRowEdges[e];
+                                        float iy = polygonEdgeY0[edgeIndex];
+                                        float jy = polygonEdgeY1[edgeIndex];
+
+                                        if ((iy > py) != (jy > py) &&
+                                            px < (polygonEdgeX1[edgeIndex] - polygonEdgeX0[edgeIndex]) * (py - iy) / (jy - iy) + polygonEdgeX0[edgeIndex])
+                                        {
+                                            inside = !inside;
+                                        }
+                                    }
+
+                                    if (inside)
+                                    {
+                                        trianglesWalkability[triangleIndex] = markValue;
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -274,61 +674,35 @@ namespace TriangulationNavigation
         {
             edgesWalkability.Resize(delaunator.trianglesLen);
 
-            for (int i = 0; i < edgesWalkability.Count; i++)
+            int edgesWalkabilityCount = edgesWalkability.Count;
+            for (int i = 0; i < edgesWalkabilityCount; i++)
             {
                 edgesWalkability[i] = true;
             }
 
-            trianglesWalkability.Resize(allTriangles.Count);
+            int allTrianglesCount = allTriangles.Count;
+            trianglesWalkability.Resize(allTrianglesCount);
 
-            for (int i = 0; i < allTriangles.Count; i++)
+            for (int i = 0; i < allTrianglesCount; i++)
             {
                 trianglesWalkability[i] = -1;
             }
 
-            float epsilon = 0.001f;
-            List<int> neighbours = new List<int>();
-
-            for (int i = 0; i < obstacles.Count; i++)
+            int obstaclesCount = obstacles.Count;
+            for (int i = 0; i < obstaclesCount; i++)
             {
-                Float2 center = obstacles[i].center;
-                float largestCornerDistance = obstacles[i].largestCornerDistance;
-
-                neighbours.Clear();
-                allTriangleCentroidsKdTree.FindNearestsBall(center, largestCornerDistance + 2.0f * epsilon, neighbours);
-
-                for (int j = 0; j < neighbours.Count; j++)
-                {
-                    int triangleIndex = neighbours[j];
-                    if (trianglesWalkability[triangleIndex] == -1 && VectorUtils.IsPointInPolygon(allTriangleCentroids[triangleIndex], obstacles[i].obstacleCorners))
-                    {
-                        trianglesWalkability[triangleIndex] = i;
-                    }
-                }
+                MarkObstacleTrianglesInGrid(obstacles[i].obstacleCorners, i, true);
             }
 
-            for (int i = 0; i < obstacles.Count; i++)
+            for (int i = 0; i < obstaclesCount; i++)
             {
                 if (obstacles[i].isWalkable)
                 {
-                    Float2 center = obstacles[i].center;
-                    float largestCornerDistance = obstacles[i].largestCornerDistance;
-
-                    neighbours.Clear();
-                    allTriangleCentroidsKdTree.FindNearestsBall(center, largestCornerDistance + 2.0f * epsilon, neighbours);
-
-                    for (int j = 0; j < neighbours.Count; j++)
-                    {
-                        int triangleIndex = neighbours[j];
-                        if (trianglesWalkability[triangleIndex] != -1 && VectorUtils.IsPointInPolygon(allTriangleCentroids[triangleIndex], obstacles[i].obstacleCorners))
-                        {
-                            trianglesWalkability[triangleIndex] = -1;
-                        }
-                    }
+                    MarkObstacleTrianglesInGrid(obstacles[i].obstacleCorners, -1, false);
                 }
             }
 
-            for (int i = 0; i < allTriangles.Count; i++)
+            for (int i = 0; i < allTrianglesCount; i++)
             {
                 for (int j = 0; j < 3; j++)
                 {
@@ -338,7 +712,7 @@ namespace TriangulationNavigation
                     if (opposite >= 0)
                     {
                         int nextTriangle = Delaunator.TriangleOfEdge(opposite);
-                        if ((trianglesWalkability[i] != -1 && trianglesWalkability[nextTriangle] != -1))
+                        if (trianglesWalkability[i] != -1 && trianglesWalkability[nextTriangle] != -1)
                         {
                             edgesWalkability[e] = false;
                             edgesWalkability[opposite] = false;
@@ -347,7 +721,8 @@ namespace TriangulationNavigation
                 }
             }
 
-            for (int i = 0; i < allEdges.Count; i++)
+            int allEdgesCount = allEdges.Count;
+            for (int i = 0; i < allEdgesCount; i++)
             {
                 int p = allEdges[i].p;
                 int q = allEdges[i].q;
@@ -363,8 +738,7 @@ namespace TriangulationNavigation
                     }
                     else if (
                         (isObstacleCornerIntersectingWithWorldBounds[p] && q < totalNumberOfWorldBoundCorners) ||
-                        (isObstacleCornerIntersectingWithWorldBounds[q] && p < totalNumberOfWorldBoundCorners)
-                    )
+                        (isObstacleCornerIntersectingWithWorldBounds[q] && p < totalNumberOfWorldBoundCorners))
                     {
                         int e = allEdges[i].index;
                         edgesWalkability[e] = false;
@@ -377,7 +751,8 @@ namespace TriangulationNavigation
         {
             smallestHullEdgeSize = worldBounds.maxX - worldBounds.minX;
 
-            for (int i = 0; i < obstacleHullEdges.Count; i++)
+            int obstacleHullEdgesCount = obstacleHullEdges.Count;
+            for (int i = 0; i < obstacleHullEdgesCount; i++)
             {
                 int edgeIndex = obstacleHullEdges[i];
                 int p = allEdges[edgeIndex].p;
@@ -389,45 +764,142 @@ namespace TriangulationNavigation
             }
         }
 
+        void CalculateTriangleBounds()
+        {
+            int allTrianglesCount = allTriangles.Count;
+            allTriangleBounds.Resize(allTrianglesCount);
+
+            for (int i = 0; i < allTrianglesCount; i++)
+            {
+                int e0 = 3 * i;
+                Float2 p0 = allPoints[delaunator.triangles[e0]];
+                Float2 p1 = allPoints[delaunator.triangles[e0 + 1]];
+                Float2 p2 = allPoints[delaunator.triangles[e0 + 2]];
+
+                float minX = MathUtils.Min(p0.x, p1.x);
+                minX = MathUtils.Min(minX, p2.x);
+                float maxX = MathUtils.Max(p0.x, p1.x);
+                maxX = MathUtils.Max(maxX, p2.x);
+
+                float minY = MathUtils.Min(p0.y, p1.y);
+                minY = MathUtils.Min(minY, p2.y);
+                float maxY = MathUtils.Max(p0.y, p1.y);
+                maxY = MathUtils.Max(maxY, p2.y);
+
+                allTriangleBounds[i] = new AABB
+                {
+                    minX = minX,
+                    maxX = maxX,
+                    minY = minY,
+                    maxY = maxY
+                };
+            }
+        }
+
         void CalculateTriangleCentroids()
         {
-            allTriangleCentroids.Resize(allTriangles.Count);
+            int allTrianglesCount = allTriangles.Count;
+            allTriangleCentroids.Resize(allTrianglesCount);
 
-            for (int i = 0; i < allTriangleCentroids.Count; i++)
+            if (allTrianglesCount == 0)
             {
-                List<int> trianglePoints = allTriangles[i].points;
-
-                Float2 p1 = allPoints[trianglePoints[0]];
-                Float2 p2 = allPoints[trianglePoints[1]];
-                Float2 p3 = allPoints[trianglePoints[2]];
-
-                allTriangleCentroids[i] = (p1 + p2 + p3) / 3.0f;
+                centroidGridResolution = 0;
+                return;
             }
 
-            allTriangleCentroidsKdTree = KDTree2D.MakeFromPoints(allTriangleCentroids.ToArray());
+            float oneThird = 1.0f / 3.0f;
+            float minimumX = MathUtils.FLOAT_MAX_VALUE;
+            float maximumX = -MathUtils.FLOAT_MAX_VALUE;
+            float minimumY = MathUtils.FLOAT_MAX_VALUE;
+            float maximumY = -MathUtils.FLOAT_MAX_VALUE;
+
+            for (int i = 0; i < allTrianglesCount; i++)
+            {
+                int e0 = 3 * i;
+                Float2 p1 = allPoints[delaunator.triangles[e0]];
+                Float2 p2 = allPoints[delaunator.triangles[e0 + 1]];
+                Float2 p3 = allPoints[delaunator.triangles[e0 + 2]];
+
+                Float2 centroid = (p1 + p2 + p3) * oneThird;
+                allTriangleCentroids[i] = centroid;
+
+                minimumX = MathUtils.Min(minimumX, centroid.x);
+                maximumX = MathUtils.Max(maximumX, centroid.x);
+                minimumY = MathUtils.Min(minimumY, centroid.y);
+                maximumY = MathUtils.Max(maximumY, centroid.y);
+            }
+
+            centroidGridMinimumX = minimumX;
+            centroidGridMaximumX = maximumX;
+            centroidGridMinimumY = minimumY;
+            centroidGridMaximumY = maximumY;
+
+            centroidGridResolution = MathUtils.Clamp((int)MathUtils.Sqrt((float)allTrianglesCount), 16, 128);
+
+            float spanX = maximumX - minimumX;
+            if (spanX < 0.001f)
+            {
+                spanX = 1.0f;
+            }
+            float spanY = maximumY - minimumY;
+            if (spanY < 0.001f)
+            {
+                spanY = 1.0f;
+            }
+
+            centroidGridInverseCellX = (float)centroidGridResolution / spanX;
+            centroidGridInverseCellY = (float)centroidGridResolution / spanY;
+
+            int totalCells = centroidGridResolution * centroidGridResolution;
+            centroidGridCellCounts.Resize(totalCells);
+            centroidGridCellStarts.Resize(totalCells);
+            centroidGridWriteOffsets.Resize(totalCells);
+
+            for (int i = 0; i < totalCells; i++)
+            {
+                centroidGridCellCounts[i] = 0;
+            }
+
+            centroidGridTriangleCells.Resize(allTrianglesCount);
+            centroidGridTriangles.Resize(allTrianglesCount);
+
+            int maximumCellIndex = centroidGridResolution - 1;
+            for (int i = 0; i < allTrianglesCount; i++)
+            {
+                Float2 centroid = allTriangleCentroids[i];
+                int cx = MathUtils.Clamp(
+                    (int)MathUtils.Floor((centroid.x - minimumX) * centroidGridInverseCellX),
+                    0,
+                    maximumCellIndex);
+                int cy = MathUtils.Clamp(
+                    (int)MathUtils.Floor((centroid.y - minimumY) * centroidGridInverseCellY),
+                    0,
+                    maximumCellIndex);
+                int cellIndex = cx * centroidGridResolution + cy;
+                centroidGridTriangleCells[i] = cellIndex;
+                centroidGridCellCounts[cellIndex]++;
+            }
+
+            int runningStart = 0;
+            for (int i = 0; i < totalCells; i++)
+            {
+                centroidGridCellStarts[i] = runningStart;
+                centroidGridWriteOffsets[i] = runningStart;
+                runningStart += centroidGridCellCounts[i];
+            }
+
+            for (int i = 0; i < allTrianglesCount; i++)
+            {
+                int cellIndex = centroidGridTriangleCells[i];
+                int writeIndex = centroidGridWriteOffsets[cellIndex];
+                centroidGridWriteOffsets[cellIndex] = writeIndex + 1;
+                centroidGridTriangles[writeIndex] = i;
+            }
         }
 
         void CreateTriangulationSearch()
         {
-            List<bool> allTrianglesMask = new List<bool>();
-            List<bool> walkableTrianglesMask = new List<bool>();
-            List<bool> unwalkableTrianglesMask = new List<bool>();
-
             int trianglesCount = allTriangles.Count;
-
-            allTrianglesMask.Resize(trianglesCount);
-            walkableTrianglesMask.Resize(trianglesCount);
-            unwalkableTrianglesMask.Resize(trianglesCount);
-
-            for (int i = 0; i < trianglesCount; i++)
-            {
-                allTrianglesMask[i] = true;
-
-                bool isCurrentTriangleWalkable = trianglesWalkability[i] == -1;
-                walkableTrianglesMask[i] = isCurrentTriangleWalkable;
-                unwalkableTrianglesMask[i] = !isCurrentTriangleWalkable;
-            }
-
             int resolution = 40;
 
             AABB triangulationGridBounds = new AABB
@@ -438,26 +910,92 @@ namespace TriangulationNavigation
                 maxY = worldBounds.maxY + 1.0f
             };
 
-            allTriangulationGridSearch = new TriangulationGridSearch();
-            allTriangulationGridSearch.Create(triangulationGridBounds, resolution, delaunator, allPoints, trianglesCount, allTrianglesMask);
+            allTriangulationGridSearch.BeginCreate(triangulationGridBounds, resolution);
 
-            walkableTriangulationGridSearch = new TriangulationGridSearch();
-            walkableTriangulationGridSearch.Create(triangulationGridBounds, resolution, delaunator, allPoints, trianglesCount, walkableTrianglesMask);
+            float nodeDiameterX = allTriangulationGridSearch.nodeDiameterX;
+            float nodeDiameterY = allTriangulationGridSearch.nodeDiameterY;
+            float boundsMinX = triangulationGridBounds.minX;
+            float boundsMinY = triangulationGridBounds.minY;
 
-            unwalkableTriangulationGridSearch = new TriangulationGridSearch();
-            unwalkableTriangulationGridSearch.Create(triangulationGridBounds, resolution, delaunator, allPoints, trianglesCount, unwalkableTrianglesMask);
+            for (int i = 0; i < trianglesCount; i++)
+            {
+                int e0 = 3 * i;
+                Float2 p1 = allPoints[delaunator.triangles[e0]];
+                Float2 p2 = allPoints[delaunator.triangles[e0 + 1]];
+                Float2 p3 = allPoints[delaunator.triangles[e0 + 2]];
+
+                int ip1x = allTriangulationGridSearch.GetGridIndexX(p1);
+                int ip2x = allTriangulationGridSearch.GetGridIndexX(p2);
+                int ip3x = allTriangulationGridSearch.GetGridIndexX(p3);
+
+                int ip1y = allTriangulationGridSearch.GetGridIndexY(p1);
+                int ip2y = allTriangulationGridSearch.GetGridIndexY(p2);
+                int ip3y = allTriangulationGridSearch.GetGridIndexY(p3);
+
+                int minX = MathUtils.Min(ip1x, ip2x);
+                minX = MathUtils.Min(minX, ip3x);
+                int maxX = MathUtils.Max(ip1x, ip2x);
+                maxX = MathUtils.Max(maxX, ip3x);
+
+                int minY = MathUtils.Min(ip1y, ip2y);
+                minY = MathUtils.Min(minY, ip3y);
+                int maxY = MathUtils.Max(ip1y, ip2y);
+                maxY = MathUtils.Max(maxY, ip3y);
+
+                minX = MathUtils.Clamp(minX, 0, resolution - 1);
+                maxX = MathUtils.Clamp(maxX, 0, resolution - 1);
+                minY = MathUtils.Clamp(minY, 0, resolution - 1);
+                maxY = MathUtils.Clamp(maxY, 0, resolution - 1);
+
+                if (minX == maxX && minY == maxY)
+                {
+                    int ik = minX * resolution + minY;
+                    allTriangulationGridSearch.AddTriangleCell(ik, i);
+                }
+                else
+                {
+                    for (int ix = minX; ix <= maxX; ix++)
+                    {
+                        float cx0 = nodeDiameterX * ix + boundsMinX;
+                        float cx1 = cx0 + nodeDiameterX;
+
+                        for (int iy = minY; iy <= maxY; iy++)
+                        {
+                            float cy0 = nodeDiameterY * iy + boundsMinY;
+                            float cy1 = cy0 + nodeDiameterY;
+
+                            if (TriangulationGridSearch.DoesTriangleOverlapCell(p1, p2, p3, cx0, cx1, cy0, cy1))
+                            {
+                                int ik = ix * resolution + iy;
+                                allTriangulationGridSearch.AddTriangleCell(ik, i);
+                            }
+                        }
+                    }
+                }
+            }
+
+            allTriangulationGridSearch.FinishCreate();
         }
 
         void CalculateEdgesAroundPointsMap()
         {
-            edgesAroundPointsMap.Clear();
-
-            for (int i = 0; i < allPoints.Count; i++)
+            int allPointsCount = allPoints.Count;
+            while (edgesAroundPointsMap.Count < allPointsCount)
             {
                 edgesAroundPointsMap.Add(new List<int>());
             }
+            if (edgesAroundPointsMap.Count > allPointsCount)
+            {
+                edgesAroundPointsMap.RemoveRange(allPointsCount, edgesAroundPointsMap.Count - allPointsCount);
+            }
 
-            for (int i = 0; i < allEdges.Count; i++)
+            for (int i = 0; i < allPointsCount; i++)
+            {
+                edgesAroundPointsMap[i].Clear();
+            }
+
+            int allEdgesCount = allEdges.Count;
+            for (int i = 0; i < allEdgesCount; i++)
             {
                 int p = allEdges[i].p;
                 int q = allEdges[i].q;
@@ -470,22 +1008,28 @@ namespace TriangulationNavigation
         void CalulateHullEdgeTriangulationEdgeToObstacleIndices()
         {
             hullEdgeTriangulationEdgeToObstacleIndices.Clear();
+            hullEdgeTriangulationEdgeToObstacleMask.Clear();
             for (int i = 0; i < delaunator.trianglesLen; i++)
             {
                 hullEdgeTriangulationEdgeToObstacleIndices.Add(-1);
+                hullEdgeTriangulationEdgeToObstacleMask.Add(false);
             }
 
-            for (int i = 0; i < obstacleHullEdges.Count; i++)
+            int obstacleHullEdgesCount = obstacleHullEdges.Count;
+            for (int i = 0; i < obstacleHullEdgesCount; i++)
             {
                 int edgeIndex = obstacleHullEdges[i];
-                hullEdgeTriangulationEdgeToObstacleIndices[allEdges[edgeIndex].index] = obstacleHullEdgeObstacleIndices[i];
+                int halfEdgeIndex = allEdges[edgeIndex].index;
+                hullEdgeTriangulationEdgeToObstacleIndices[halfEdgeIndex] = obstacleHullEdgeObstacleIndices[i];
+                hullEdgeTriangulationEdgeToObstacleMask[halfEdgeIndex] = true;
             }
         }
 
         void CreateVisitedTriangles()
         {
-            visitedTriangles.Resize(allTriangles.Count);
-            for (int i = 0; i < visitedTriangles.Count; i++)
+            int allTrianglesCount = allTriangles.Count;
+            visitedTriangles.Resize(allTrianglesCount);
+            for (int i = 0; i < allTrianglesCount; i++)
             {
                 visitedTriangles[i] = false;
             }
@@ -518,76 +1062,67 @@ namespace TriangulationNavigation
             List<List<int>> newObstacleIntersections,
             List<bool> newIsObstacleCornerIntersectingWithWorldBounds)
         {
-            List<Float2> segmentStarts = new List<Float2>();
-            List<Float2> segmentEnds = new List<Float2>();
-            List<Float2> segmentCenters = new List<Float2>();
-            List<float> segmentRadii = new List<float>();
-            List<int> segmentObstacleIndices = new List<int>();
-            List<int> segmentCornerStartInObstacleIndices = new List<int>();
-
-            List<List<List<Float2>>> intersectionPointsByCorners = new List<List<List<Float2>>>();
-            List<List<List<int>>> intersectionObstacleIndicesByCorners = new List<List<List<int>>>();
-            List<List<List<int>>> intersectionCornerIndicesByCorners = new List<List<List<int>>>();
-            List<List<List<int>>> newPointsIndicesByCorners = new List<List<List<int>>>();
-            List<List<List<int>>> intersectionCornerIndicesByCornersNeighbours = new List<List<List<int>>>();
-
-            float maxRadius = 0.0f;
             float intersectionSearchEpsilon = 0.001f;
             float intersectionParallelEpsilon = 0.00001f;
             float intersectionEndpointEpsilon = 0.00001f;
             float intersectionCollinearityEpsilon = 0.00001f;
+            float broadphasePadding = 6.0f * intersectionSearchEpsilon;
 
             int obstaclesCount = obstacles.Count;
-
-            newObstacleIntersections.Resize(obstaclesCount);
-
-            intersectionPointsByCorners.Resize(obstaclesCount);
-            intersectionObstacleIndicesByCorners.Resize(obstaclesCount);
-            intersectionCornerIndicesByCorners.Resize(obstaclesCount);
-            newPointsIndicesByCorners.Resize(obstaclesCount);
-            intersectionCornerIndicesByCornersNeighbours.Resize(obstaclesCount);
+            while (newObstacleIntersections.Count < obstaclesCount)
+            {
+                newObstacleIntersections.Add(new List<int>());
+            }
+            if (newObstacleIntersections.Count > obstaclesCount)
+            {
+                newObstacleIntersections.RemoveRange(obstaclesCount, newObstacleIntersections.Count - obstaclesCount);
+            }
+            obstacleCornerOffsets.Resize(obstaclesCount);
 
             int totalCornersCount = 0;
             for (int i = 0; i < obstaclesCount; i++)
             {
+                newObstacleIntersections[i].Clear();
+                obstacleCornerOffsets[i] = totalCornersCount;
                 totalCornersCount += obstacles[i].obstacleCorners.Count;
             }
 
             segmentStarts.Resize(totalCornersCount);
             segmentEnds.Resize(totalCornersCount);
-            segmentCenters.Resize(totalCornersCount);
-            segmentRadii.Resize(totalCornersCount);
+            segmentMinimumX.Resize(totalCornersCount);
+            segmentMaximumX.Resize(totalCornersCount);
+            segmentMinimumY.Resize(totalCornersCount);
+            segmentMaximumY.Resize(totalCornersCount);
             segmentObstacleIndices.Resize(totalCornersCount);
-            segmentCornerStartInObstacleIndices.Resize(totalCornersCount);
+            segmentCellMinimumX.Resize(totalCornersCount);
+            segmentCellMaximumX.Resize(totalCornersCount);
+            segmentCellMinimumY.Resize(totalCornersCount);
+            segmentCellMaximumY.Resize(totalCornersCount);
+
+            cornerIntersectionHeads.Resize(totalCornersCount);
+            cornerIntersectionCounts.Resize(totalCornersCount);
+            for (int i = 0; i < totalCornersCount; i++)
+            {
+                cornerIntersectionHeads[i] = -1;
+                cornerIntersectionCounts[i] = 0;
+            }
+
+            intersectionPointsPool.Clear();
+            intersectionPartnerRecords.Clear();
+            intersectionNewPointIndices.Clear();
+            intersectionNextRecords.Clear();
+
+            float allMinimumX = MathUtils.FLOAT_MAX_VALUE;
+            float allMaximumX = -MathUtils.FLOAT_MAX_VALUE;
+            float allMinimumY = MathUtils.FLOAT_MAX_VALUE;
+            float allMaximumY = -MathUtils.FLOAT_MAX_VALUE;
 
             int totalCornerIndex = 0;
-
             for (int i = 0; i < obstaclesCount; i++)
             {
-                newObstacleIntersections[i] = new List<int>();
-
-                intersectionPointsByCorners[i] = new List<List<Float2>>();
-                intersectionObstacleIndicesByCorners[i] = new List<List<int>>();
-                intersectionCornerIndicesByCorners[i] = new List<List<int>>();
-                newPointsIndicesByCorners[i] = new List<List<int>>();
-                intersectionCornerIndicesByCornersNeighbours[i] = new List<List<int>>();
-
                 int obstacleCornersCount = obstacles[i].obstacleCorners.Count;
-
-                intersectionPointsByCorners[i].Resize(obstacleCornersCount);
-                intersectionObstacleIndicesByCorners[i].Resize(obstacleCornersCount);
-                intersectionCornerIndicesByCorners[i].Resize(obstacleCornersCount);
-                newPointsIndicesByCorners[i].Resize(obstacleCornersCount);
-                intersectionCornerIndicesByCornersNeighbours[i].Resize(obstacleCornersCount);
-
                 for (int j = 0; j < obstacleCornersCount; j++)
                 {
-                    intersectionPointsByCorners[i][j] = new List<Float2>();
-                    intersectionObstacleIndicesByCorners[i][j] = new List<int>();
-                    intersectionCornerIndicesByCorners[i][j] = new List<int>();
-                    newPointsIndicesByCorners[i][j] = new List<int>();
-                    intersectionCornerIndicesByCornersNeighbours[i][j] = new List<int>();
-
                     int nextCornerIndex = j + 1;
                     if (nextCornerIndex >= obstacleCornersCount)
                     {
@@ -596,110 +1131,233 @@ namespace TriangulationNavigation
 
                     Float2 segmentStart = obstacles[i].obstacleCorners[j];
                     Float2 segmentEnd = obstacles[i].obstacleCorners[nextCornerIndex];
-                    Float2 segmentCenter = (segmentStart + segmentEnd) * 0.5f;
-                    float segmentRadius = (segmentCenter - segmentStart).Length();
-                    maxRadius = MathUtils.Max(maxRadius, segmentRadius);
+
+                    float minX = MathUtils.Min(segmentStart.x, segmentEnd.x);
+                    float maxX = MathUtils.Max(segmentStart.x, segmentEnd.x);
+                    float minY = MathUtils.Min(segmentStart.y, segmentEnd.y);
+                    float maxY = MathUtils.Max(segmentStart.y, segmentEnd.y);
+
+                    allMinimumX = MathUtils.Min(allMinimumX, minX);
+                    allMaximumX = MathUtils.Max(allMaximumX, maxX);
+                    allMinimumY = MathUtils.Min(allMinimumY, minY);
+                    allMaximumY = MathUtils.Max(allMaximumY, maxY);
 
                     segmentStarts[totalCornerIndex] = segmentStart;
                     segmentEnds[totalCornerIndex] = segmentEnd;
-                    segmentCenters[totalCornerIndex] = segmentCenter;
-                    segmentRadii[totalCornerIndex] = segmentRadius;
+                    segmentMinimumX[totalCornerIndex] = minX;
+                    segmentMaximumX[totalCornerIndex] = maxX;
+                    segmentMinimumY[totalCornerIndex] = minY;
+                    segmentMaximumY[totalCornerIndex] = maxY;
                     segmentObstacleIndices[totalCornerIndex] = i;
-                    segmentCornerStartInObstacleIndices[totalCornerIndex] = j;
 
                     totalCornerIndex++;
                 }
             }
 
-            KDTree2D segmentCentersKdTree = KDTree2D.MakeFromPoints(segmentCenters.ToArray());
-
-            List<int> neighbours = new List<int>();
-
-            for (int i = 0; i < segmentCenters.Count; i++)
+            if (totalCornersCount > 0)
             {
-                Float2 startPointI = segmentStarts[i];
-                Float2 endPointI = segmentEnds[i];
-
-                float searchDistance = maxRadius + segmentRadii[i] + 6.0f * intersectionSearchEpsilon;
-
-                Float2 queryPoint = segmentCenters[i];
-                neighbours.Clear();
-                segmentCentersKdTree.FindNearestsBall(queryPoint, searchDistance, neighbours);
-                int neighboursCount = neighbours.Count;
-
-                int iSegmentObstacleIndex = segmentObstacleIndices[i];
-
-                if (neighboursCount > 0)
+                int gridResolution = MathUtils.Clamp((int)MathUtils.Sqrt((float)totalCornersCount), 16, 128);
+                float spanX = allMaximumX - allMinimumX;
+                if (spanX < 0.001f)
                 {
-                    HeapSort.Sort(neighbours, neighboursCount);
+                    spanX = 1.0f;
+                }
+                float spanY = allMaximumY - allMinimumY;
+                if (spanY < 0.001f)
+                {
+                    spanY = 1.0f;
+                }
 
-                    for (int j = 0; j < neighboursCount; j++)
+                float inverseCellX = (float)gridResolution / spanX;
+                float inverseCellY = (float)gridResolution / spanY;
+                int totalCells = gridResolution * gridResolution;
+
+                segmentGridCellCounts.Resize(totalCells);
+                segmentGridCellStarts.Resize(totalCells);
+                segmentGridWriteOffsets.Resize(totalCells);
+
+                for (int i = 0; i < totalCells; i++)
+                {
+                    segmentGridCellCounts[i] = 0;
+                }
+
+                segmentGridTemporaryCells.Clear();
+                segmentGridTemporarySegments.Clear();
+
+                int maximumCellIndex = gridResolution - 1;
+                for (int i = 0; i < totalCornersCount; i++)
+                {
+                    int cellMinX = MathUtils.Clamp(
+                        (int)MathUtils.Floor((segmentMinimumX[i] - broadphasePadding - allMinimumX) * inverseCellX),
+                        0,
+                        maximumCellIndex);
+                    int cellMaxX = MathUtils.Clamp(
+                        (int)MathUtils.Floor((segmentMaximumX[i] + broadphasePadding - allMinimumX) * inverseCellX),
+                        0,
+                        maximumCellIndex);
+                    int cellMinY = MathUtils.Clamp(
+                        (int)MathUtils.Floor((segmentMinimumY[i] - broadphasePadding - allMinimumY) * inverseCellY),
+                        0,
+                        maximumCellIndex);
+                    int cellMaxY = MathUtils.Clamp(
+                        (int)MathUtils.Floor((segmentMaximumY[i] + broadphasePadding - allMinimumY) * inverseCellY),
+                        0,
+                        maximumCellIndex);
+
+                    segmentCellMinimumX[i] = cellMinX;
+                    segmentCellMaximumX[i] = cellMaxX;
+                    segmentCellMinimumY[i] = cellMinY;
+                    segmentCellMaximumY[i] = cellMaxY;
+
+                    for (int cx = cellMinX; cx <= cellMaxX; cx++)
                     {
-                        int neighbour = neighbours[j];
+                        int rowOffset = cx * gridResolution;
+                        for (int cy = cellMinY; cy <= cellMaxY; cy++)
+                        {
+                            int cellIndex = rowOffset + cy;
+                            segmentGridTemporaryCells.Add(cellIndex);
+                            segmentGridTemporarySegments.Add(i);
+                            segmentGridCellCounts[cellIndex]++;
+                        }
+                    }
+                }
+
+                int totalEntries = segmentGridTemporaryCells.Count;
+                segmentGridEntries.Resize(totalEntries);
+
+                int runningStart = 0;
+                for (int i = 0; i < totalCells; i++)
+                {
+                    segmentGridCellStarts[i] = runningStart;
+                    segmentGridWriteOffsets[i] = runningStart;
+                    runningStart += segmentGridCellCounts[i];
+                }
+
+                for (int i = 0; i < totalEntries; i++)
+                {
+                    int cellIndex = segmentGridTemporaryCells[i];
+                    int writeIndex = segmentGridWriteOffsets[cellIndex];
+                    segmentGridWriteOffsets[cellIndex] = writeIndex + 1;
+                    segmentGridEntries[writeIndex] = segmentGridTemporarySegments[i];
+                }
+
+                segmentVisitedStamps.Resize(totalCornersCount);
+                for (int i = 0; i < totalCornersCount; i++)
+                {
+                    segmentVisitedStamps[i] = 0;
+                }
+
+                for (int i = 0; i < totalCornersCount; i++)
+                {
+                    int currentStamp = i + 1;
+                    segmentCandidates.Clear();
+
+                    int iSegmentObstacleIndex = segmentObstacleIndices[i];
+                    float iPaddedMinimumX = segmentMinimumX[i] - broadphasePadding;
+                    float iPaddedMaximumX = segmentMaximumX[i] + broadphasePadding;
+                    float iPaddedMinimumY = segmentMinimumY[i] - broadphasePadding;
+                    float iPaddedMaximumY = segmentMaximumY[i] + broadphasePadding;
+
+                    int cellMinX = segmentCellMinimumX[i];
+                    int cellMaxX = segmentCellMaximumX[i];
+                    int cellMinY = segmentCellMinimumY[i];
+                    int cellMaxY = segmentCellMaximumY[i];
+
+                    for (int cx = cellMinX; cx <= cellMaxX; cx++)
+                    {
+                        int rowOffset = cx * gridResolution;
+                        for (int cy = cellMinY; cy <= cellMaxY; cy++)
+                        {
+                            int cellIndex = rowOffset + cy;
+                            int start = segmentGridCellStarts[cellIndex];
+                            int end = start + segmentGridCellCounts[cellIndex];
+
+                            for (int entryIndex = start; entryIndex < end; entryIndex++)
+                            {
+                                int neighbour = segmentGridEntries[entryIndex];
+                                if (neighbour > i && segmentVisitedStamps[neighbour] != currentStamp)
+                                {
+                                    segmentVisitedStamps[neighbour] = currentStamp;
+
+                                    if (segmentObstacleIndices[neighbour] != iSegmentObstacleIndex &&
+                                        segmentMinimumX[neighbour] <= iPaddedMaximumX &&
+                                        segmentMaximumX[neighbour] >= iPaddedMinimumX &&
+                                        segmentMinimumY[neighbour] <= iPaddedMaximumY &&
+                                        segmentMaximumY[neighbour] >= iPaddedMinimumY)
+                                    {
+                                        segmentCandidates.Add(neighbour);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    int candidatesCount = segmentCandidates.Count;
+                    if (candidatesCount > 1)
+                    {
+                        HeapSort.Sort(segmentCandidates, candidatesCount);
+                    }
+
+                    Float2 startPointI = segmentStarts[i];
+                    Float2 endPointI = segmentEnds[i];
+
+                    for (int j = 0; j < candidatesCount; j++)
+                    {
+                        int neighbour = segmentCandidates[j];
                         int neighbourSegmentObstacleIndex = segmentObstacleIndices[neighbour];
 
-                        if (neighbour > i && iSegmentObstacleIndex != neighbourSegmentObstacleIndex)
+                        Float2 startPointNeighbour = segmentStarts[neighbour];
+                        Float2 endPointNeighbour = segmentEnds[neighbour];
+
+                        LineSegmentsIntersectionResult result = VectorUtils.LineSegmentsIntersection(
+                            startPointI,
+                            endPointI,
+                            startPointNeighbour,
+                            endPointNeighbour,
+                            intersectionParallelEpsilon,
+                            intersectionEndpointEpsilon);
+                        if (result.intersects &&
+                            !VectorUtils.PointOnLine2D(startPointNeighbour, startPointI, endPointI, intersectionCollinearityEpsilon) &&
+                            !VectorUtils.PointOnLine2D(endPointNeighbour, startPointI, endPointI, intersectionCollinearityEpsilon) &&
+                            !VectorUtils.PointOnLine2D(startPointI, startPointNeighbour, endPointNeighbour, intersectionCollinearityEpsilon) &&
+                            !VectorUtils.PointOnLine2D(endPointI, startPointNeighbour, endPointNeighbour, intersectionCollinearityEpsilon))
                         {
-                            Float2 startPointNeighbour = segmentStarts[neighbour];
-                            Float2 endPointNeighbour = segmentEnds[neighbour];
+                            int ownerRecord = intersectionPointsPool.Count;
+                            intersectionPointsPool.Add(result.intersection);
+                            intersectionPartnerRecords.Add(-1);
+                            intersectionNewPointIndices.Add(-1);
+                            intersectionNextRecords.Add(cornerIntersectionHeads[i]);
+                            cornerIntersectionHeads[i] = ownerRecord;
+                            cornerIntersectionCounts[i]++;
 
-                            LineSegmentsIntersectionResult result = VectorUtils.LineSegmentsIntersection(
-                                startPointI,
-                                endPointI,
-                                startPointNeighbour,
-                                endPointNeighbour,
-                                intersectionParallelEpsilon,
-                                intersectionEndpointEpsilon);
+                            int partnerRecord = intersectionPointsPool.Count;
+                            intersectionPointsPool.Add(result.intersection);
+                            intersectionPartnerRecords.Add(ownerRecord);
+                            intersectionNewPointIndices.Add(-1);
+                            intersectionNextRecords.Add(cornerIntersectionHeads[neighbour]);
+                            cornerIntersectionHeads[neighbour] = partnerRecord;
+                            cornerIntersectionCounts[neighbour]++;
 
-                            if (result.intersects &&
-                                !VectorUtils.PointOnLine2D(startPointNeighbour, startPointI, endPointI, intersectionCollinearityEpsilon) &&
-                                !VectorUtils.PointOnLine2D(endPointNeighbour, startPointI, endPointI, intersectionCollinearityEpsilon) &&
-                                !VectorUtils.PointOnLine2D(startPointI, startPointNeighbour, endPointNeighbour, intersectionCollinearityEpsilon) &&
-                                !VectorUtils.PointOnLine2D(endPointI, startPointNeighbour, endPointNeighbour, intersectionCollinearityEpsilon))
-                            {
-                                int iSegmentCornerStartIndex = segmentCornerStartInObstacleIndices[i];
-                                int neighbourSegmentCornerStartIndex = segmentCornerStartInObstacleIndices[neighbour];
-
-                                intersectionPointsByCorners[iSegmentObstacleIndex][iSegmentCornerStartIndex].Add(result.intersection);
-                                intersectionObstacleIndicesByCorners[iSegmentObstacleIndex][iSegmentCornerStartIndex].Add(-1);
-                                intersectionCornerIndicesByCorners[iSegmentObstacleIndex][iSegmentCornerStartIndex].Add(-1);
-                                newPointsIndicesByCorners[iSegmentObstacleIndex][iSegmentCornerStartIndex].Add(-1);
-                                intersectionCornerIndicesByCornersNeighbours[iSegmentObstacleIndex][iSegmentCornerStartIndex].Add(-1);
-
-                                intersectionPointsByCorners[neighbourSegmentObstacleIndex][neighbourSegmentCornerStartIndex].Add(result.intersection);
-                                intersectionObstacleIndicesByCorners[neighbourSegmentObstacleIndex][neighbourSegmentCornerStartIndex].Add(iSegmentObstacleIndex);
-                                intersectionCornerIndicesByCorners[neighbourSegmentObstacleIndex][neighbourSegmentCornerStartIndex].Add(iSegmentCornerStartIndex);
-                                newPointsIndicesByCorners[neighbourSegmentObstacleIndex][neighbourSegmentCornerStartIndex].Add(-1);
-
-                                intersectionCornerIndicesByCornersNeighbours[neighbourSegmentObstacleIndex][neighbourSegmentCornerStartIndex].Add(
-                                    intersectionPointsByCorners[iSegmentObstacleIndex][iSegmentCornerStartIndex].Count - 1
-                                );
-
-                                newObstacleIntersections[iSegmentObstacleIndex].Add(neighbourSegmentObstacleIndex);
-                                newObstacleIntersections[neighbourSegmentObstacleIndex].Add(iSegmentObstacleIndex);
-                            }
+                            newObstacleIntersections[iSegmentObstacleIndex].Add(neighbourSegmentObstacleIndex);
+                            newObstacleIntersections[neighbourSegmentObstacleIndex].Add(iSegmentObstacleIndex);
                         }
                     }
                 }
             }
 
-            List<int> segmentsBegin = new List<int>();
-            List<int> segmentsEnd = new List<int>();
+            constraintSegmentsBegin.Clear();
+            constraintSegmentsEnd.Clear();
 
-            List<int> sortedIndices = new List<int>();
-            List<float> sqrDistancesFromInitialPoint = new List<float>();
-
-            for (int i = 0; i < obstacles.Count; i++)
+            for (int i = 0; i < obstaclesCount; i++)
             {
                 int newPointsCountStart = newPoints.Count;
                 int obstacleICornersSize = obstacles[i].obstacleCorners.Count;
+                int obstacleCornerOffset = obstacleCornerOffsets[i];
 
-                int currentSegmentsEndCount = 0;
-
-                for (int j = 0; j < obstacles[i].obstacleCorners.Count; j++)
+                for (int j = 0; j < obstacleICornersSize; j++)
                 {
                     int jNext = j + 1;
-                    if (jNext >= obstacles[i].obstacleCorners.Count)
+                    if (jNext >= obstacleICornersSize)
                     {
                         jNext = 0;
                     }
@@ -709,70 +1367,82 @@ namespace TriangulationNavigation
                     newIsObstacleCornerIntersectingWithWorldBounds.Add(obstacles[i].isCornerIntersectingWithWorldBounds[j]);
 
                     int currentNewPointsCount = newPoints.Count;
-                    segmentsBegin.Add(currentNewPointsCount - 1);
-                    segmentsEnd.Add(currentNewPointsCount);
+                    constraintSegmentsBegin.Add(currentNewPointsCount - 1);
+                    constraintSegmentsEnd.Add(currentNewPointsCount);
 
-                    int intersectionPointsByCornersIJCount = intersectionPointsByCorners[i][j].Count;
+                    int segmentIndex = obstacleCornerOffset + j;
+                    int intersectionPointsByCornersIJCount = cornerIntersectionCounts[segmentIndex];
                     if (intersectionPointsByCornersIJCount > 0)
                     {
-                        sortedIndices.Resize(intersectionPointsByCornersIJCount);
-                        sqrDistancesFromInitialPoint.Resize(intersectionPointsByCornersIJCount);
-
-                        for (int k = 0; k < intersectionPointsByCornersIJCount; k++)
+                        cornerIntersectionRecords.Resize(intersectionPointsByCornersIJCount);
+                        int record = cornerIntersectionHeads[segmentIndex];
+                        for (int position = intersectionPointsByCornersIJCount - 1; position >= 0; position--)
                         {
-                            sortedIndices[k] = k;
-                            sqrDistancesFromInitialPoint[k] = (obstacles[i].obstacleCorners[j] - intersectionPointsByCorners[i][j][k]).LengthSquared();
+                            cornerIntersectionRecords[position] = record;
+                            record = intersectionNextRecords[record];
                         }
 
-                        HeapSort.Sort(sortedIndices, sqrDistancesFromInitialPoint, intersectionPointsByCornersIJCount);
+                        sortedIntersectionIndices.Resize(intersectionPointsByCornersIJCount);
+                        squareDistancesFromInitialPoint.Resize(intersectionPointsByCornersIJCount);
+
+                        Float2 cornerStart = obstacles[i].obstacleCorners[j];
+                        for (int k = 0; k < intersectionPointsByCornersIJCount; k++)
+                        {
+                            sortedIntersectionIndices[k] = k;
+                            int recordIndex = cornerIntersectionRecords[k];
+                            squareDistancesFromInitialPoint[k] = (cornerStart - intersectionPointsPool[recordIndex]).LengthSquared();
+                        }
+
+                        HeapSort.Sort(sortedIntersectionIndices, squareDistancesFromInitialPoint, intersectionPointsByCornersIJCount);
 
                         for (int k = 0; k < intersectionPointsByCornersIJCount; k++)
                         {
-                            int kSorted = sortedIndices[k];
+                            int kSorted = sortedIntersectionIndices[k];
+                            int recordIndex = cornerIntersectionRecords[kSorted];
+                            int partnerRecord = intersectionPartnerRecords[recordIndex];
 
-                            if (intersectionObstacleIndicesByCorners[i][j][kSorted] == -1)
+                            if (partnerRecord == -1)
                             {
-                                newPoints.Add(intersectionPointsByCorners[i][j][kSorted]);
+                                newPoints.Add(intersectionPointsPool[recordIndex]);
                                 newObstacleWalkablityIndices.Add(i);
                                 newIsObstacleCornerIntersectingWithWorldBounds.Add(obstacles[i].isCornerIntersectingWithWorldBounds[j] && obstacles[i].isCornerIntersectingWithWorldBounds[jNext]);
 
                                 currentNewPointsCount = newPoints.Count;
-                                segmentsBegin.Add(currentNewPointsCount - 1);
-                                segmentsEnd.Add(currentNewPointsCount);
-                                newPointsIndicesByCorners[i][j][kSorted] = currentNewPointsCount - 1;
+                                constraintSegmentsBegin.Add(currentNewPointsCount - 1);
+                                constraintSegmentsEnd.Add(currentNewPointsCount);
+                                intersectionNewPointIndices[recordIndex] = currentNewPointsCount - 1;
                             }
                             else
                             {
-                                int iNewPoint = intersectionObstacleIndicesByCorners[i][j][kSorted];
-                                int jNewPoint = intersectionCornerIndicesByCorners[i][j][kSorted];
-                                int kNewPoint = intersectionCornerIndicesByCornersNeighbours[i][j][kSorted];
+                                int newPointsBeginIndex = intersectionNewPointIndices[partnerRecord];
 
-                                int newPointsBeginIndex = newPointsIndicesByCorners[iNewPoint][jNewPoint][kNewPoint];
-
-                                currentSegmentsEndCount = segmentsEnd.Count;
-                                segmentsEnd[currentSegmentsEndCount - 1] = newPointsBeginIndex;
-                                segmentsBegin.Add(newPointsBeginIndex);
+                                int currentSegmentsEndCount = constraintSegmentsEnd.Count;
+                                constraintSegmentsEnd[currentSegmentsEndCount - 1] = newPointsBeginIndex;
+                                constraintSegmentsBegin.Add(newPointsBeginIndex);
 
                                 currentNewPointsCount = newPoints.Count;
-                                segmentsEnd.Add(currentNewPointsCount);
+                                constraintSegmentsEnd.Add(currentNewPointsCount);
                             }
                         }
                     }
                 }
 
-                currentSegmentsEndCount = segmentsEnd.Count;
-                segmentsEnd[currentSegmentsEndCount - 1] = newPointsCountStart;
+                if (obstacleICornersSize > 0)
+                {
+                    int currentSegmentsEndCount = constraintSegmentsEnd.Count;
+                    constraintSegmentsEnd[currentSegmentsEndCount - 1] = newPointsCountStart;
+                }
             }
 
-            int segmentsBeginCount = segmentsBegin.Count;
+            int segmentsBeginCount = constraintSegmentsBegin.Count;
             constraintEdges.Resize(segmentsBeginCount);
 
-            for (int i = 0; i < segmentsBegin.Count; i++)
+            for (int i = 0; i < segmentsBeginCount; i++)
             {
                 constraintEdges[i] = new ConstraintEdge
                 {
-                    p = segmentsBegin[i],
-                    q = segmentsEnd[i]
+                    p = constraintSegmentsBegin[i],
+                    q = constraintSegmentsEnd[i]
                 };
             }
 
@@ -830,7 +1500,7 @@ namespace TriangulationNavigation
                     edgeConnections[q].Add(p);
                 }
 
-                KDTree2D constrainedEdgeCentersKdTree = KDTree2D.MakeFromPoints(constrainedEdgeCenters.ToArray());
+                KDTree2D constrainedEdgeCentersKdTree = KDTree2D.MakeFromPoints(constrainedEdgeCenters);
 
                 List<int> neighbours = new List<int>();
 
@@ -1039,16 +1709,25 @@ namespace TriangulationNavigation
 
         void ResolveObstacleHullEdges(List<Obstacle> obstacles)
         {
+            int obstaclesCount = obstacles.Count;
             obstacleHullEdges.Clear();
-            obstacleHullEdgesByObstacles.Resize(obstacles.Count);
+            while (obstacleHullEdgesByObstacles.Count < obstaclesCount)
+            {
+                obstacleHullEdgesByObstacles.Add(new List<int>());
+            }
+            if (obstacleHullEdgesByObstacles.Count > obstaclesCount)
+            {
+                obstacleHullEdgesByObstacles.RemoveRange(obstaclesCount, obstacleHullEdgesByObstacles.Count - obstaclesCount);
+            }
             obstacleHullEdgeObstacleIndices.Clear();
 
-            for (int i = 0; i < obstacles.Count; i++)
+            for (int i = 0; i < obstaclesCount; i++)
             {
-                obstacleHullEdgesByObstacles[i] = new List<int>();
+                obstacleHullEdgesByObstacles[i].Clear();
             }
 
-            for (int i = 0; i < allEdges.Count; i++)
+            int allEdgesCount = allEdges.Count;
+            for (int i = 0; i < allEdgesCount; i++)
             {
                 int e = allEdges[i].index;
                 int opposite = delaunator.halfedges[e];
@@ -1084,12 +1763,12 @@ namespace TriangulationNavigation
 
         public int FindWalkableTriangleForPoint(Float2 point)
         {
-            return walkableTriangulationGridSearch.FindTriangleForPoint(point, delaunator, allPoints);
+            return allTriangulationGridSearch.FindWalkableTriangleForPoint(point, delaunator, allPoints, trianglesWalkability);
         }
 
         public int FindUnwalkableTriangleForPoint(Float2 point)
         {
-            return unwalkableTriangulationGridSearch.FindTriangleForPoint(point, delaunator, allPoints);
+            return allTriangulationGridSearch.FindUnwalkableTriangleForPoint(point, delaunator, allPoints, trianglesWalkability);
         }
 
         public GetNearestWalkablePositionResult TryMoveToWalkableArea(Float2 position)
@@ -1115,7 +1794,7 @@ namespace TriangulationNavigation
 
         public GetNearestWalkablePositionResult GetNearestWalkablePosition(Float2 position, float epsilon)
         {
-            int triangle = unwalkableTriangulationGridSearch.FindTriangleForPoint(position, delaunator, allPoints);
+            int triangle = FindUnwalkableTriangleForPoint(position);
 
             if (triangle != -1)
             {
@@ -1125,26 +1804,27 @@ namespace TriangulationNavigation
                     int obstacleIndex = unwalkableTrianglesObstacleIndices[unwalkableTriangleIndex];
 
                     int nearestHullEdge = -1;
-                    float nearestHullEdgeDistanceSqr = float.MaxValue;
+                    float nearestHullEdgeDistanceSqr = MathUtils.FLOAT_MAX_VALUE;
                     Float2 nearestHullEdgePoint = position;
 
                     if (obstacleIndex != -1)
                     {
-                        List<int> obstacleIndicesToConsider = new List<int>();
-                        int obstacleIndicesToConsiderCount = obstacleIntersections[obstacleIndex].Count + 1;
-                        obstacleIndicesToConsider.Resize(obstacleIndicesToConsiderCount);
-                        obstacleIndicesToConsider[0] = obstacleIndex;
+                        int obstacleIntersectionsCount = obstacleIntersections[obstacleIndex].Count;
+                        int obstacleIndicesToConsiderCount = obstacleIntersectionsCount + 1;
+                        reusableObstacleIndicesToConsider.Resize(obstacleIndicesToConsiderCount);
+                        reusableObstacleIndicesToConsider[0] = obstacleIndex;
 
-                        for (int i = 0; i < obstacleIntersections[obstacleIndex].Count; i++)
+                        for (int i = 0; i < obstacleIntersectionsCount; i++)
                         {
-                            obstacleIndicesToConsider[i + 1] = obstacleIntersections[obstacleIndex][i];
+                            reusableObstacleIndicesToConsider[i + 1] = obstacleIntersections[obstacleIndex][i];
                         }
 
                         for (int i = 0; i < obstacleIndicesToConsiderCount; i++)
                         {
-                            int nextObstacleIndex = obstacleIndicesToConsider[i];
+                            int nextObstacleIndex = reusableObstacleIndicesToConsider[i];
+                            int obstacleHullEdgesCount = obstacleHullEdgesByObstacles[nextObstacleIndex].Count;
 
-                            for (int j = 0; j < obstacleHullEdgesByObstacles[nextObstacleIndex].Count; j++)
+                            for (int j = 0; j < obstacleHullEdgesCount; j++)
                             {
                                 int edgeIndex = obstacleHullEdgesByObstacles[nextObstacleIndex][j];
 
@@ -1182,9 +1862,9 @@ namespace TriangulationNavigation
                             int p = allEdges[nearestHullEdge].p;
                             int q = allEdges[nearestHullEdge].q;
 
-                            Float2 diff_p_q = allPoints[p] - allPoints[q];
+                            Float2 diffPQ = allPoints[p] - allPoints[q];
 
-                            Float2 direction = VectorUtils.PerpendicularCounterClockwise(diff_p_q).Normalized();
+                            Float2 direction = VectorUtils.PerpendicularCounterClockwise(diffPQ).Normalized();
                             if (Float2.Dot(direction, centroidDirection) < 0.0f)
                             {
                                 direction = -direction;
@@ -1211,14 +1891,13 @@ namespace TriangulationNavigation
 
         public Float2 FindNearestObstacleHullEdgePointToTarget(int lowestHCostNode, Float2 lowestHCostNodePosition, Float2 target)
         {
-            List<int> edgesAroundPoint = edgesAroundPointsMap[lowestHCostNode];
-
             float smallestFinalDistanceSqr = (target - lowestHCostNodePosition).LengthSquared();
             Float2 finalPosition = lowestHCostNodePosition;
 
-            for (int i = 0; i < edgesAroundPoint.Count; i++)
+            int edgesAroundPointCount = edgesAroundPointsMap[lowestHCostNode].Count;
+            for (int i = 0; i < edgesAroundPointCount; i++)
             {
-                int edgeIndex = edgesAroundPoint[i];
+                int edgeIndex = edgesAroundPointsMap[lowestHCostNode][i];
                 int halfEdgeIndex = allEdges[edgeIndex].index;
 
                 if (hullEdgeTriangulationEdgeToObstacleIndices[halfEdgeIndex] != -1 && edgesWalkability[halfEdgeIndex])
@@ -1248,7 +1927,7 @@ namespace TriangulationNavigation
             direction = (a - b).Normalized() * 0.001f;
             Float2 b1 = b + direction;
 
-            List<int> currentlyVisitedTriangles = new List<int>();
+            reusableCurrentlyVisitedTriangles.Clear();
             int triangleToVisit = FindTriangleForPoint(a1);
 
             Float2 lastIntersection = a1;
@@ -1257,14 +1936,15 @@ namespace TriangulationNavigation
             {
                 int triangle = triangleToVisit;
                 visitedTriangles[triangle] = true;
-                currentlyVisitedTriangles.Add(triangle);
+                reusableCurrentlyVisitedTriangles.Add(triangle);
                 triangleToVisit = -1;
 
                 if (trianglesWalkability[triangle] != -1)
                 {
-                    for (int i = 0; i < currentlyVisitedTriangles.Count; i++)
+                    int currentlyVisitedTrianglesCount = reusableCurrentlyVisitedTriangles.Count;
+                    for (int i = 0; i < currentlyVisitedTrianglesCount; i++)
                     {
-                        visitedTriangles[currentlyVisitedTriangles[i]] = false;
+                        visitedTriangles[reusableCurrentlyVisitedTriangles[i]] = false;
                     }
                     return false;
                 }
@@ -1306,9 +1986,10 @@ namespace TriangulationNavigation
                 }
             }
 
-            for (int i = 0; i < currentlyVisitedTriangles.Count; i++)
+            int currentlyVisitedCount = reusableCurrentlyVisitedTriangles.Count;
+            for (int i = 0; i < currentlyVisitedCount; i++)
             {
-                visitedTriangles[currentlyVisitedTriangles[i]] = false;
+                visitedTriangles[reusableCurrentlyVisitedTriangles[i]] = false;
             }
             return true;
         }

@@ -1,357 +1,103 @@
-// KDTree.cs - A Stark, September 2009.
-
-//	This class implements a data structure that stores a list of points in space.
-//	A common task in game programming is to take a supplied point and discover which
-//	of a stored set of points is nearest to it. For example, in path-plotting, it is often
-//	useful to know which waypoint is nearest to the player's current
-//	position. The kd-tree allows this "nearest neighbour" search to be carried out quickly,
-//	or at least much more quickly than a simple linear search through the list.
-
-//	At present, the class only allows for construction (using the MakeFromPoints static method)
-//	and nearest-neighbour searching (using FindNearest). More exotic kd-trees are possible, and
-//	this class may be extended in the future if there seems to be a need.
-
-//	The nearest-neighbour search returns an integer index - it is assumed that the original
-//	array of points is available for the lifetime of the tree, and the index refers to that
-//	array.
-
 using System.Collections.Generic;
 
 namespace GenericCode
 {
     public class KDTree2D
     {
-        public KDTree2D[] lr;
-        public Float2 pivot;
-        public int pivotIndex;
-        public int axis;
-
-        //	Change this value to 2 if you only need two-dimensional X,Y points. The search will
-        //	be quicker in two dimensions.
-        const int numDims = 2;
+        public List<Float2> points;
+        public int size;
+        public KdTree kdTree;
+        public List<float> queryBuffer;
 
         public KDTree2D()
         {
-            lr = new KDTree2D[2];
+            points = new List<Float2>();
+            size = 0;
+            kdTree = new KdTree();
+            queryBuffer = new List<float>(2);
+            queryBuffer.Add(0.0f);
+            queryBuffer.Add(0.0f);
         }
 
-        //	Make a new tree from a list of points.
-        public static KDTree2D MakeFromPoints(params Float2[] points)
+        public static KDTree2D MakeFromPoints(params Float2[] p_points)
         {
-            int[] indices = Iota(points.Length);
-            return MakeFromPointsInner(0, 0, points.Length - 1, points, indices);
+            KDTree2D tree = new KDTree2D();
+            tree.MakeFromPointsArray(p_points);
+            return tree;
         }
 
-        //	Recursively build a tree by separating points at plane boundaries.
-        static KDTree2D MakeFromPointsInner(
-            int depth,
-            int stIndex, int enIndex,
-            Float2[] points,
-            int[] inds
-        )
+        public static KDTree2D MakeFromPoints(List<Float2> p_points)
         {
-            KDTree2D root = new KDTree2D();
-            root.axis = depth % numDims;
-            int splitPoint = FindPivotIndex(points, inds, stIndex, enIndex, root.axis);
-
-            root.pivotIndex = inds[splitPoint];
-            root.pivot = points[root.pivotIndex];
-
-            int leftEndIndex = splitPoint - 1;
-
-            if (leftEndIndex >= stIndex)
-            {
-                root.lr[0] = MakeFromPointsInner(depth + 1, stIndex, leftEndIndex, points, inds);
-            }
-
-            int rightStartIndex = splitPoint + 1;
-
-            if (rightStartIndex <= enIndex)
-            {
-                root.lr[1] = MakeFromPointsInner(depth + 1, rightStartIndex, enIndex, points, inds);
-            }
-
-            return root;
+            KDTree2D tree = new KDTree2D();
+            tree.MakeFromPointsList(p_points);
+            return tree;
         }
 
-        static void SwapElements(int[] arr, int a, int b)
+        public void MakeFromPointsList(List<Float2> p_points)
         {
-            int temp = arr[a];
-            arr[a] = arr[b];
-            arr[b] = temp;
+            kdTree.MakeFromPoints2D(p_points);
+            size = kdTree.size;
         }
 
-        //	Simple "median of three" heuristic to find a reasonable splitting plane.
-        static int FindSplitPoint(Float2[] points, int[] inds, int stIndex, int enIndex, int axis)
+        public void MakeFromPointsArray(Float2[] p_points)
         {
-            float a = points[inds[stIndex]].GetAxis(axis);
-            float b = points[inds[enIndex]].GetAxis(axis);
-            int midIndex = (stIndex + enIndex) / 2;
-            float m = points[inds[midIndex]].GetAxis(axis);
-
-            if (a > b)
-            {
-                if (m > a)
-                {
-                    return stIndex;
-                }
-
-                if (b > m)
-                {
-                    return enIndex;
-                }
-
-                return midIndex;
-            }
-            else
-            {
-                if (a > m)
-                {
-                    return stIndex;
-                }
-
-                if (m > b)
-                {
-                    return enIndex;
-                }
-
-                return midIndex;
-            }
+            kdTree.MakeFromPoints2D(p_points);
+            size = kdTree.size;
         }
 
-        //	Find a new pivot index from the range by splitting the points that fall either side
-        //	of its plane.
-        public static int FindPivotIndex(Float2[] points, int[] inds, int stIndex, int enIndex, int axis)
+        public void MakeFromPoints()
         {
-            int splitPoint = FindSplitPoint(points, inds, stIndex, enIndex, axis);
-
-            Float2 pivot = points[inds[splitPoint]];
-            SwapElements(inds, stIndex, splitPoint);
-
-            int currPt = stIndex + 1;
-            int endPt = enIndex;
-
-            while (currPt <= endPt)
-            {
-                Float2 curr = points[inds[currPt]];
-
-                if (curr.GetAxis(axis) > pivot.GetAxis(axis))
-                {
-                    SwapElements(inds, currPt, endPt);
-                    endPt--;
-                }
-                else
-                {
-                    SwapElements(inds, currPt - 1, currPt);
-                    currPt++;
-                }
-            }
-
-            return currPt - 1;
+            kdTree.MakeFromPoints2D(points);
+            size = kdTree.size;
         }
 
-        public static int[] Iota(int num)
+        public int FindNearest(Float2 query)
         {
-            int[] result = new int[num];
-
-            for (int i = 0; i < num; i++)
-            {
-                result[i] = i;
-            }
-
-            return result;
+            queryBuffer[0] = query.x;
+            queryBuffer[1] = query.y;
+            return kdTree.FindNearest(queryBuffer).index;
         }
 
-        //	Find the nearest point in the set to the supplied point.
-        public int FindNearest(Float2 pt)
+        public KdTreeNeighbourResult FindNearestResult(Float2 query)
         {
-            float bestSqDist = float.MaxValue;
-            int bestIndex = -1;
-
-            Search(pt, ref bestSqDist, ref bestIndex);
-
-            return bestIndex;
-        }
-
-        //	Recursively search the tree.
-        void Search(Float2 pt, ref float bestSqSoFar, ref int bestIndex)
-        {
-            float mySqDist = (pivot - pt).LengthSquared();
-
-            if (mySqDist < bestSqSoFar)
-            {
-                bestSqSoFar = mySqDist;
-                bestIndex = pivotIndex;
-            }
-
-            float planeDist = pt.GetAxis(axis) - pivot.GetAxis(axis);
-
-            int selector = planeDist <= 0 ? 0 : 1;
-
-            if (lr[selector] != null)
-            {
-                lr[selector].Search(pt, ref bestSqSoFar, ref bestIndex);
-            }
-
-            selector = (selector + 1) % 2;
-
-            float sqPlaneDist = planeDist * planeDist;
-
-            if ((lr[selector] != null) && (bestSqSoFar > sqPlaneDist))
-            {
-                lr[selector].Search(pt, ref bestSqSoFar, ref bestIndex);
-            }
-        }
-
-        public void FindNearestsBall(Float2 pt, float r, List<int> neighburs)
-        {
-            float bestSqDist = float.MaxValue;
-            int bestIndex = -1;
-            float rSq = r * r;
-            SearchBall(pt, ref bestSqDist, ref bestIndex, ref rSq, neighburs);
-        }
-
-        public void FindNearestsBallSort(Float2 pt, float r, List<int> neighburs)
-        {
-            float bestSqDist = float.MaxValue;
-            int bestIndex = -1;
-            float rSq = r * r;
-            List<float> sqDistances = new List<float>();
-            SearchBall(pt, ref bestSqDist, ref bestIndex, ref rSq, sqDistances, neighburs);
-            HeapSort.Sort(neighburs, sqDistances, neighburs.Count);
-        }
-
-        void SearchBall(Float2 pt, ref float bestSqSoFar, ref int bestIndex, ref float radiusSqr, List<int> neighbours)
-        {
-            float mySqDist = (pivot - pt).LengthSquared();
-
-            if (mySqDist < bestSqSoFar)
-            {
-                bestSqSoFar = mySqDist;
-                bestIndex = pivotIndex;
-
-                if (mySqDist <= radiusSqr)
-                {
-                    neighbours.Add(bestIndex);
-                    bestSqSoFar = radiusSqr;
-                }
-            }
-
-            float planeDist = pt.GetAxis(axis) - pivot.GetAxis(axis);
-
-            int selector = planeDist <= 0 ? 0 : 1;
-
-            if (lr[selector] != null)
-            {
-                lr[selector].SearchBall(pt, ref bestSqSoFar, ref bestIndex, ref radiusSqr, neighbours);
-            }
-
-            selector = (selector + 1) % 2;
-
-            float sqPlaneDist = planeDist * planeDist;
-
-            if ((lr[selector] != null) && (bestSqSoFar > sqPlaneDist))
-            {
-                lr[selector].SearchBall(pt, ref bestSqSoFar, ref bestIndex, ref radiusSqr, neighbours);
-            }
-        }
-
-        void SearchBall(Float2 pt, ref float bestSqSoFar, ref int bestIndex, ref float radiusSqr, List<float> sqDistances, List<int> neighbours)
-        {
-            float mySqDist = (pivot - pt).LengthSquared();
-
-            if (mySqDist < bestSqSoFar)
-            {
-                bestSqSoFar = mySqDist;
-                bestIndex = pivotIndex;
-
-                if (mySqDist <= radiusSqr)
-                {
-                    neighbours.Add(bestIndex);
-                    sqDistances.Add(mySqDist);
-                    bestSqSoFar = radiusSqr;
-                }
-            }
-
-            float planeDist = pt.GetAxis(axis) - pivot.GetAxis(axis);
-
-            int selector = planeDist <= 0 ? 0 : 1;
-
-            if (lr[selector] != null)
-            {
-                lr[selector].SearchBall(pt, ref bestSqSoFar, ref bestIndex, ref radiusSqr, sqDistances, neighbours);
-            }
-
-            selector = (selector + 1) % 2;
-
-            float sqPlaneDist = planeDist * planeDist;
-
-            if ((lr[selector] != null) && (bestSqSoFar > sqPlaneDist))
-            {
-                lr[selector].SearchBall(pt, ref bestSqSoFar, ref bestIndex, ref radiusSqr, sqDistances, neighbours);
-            }
+            queryBuffer[0] = query.x;
+            queryBuffer[1] = query.y;
+            return kdTree.FindNearest(queryBuffer);
         }
 
         public int FindNearestWithMaxIndex(Float2 pt, int maxIndex)
         {
-            float bestSqDist = float.MaxValue;
-            int bestIndex = -1;
-
-            SearchWithMaxIndex(pt, ref bestSqDist, ref maxIndex, ref bestIndex);
-
-            return bestIndex;
+            queryBuffer[0] = pt.x;
+            queryBuffer[1] = pt.y;
+            return kdTree.FindNearestWithMaxIndex(queryBuffer, maxIndex).index;
         }
 
-        void SearchWithMaxIndex(Float2 pt, ref float bestSqSoFar, ref int maxIndex, ref int bestIndex)
+        public void FindNearestsK(Float2 pt, int k, List<int> neighbours)
         {
-            if (pivotIndex < maxIndex)
-            {
-                float mySqDist = (pivot - pt).LengthSquared();
-
-                if (mySqDist < bestSqSoFar)
-                {
-                    bestSqSoFar = mySqDist;
-                    bestIndex = pivotIndex;
-                }
-            }
-
-            float planeDist = pt.GetAxis(axis) - pivot.GetAxis(axis);
-
-            int selector = planeDist <= 0 ? 0 : 1;
-
-            if (lr[selector] != null)
-            {
-                lr[selector].SearchWithMaxIndex(pt, ref bestSqSoFar, ref maxIndex, ref bestIndex);
-            }
-
-            selector = (selector + 1) % 2;
-
-            float sqPlaneDist = planeDist * planeDist;
-
-            if ((lr[selector] != null) && (bestSqSoFar > sqPlaneDist))
-            {
-                lr[selector].SearchWithMaxIndex(pt, ref bestSqSoFar, ref maxIndex, ref bestIndex);
-            }
+            queryBuffer[0] = pt.x;
+            queryBuffer[1] = pt.y;
+            kdTree.FindNearestsK(queryBuffer, k, neighbours);
         }
 
-        //	Simple output of tree structure - mainly useful for getting a rough
-        //	idea of how deep the tree is (and therefore how well the splitting
-        //	heuristic is performing).
-        public string Dump(int level)
+        public void FindNearestsBall(Float2 query, float r, List<int> neighbours)
         {
-            string result = pivotIndex.ToString().PadLeft(level) + "\n";
+            queryBuffer[0] = query.x;
+            queryBuffer[1] = query.y;
+            kdTree.FindNearestsBall(queryBuffer, r, neighbours);
+        }
 
-            if (lr[0] != null)
-            {
-                result += lr[0].Dump(level + 2);
-            }
+        public void FindNearestsBallSort(Float2 query, float r, List<int> neighbours)
+        {
+            queryBuffer[0] = query.x;
+            queryBuffer[1] = query.y;
+            kdTree.FindNearestsBallSort(queryBuffer, r, neighbours);
+        }
 
-            if (lr[1] != null)
-            {
-                result += lr[1].Dump(level + 2);
-            }
-
-            return result;
+        public void Clear()
+        {
+            size = 0;
+            points.Clear();
+            kdTree.Clear();
         }
     }
 }

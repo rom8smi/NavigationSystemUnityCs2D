@@ -50,8 +50,6 @@ namespace TriangulationNavigation
                     {
                         NavigationSystemComponent.active.navigationSystem.agents.RemoveAt(i);
                         NavigationSystemComponent.active.navigationSystem.agentPositions.RemoveAt(i);
-                        NavigationSystemComponent.active.navigationSystem.agentNeighbours.RemoveAt(i);
-                        NavigationSystemComponent.active.navigationSystem.agentNeighbourCounts.RemoveAt(i);
 
                         Destroy(NavigationSystemComponent.active.agentTransforms[i].gameObject);
                         NavigationSystemComponent.active.agentTransforms.RemoveAt(i);

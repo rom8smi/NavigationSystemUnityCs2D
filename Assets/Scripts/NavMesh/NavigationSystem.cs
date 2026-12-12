@@ -11,11 +11,10 @@ namespace TriangulationNavigation
         public DebugAgentsMover debugAgentsMover;
         public bool use_debug_agents_mover;
         public bool navMeshUpdated;
+        public bool navMeshRebuildNeeded;
 
         public List<Agent> agents;
         public List<Float2> agentPositions;
-        public List<List<int>> agentNeighbours;
-        public List<int> agentNeighbourCounts;
         public List<AgentType> agentTypes;
 
         public List<Obstacle> obstacles;
@@ -30,6 +29,7 @@ namespace TriangulationNavigation
 
             navMesh = new NavMesh();
             navMeshUpdated = false;
+            navMeshRebuildNeeded = false;
             debugAgentsMover = new DebugAgentsMover();
 
             pathfinding = new Pathfinding();
@@ -37,8 +37,6 @@ namespace TriangulationNavigation
 
             agents = new List<Agent>();
             agentPositions = new List<Float2>();
-            agentNeighbours = new List<List<int>>();
-            agentNeighbourCounts = new List<int>();
 
             largestAgentRadius = 0.0f;
             int agentTypesCount = agentTypes.Count;
@@ -50,26 +48,50 @@ namespace TriangulationNavigation
 
         public void CreateNavMesh(List<Obstacle> p_obstacles, float worldSize)
         {
-            navMesh.Create(p_obstacles, worldSize);
-            navMeshUpdated = true;
+            worldBounds = new AABB
+            {
+                minX = -0.5f * worldSize,
+                maxX = 0.5f * worldSize,
+                minY = -0.5f * worldSize,
+                maxY = 0.5f * worldSize
+            };
+            paddedWorldBounds = worldBounds;
+            CreateNavMesh(p_obstacles, worldBounds);
         }
 
         public void CreateNavMesh(List<Obstacle> p_obstacles, AABB p_bounds)
         {
+            paddedWorldBounds = p_bounds;
             navMesh.Create(p_obstacles, p_bounds);
             navMeshUpdated = true;
+            navMeshRebuildNeeded = false;
+            agentsMover.forceWalkableCheckNextStep = true;
+        }
+
+        public void RequestNavMeshRebuild()
+        {
+            navMeshRebuildNeeded = true;
+        }
+
+        public void RebuildNavMeshIfNeeded()
+        {
+            if (navMeshRebuildNeeded)
+            {
+                CreateNavMesh(obstacles, paddedWorldBounds);
+                pathfinding.CreateNodes(navMesh);
+            }
         }
 
         public void Update(float deltaTime)
         {
+            RebuildNavMeshIfNeeded();
+
             if (use_debug_agents_mover)
             {
                 debugAgentsMover.MoveAgents(
                     agentsMover,
                     agents,
                     agentPositions,
-                    agentNeighbours,
-                    agentNeighbourCounts,
                     agentTypes,
                     largestAgentRadius,
                     navMesh,
@@ -81,8 +103,6 @@ namespace TriangulationNavigation
                 agentsMover.MoveAgents(
                     agents,
                     agentPositions,
-                    agentNeighbours,
-                    agentNeighbourCounts,
                     agentTypes,
                     largestAgentRadius,
                     navMesh,
@@ -91,10 +111,77 @@ namespace TriangulationNavigation
             }
         }
 
+        public void AddAgent(Float2 position, int agentTypeIndex, float speed)
+        {
+            Agent agent = new Agent
+            {
+                agentTypeIndex = agentTypeIndex,
+                speed = speed,
+                destination = Float2.Zero(),
+                waypoints = new List<Float2>(),
+                currentWaypointIndex = 0,
+                followingPath = false,
+                searchPathLater = false,
+                destinationUpdateNeeded = false,
+                pathVelocity = Float2.Zero(),
+                localAvoidanceVelocity = Float2.Zero(),
+                powerFactorSum = 0.0f,
+                finalVelocity = Float2.Zero(),
+                remainingPathDistance = 0.0f,
+                pathMovementFailuresCount = 0,
+                density = 0.0f,
+                externalSpeedFlag = false
+            };
+
+            agents.Add(agent);
+            agentPositions.Add(position);
+            agentsMover.forceWalkableCheckNextStep = true;
+        }
+
+        public void SetDestination(int agentIndex, Float2 destination)
+        {
+            agents[agentIndex].destinationUpdateNeeded = true;
+            agents[agentIndex].destination = destination;
+        }
+
+        public void SetDestinationInstant(int agentIndex, Float2 destination)
+        {
+            RebuildNavMeshIfNeeded();
+
+            agents[agentIndex].currentWaypointIndex = 0;
+            agents[agentIndex].destination = destination;
+
+            Path path = pathfinding.FindPath(agentPositions[agentIndex], destination, navMesh);
+            if (path.success)
+            {
+                agents[agentIndex].waypoints = path.waypoints;
+                agents[agentIndex].currentWaypointIndex = 0;
+                agents[agentIndex].followingPath = true;
+                agents[agentIndex].searchPathLater = false;
+            }
+            else
+            {
+                agents[agentIndex].searchPathLater = true;
+            }
+
+            agents[agentIndex].pathMovementFailuresCount = 0;
+        }
+
         public bool HasPath(int agentIndex)
         {
             return agents[agentIndex].followingPath ||
+                   agents[agentIndex].destinationUpdateNeeded ||
                    agents[agentIndex].searchPathLater;
+        }
+
+        public void Reset()
+        {
+            navMeshUpdated = false;
+            navMeshRebuildNeeded = false;
+            agents.Clear();
+            agentPositions.Clear();
+            obstacles.Clear();
+            agentsMover.forceWalkableCheckNextStep = true;
         }
     }
 }

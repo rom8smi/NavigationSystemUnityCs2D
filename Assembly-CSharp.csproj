@@ -47,6 +47,7 @@
      <Compile Include="Assets/Scripts/NavMesh/Constrainautor/ConstraintEdge.cs" />
      <Compile Include="Assets/Scripts/NavMesh/GetNearestWalkablePositionResult.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/Tests/PathTests.cs" />
+     <Compile Include="Assets/Scripts/Math/KdTreeNeighbourResult.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/PathfindingNode.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/AgentsCentralPassageSpawner.cs" />
      <Compile Include="Assets/Scripts/NavMesh/AgentType.cs" />
@@ -89,6 +90,7 @@
      <Compile Include="Assets/Scripts/Math/Float2.cs" />
      <Compile Include="Assets/Scripts/Math/UnionPolygonFinder.cs" />
      <Compile Include="Assets/Scripts/NavMesh/PointsGenerator.cs" />
+     <Compile Include="Assets/Scripts/Math/KdTreeNode.cs" />
      <Compile Include="Assets/Scripts/NavMesh/BowyerWatson/BowyerWatsonTriangulation.cs" />
      <Compile Include="Assets/Scripts/NavMesh/NavMesh.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/RandomObstaclesSpawner.cs" />
@@ -130,12 +132,14 @@
      <Compile Include="Assets/Scripts/GridNavigation/AgentsRandomSpawner.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/NavigationSystem.cs" />
      <Compile Include="Assets/Scripts/NavMesh/ObstacleUtils.cs" />
+     <Compile Include="Assets/Scripts/Math/KdTree.cs" />
      <Compile Include="Assets/Scripts/Math/RandomUtils.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/PenaltyObstacle.cs" />
      <Compile Include="Assets/Scripts/GridNavigation/AgentColorCoder.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Delaunator/Edge.cs" />
      <Compile Include="Assets/Scripts/NavMesh/GizmoDrawer.cs" />
      <Compile Include="Assets/Scripts/NavMesh/NavMeshFreePointsUtils.cs" />
+     <Compile Include="Assets/Scripts/Math/QuickSelect.cs" />
     <Reference Include="UnityEngine">
         <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Managed/UnityEngine/UnityEngine.dll</HintPath>
     </Reference>

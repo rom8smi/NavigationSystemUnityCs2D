@@ -35,10 +35,10 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < nTriangles; i++)
             {
-                List<int> trianglePoints = triangles[i].points;
-                float l1 = (points[trianglePoints[0]] - points[trianglePoints[1]]).Length();
-                float l2 = (points[trianglePoints[1]] - points[trianglePoints[2]]).Length();
-                float l3 = (points[trianglePoints[2]] - points[trianglePoints[0]]).Length();
+                Triangle tri = triangles[i];
+                float l1 = (points[tri.p0] - points[tri.p1]).Length();
+                float l2 = (points[tri.p1] - points[tri.p2]).Length();
+                float l3 = (points[tri.p2] - points[tri.p0]).Length();
 
                 totalEdgesLength += (l1 + l2 + l3);
             }
@@ -53,13 +53,10 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < nTriangles; i++)
             {
-                List<int> trianglePoints = triangles[i].points;
-
-                for (int j = 0; j < 3; j++)
-                {
-                    int pointIndex = trianglePoints[j];
-                    pointsCount[pointIndex]++;
-                }
+                Triangle tri = triangles[i];
+                pointsCount[tri.p0]++;
+                pointsCount[tri.p1]++;
+                pointsCount[tri.p2]++;
             }
 
             int maxPointsCount = 0;

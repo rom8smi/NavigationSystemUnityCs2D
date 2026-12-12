@@ -63,11 +63,11 @@ namespace TriangulationNavigation
             List<Triangle> triangles = navMesh.delaunator.GetTriangles();
             for (int i = 0; i < triangles.Count; i++)
             {
-                List<int> trianglePoints = triangles[i].points;
+                Triangle tri = triangles[i];
 
-                Float2 p1 = navMesh.allPoints[trianglePoints[0]];
-                Float2 p2 = navMesh.allPoints[trianglePoints[1]];
-                Float2 p3 = navMesh.allPoints[trianglePoints[2]];
+                Float2 p1 = navMesh.allPoints[tri.p0];
+                Float2 p2 = navMesh.allPoints[tri.p1];
+                Float2 p3 = navMesh.allPoints[tri.p2];
 
                 Float2 point = (p1 + p2 + p3) / 3.0f;
 

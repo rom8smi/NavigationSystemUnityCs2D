@@ -12,6 +12,7 @@ namespace TriangulationNavigation
         public int currentWaypointIndex;
         public bool followingPath;
         public bool searchPathLater;
+        public bool destinationUpdateNeeded;
         public Float2 pathVelocity;
         public Float2 localAvoidanceVelocity;
         public float powerFactorSum;

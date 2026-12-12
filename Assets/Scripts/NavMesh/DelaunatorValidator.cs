@@ -13,9 +13,9 @@ namespace TriangulationNavigation
             List<Triangle> triangles = del.GetTriangles();
             for (int i = 0; i < triangles.Count; i++)
             {
-                Float2 p1 = GetPoint(triangles[i].points[0], del);
-                Float2 p2 = GetPoint(triangles[i].points[1], del);
-                Float2 p3 = GetPoint(triangles[i].points[2], del);
+                Float2 p1 = GetPoint(triangles[i].p0, del);
+                Float2 p2 = GetPoint(triangles[i].p1, del);
+                Float2 p3 = GetPoint(triangles[i].p2, del);
 
                 if (IsPointOnLineSegment(p1, p2, p3) || IsPointOnLineSegment(p1, p3, p2) || IsPointOnLineSegment(p2, p3, p1))
                 {

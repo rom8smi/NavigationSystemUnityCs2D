@@ -106,6 +106,11 @@ namespace GenericCode
             return Mathf.Cos(f);
         }
 
+        public static int Min(int a, int b)
+        {
+            return a < b ? a : b;
+        }
+
         public static int Min(params int[] values)
         {
             int result = INT_MAX_VALUE;
@@ -120,6 +125,11 @@ namespace GenericCode
             }
 
             return result;
+        }
+
+        public static float Min(float a, float b)
+        {
+            return a < b ? a : b;
         }
 
         public static float Min(params float[] values)
@@ -138,6 +148,11 @@ namespace GenericCode
             return result;
         }
 
+        public static double Min(double a, double b)
+        {
+            return a < b ? a : b;
+        }
+
         public static double Min(params double[] values)
         {
             double result = DOUBLE_MAX_VALUE;
@@ -152,6 +167,11 @@ namespace GenericCode
             }
 
             return result;
+        }
+
+        public static int Max(int a, int b)
+        {
+            return a > b ? a : b;
         }
 
         public static int Max(params int[] values)
@@ -170,6 +190,11 @@ namespace GenericCode
             return result;
         }
 
+        public static float Max(float a, float b)
+        {
+            return a > b ? a : b;
+        }
+
         public static float Max(params float[] values)
         {
             float result = FLOAT_MIN_VALUE;
@@ -184,6 +209,11 @@ namespace GenericCode
             }
 
             return result;
+        }
+
+        public static double Max(double a, double b)
+        {
+            return a > b ? a : b;
         }
 
         public static double Max(params double[] values)

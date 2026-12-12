@@ -258,12 +258,18 @@ namespace GenericCode
         // Based on https://stackoverflow.com/questions/217578/how-can-i-determine-whether-a-2d-point-is-within-a-polygon
         public static bool IsPointInPolygon(Float2 p, List<Float2> polygon)
         {
+            int polygonSize = polygon.Count;
+            if (polygonSize == 0)
+            {
+                return false;
+            }
+
             float minX = polygon[0].x;
             float maxX = polygon[0].x;
             float minY = polygon[0].y;
             float maxY = polygon[0].y;
 
-            for (int i = 1; i < polygon.Count; i++)
+            for (int i = 1; i < polygonSize; i++)
             {
                 Float2 q = polygon[i];
                 minX = MathUtils.Min(q.x, minX);
@@ -272,20 +278,39 @@ namespace GenericCode
                 maxY = MathUtils.Max(q.y, maxY);
             }
 
-            if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY)
+            return IsPointInPolygonWithAabb(p, polygon, minX, maxX, minY, maxY);
+        }
+
+        public static bool IsPointInPolygonWithAabb(Float2 p, List<Float2> polygon, float minX, float maxX, float minY, float maxY)
+        {
+            int polygonSize = polygon.Count;
+            if (polygonSize == 0)
+            {
+                return false;
+            }
+
+            float px = p.x;
+            float py = p.y;
+
+            if (px < minX || px > maxX || py < minY || py > maxY)
             {
                 return false;
             }
 
             // https://wrf.ecse.rpi.edu/Research/Short_Notes/pnpoly.html
             bool inside = false;
-            for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+            int j = polygonSize - 1;
+            for (int i = 0; i < polygonSize; i++)
             {
-                if ((polygon[i].y > p.y) != (polygon[j].y > p.y) &&
-                    p.x < (polygon[j].x - polygon[i].x) * (p.y - polygon[i].y) / (polygon[j].y - polygon[i].y) + polygon[i].x)
+                float iy = polygon[i].y;
+                float jy = polygon[j].y;
+
+                if ((iy > py) != (jy > py) &&
+                    px < (polygon[j].x - polygon[i].x) * (py - iy) / (jy - iy) + polygon[i].x)
                 {
                     inside = !inside;
                 }
+                j = i;
             }
 
             return inside;

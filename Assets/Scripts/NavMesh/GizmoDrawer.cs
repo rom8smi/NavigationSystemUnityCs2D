@@ -53,10 +53,9 @@ namespace TriangulationNavigation
             for (int i = 0; i < triangles.Count; i++)
             {
                 DelaunatorSharp.Triangle triangle = triangles[i];
-                List<int> trianglePoints = triangle.points;
-                DrawGizmosLine(allPoints[trianglePoints[0]], allPoints[trianglePoints[1]]);
-                DrawGizmosLine(allPoints[trianglePoints[1]], allPoints[trianglePoints[2]]);
-                DrawGizmosLine(allPoints[trianglePoints[2]], allPoints[trianglePoints[0]]);
+                DrawGizmosLine(allPoints[triangle.p0], allPoints[triangle.p1]);
+                DrawGizmosLine(allPoints[triangle.p1], allPoints[triangle.p2]);
+                DrawGizmosLine(allPoints[triangle.p2], allPoints[triangle.p0]);
             }
         }
 

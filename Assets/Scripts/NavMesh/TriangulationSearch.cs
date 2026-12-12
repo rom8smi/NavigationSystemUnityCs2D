@@ -147,11 +147,11 @@ namespace TriangulationNavigation
 
                 if (p_triangleBounds[triangle].IsInsideOrOnTheBoundary(position))
                 {
-                    List<int> trianglePoints = p_triangles[triangle].points;
+                    DelaunatorSharp.Triangle tri = p_triangles[triangle];
 
-                    Float2 p1 = p_delaunatorPoints[trianglePoints[0]];
-                    Float2 p2 = p_delaunatorPoints[trianglePoints[1]];
-                    Float2 p3 = p_delaunatorPoints[trianglePoints[2]];
+                    Float2 p1 = p_delaunatorPoints[tri.p0];
+                    Float2 p2 = p_delaunatorPoints[tri.p1];
+                    Float2 p3 = p_delaunatorPoints[tri.p2];
 
                     if (VectorUtils.PointInTriangle(position, p1, p2, p3))
                     {

@@ -27,15 +27,18 @@ namespace TriangulationNavigation
                 if (navMesh.trianglesWalkability[i] == -1)
                 {
                     Triangle triangle = triangles[i];
-                    List<int> trianglePoints = triangle.points;
 
-                    for (int j = 0; j < 3; j++)
-                    {
-                        int pointIndex = trianglePoints[j];
-                        meshVertices.Add(ToVector3(navMesh.allPoints[pointIndex]));
-                        meshTriangles.Add(meshVertices.Count - 1);
-                        meshNormals.Add(new Vector3(0.0f, 0.0f, 1.0f));
-                    }
+                    meshVertices.Add(ToVector3(navMesh.allPoints[triangle.p0]));
+                    meshTriangles.Add(meshVertices.Count - 1);
+                    meshNormals.Add(new Vector3(0.0f, 0.0f, 1.0f));
+
+                    meshVertices.Add(ToVector3(navMesh.allPoints[triangle.p1]));
+                    meshTriangles.Add(meshVertices.Count - 1);
+                    meshNormals.Add(new Vector3(0.0f, 0.0f, 1.0f));
+
+                    meshVertices.Add(ToVector3(navMesh.allPoints[triangle.p2]));
+                    meshTriangles.Add(meshVertices.Count - 1);
+                    meshNormals.Add(new Vector3(0.0f, 0.0f, 1.0f));
                 }
             }
 
@@ -120,22 +123,47 @@ namespace TriangulationNavigation
                     }
                 }
 
-                int nodeNeighboursCount = pathfinding.nodeNeighbours.Count;
-                for (int i = 0; i < nodeNeighboursCount; i++)
+                if (pathfinding.triangleEdgesMode && pathfinding.edgeNodeNeighbourCounts.Count > 0)
                 {
-                    int currentNodeNeighboursCount = pathfinding.nodeNeighbours[i].Count;
-                    for (int j = 0; j < currentNodeNeighboursCount; j++)
+                    int edgeNodeCount = pathfinding.edgeNodeNeighbourCounts.Count;
+                    for (int i = 0; i < edgeNodeCount; i++)
                     {
-                        int neighbourIndex = pathfinding.nodeNeighbours[i][j];
+                        int currentNodeNeighboursCount = pathfinding.edgeNodeNeighbourCounts[i];
+                        int offset = i * pathfinding.edgeNodeNeighbourStride;
+                        for (int j = 0; j < currentNodeNeighboursCount; j++)
+                        {
+                            int neighbourIndex = pathfinding.edgeNodeNeighbours[offset + j];
 
-                        GizmoDrawer.DrawGizmosLine(pathfinding.nodePositions[i], pathfinding.nodePositions[neighbourIndex]);
+                            GizmoDrawer.DrawGizmosLine(pathfinding.nodePositions[i], pathfinding.nodePositions[neighbourIndex]);
 
-                        Float2 parallelDirection = (pathfinding.nodePositions[neighbourIndex] - pathfinding.nodePositions[i]).Normalized() * 3.0f;
-                        Float2 perpendicularDirection = VectorUtils.PerpendicularCounterClockwise(parallelDirection);
+                            Float2 parallelDirection = (pathfinding.nodePositions[neighbourIndex] - pathfinding.nodePositions[i]).Normalized() * 3.0f;
+                            Float2 perpendicularDirection = VectorUtils.PerpendicularCounterClockwise(parallelDirection);
 
-                        GizmoDrawer.DrawGizmosLine(
-                            pathfinding.nodePositions[neighbourIndex] - 0.5f * (parallelDirection + perpendicularDirection),
-                            pathfinding.nodePositions[neighbourIndex]);
+                            GizmoDrawer.DrawGizmosLine(
+                                pathfinding.nodePositions[neighbourIndex] - 0.5f * (parallelDirection + perpendicularDirection),
+                                pathfinding.nodePositions[neighbourIndex]);
+                        }
+                    }
+                }
+                else
+                {
+                    int nodeNeighboursCount = pathfinding.nodeNeighbours.Count;
+                    for (int i = 0; i < nodeNeighboursCount; i++)
+                    {
+                        int currentNodeNeighboursCount = pathfinding.nodeNeighbours[i].Count;
+                        for (int j = 0; j < currentNodeNeighboursCount; j++)
+                        {
+                            int neighbourIndex = pathfinding.nodeNeighbours[i][j];
+
+                            GizmoDrawer.DrawGizmosLine(pathfinding.nodePositions[i], pathfinding.nodePositions[neighbourIndex]);
+
+                            Float2 parallelDirection = (pathfinding.nodePositions[neighbourIndex] - pathfinding.nodePositions[i]).Normalized() * 3.0f;
+                            Float2 perpendicularDirection = VectorUtils.PerpendicularCounterClockwise(parallelDirection);
+
+                            GizmoDrawer.DrawGizmosLine(
+                                pathfinding.nodePositions[neighbourIndex] - 0.5f * (parallelDirection + perpendicularDirection),
+                                pathfinding.nodePositions[neighbourIndex]);
+                        }
                     }
                 }
             }

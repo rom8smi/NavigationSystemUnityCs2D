@@ -17,8 +17,6 @@ namespace TriangulationNavigation
             AgentsMover agentsMover,
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<List<int>> agentNeighbours,
-            List<int> agentNeighbourCounts,
             List<AgentType> agentTypes,
             float largestAgentRadius,
             NavMesh navMesh,
@@ -37,31 +35,18 @@ namespace TriangulationNavigation
             float t2 = (float)sw.Elapsed.TotalMilliseconds;
             float t3 = t2;
 
-            if (agentsMover.useKdTreeForNeighbours)
+            if (agentPositions.Count < 3)
             {
-                agentsMover.FindNeighboursWithKdTree(agents, agentPositions, agentNeighbours, agentNeighbourCounts, agentTypes);
+                agentsMover.CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, deltaTime);
             }
             else
             {
-                if (agentPositions.Count < 3)
-                {
-                    agentsMover.FindNeighboursDirect(agents, agentPositions, agentNeighbours, agentNeighbourCounts, largestAgentRadius);
-                }
-                else
-                {
-                    agentsMover.triangulation.Create(agentPositions);
-
-                    t3 = (float)sw.Elapsed.TotalMilliseconds;
-
-                    agentsMover.FindNeighboursWithTriangulation(agentNeighbours, agentNeighbourCounts);
-                }
+                agentsMover.BuildSpatialGrid(agentPositions, largestAgentRadius);
+                t3 = (float)sw.Elapsed.TotalMilliseconds;
+                agentsMover.CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
             }
 
             float t4 = (float)sw.Elapsed.TotalMilliseconds;
-
-            agentsMover.CalculateVelocitiesFromNeighbours(agents, agentPositions, agentNeighbours, agentNeighbourCounts, agentTypes, navMesh, deltaTime);
-
-            float t5 = (float)sw.Elapsed.TotalMilliseconds;
 
             if (debugIntoFile)
             {
@@ -70,7 +55,7 @@ namespace TriangulationNavigation
                 if (iUpdate > 2)
                 {
                     iUpdate = 0;
-                    Write(t1, t2 - t1, t3 - t2, t4 - t3, t5 - t4);
+                    Write(t1, t2 - t1, t3 - t2, t4 - t3);
 
                     currentCount++;
                     GenericCode.Debug.Log("Written: " + (currentCount * 100f / maxCount).ToString() + " %");
@@ -83,21 +68,21 @@ namespace TriangulationNavigation
             }
             else
             {
-                GenericCode.Debug.Log($"{t1} {t2 - t1} {t3 - t2} {t4 - t3} {t5 - t4}");
+                GenericCode.Debug.Log($"{t1} {t2 - t1} {t3 - t2} {t4 - t3}");
             }
         }
 
-        void Write(float repathTime, float calculatePathVelocitiesTime, float triangulationCreationTime, float moveAgentsTime, float adjustAgentPositionsForObstaclesTime)
+        void Write(float repathTime, float calculatePathVelocitiesTime, float findNeighboursTime, float calculateVelocitiesTime)
         {
             string path = System.IO.Path.Combine(Application.dataPath, fileName + ".txt");
 
             if (!System.IO.File.Exists(path))
             {
-                string createText = $"# t repathTime calculatePathVelocitiesTime triangulationCreationTime moveAgentsTime adjustAgentPositionsForObstaclesTime\n";
+                string createText = "# t repathTime calculatePathVelocitiesTime findNeighboursTime calculateVelocitiesTime\n";
                 System.IO.File.WriteAllText(path, createText);
             }
 
-            string appendText = $"{Time.time} {repathTime} {calculatePathVelocitiesTime} {triangulationCreationTime} {moveAgentsTime} {adjustAgentPositionsForObstaclesTime}\n";
+            string appendText = $"{Time.time} {repathTime} {calculatePathVelocitiesTime} {findNeighboursTime} {calculateVelocitiesTime}\n";
             System.IO.File.AppendAllText(path, appendText);
         }
     }
