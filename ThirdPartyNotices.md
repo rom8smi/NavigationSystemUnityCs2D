@@ -46,4 +46,4 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-3. Some methods in the `GenericCode` namespace were adapted from StackOverflow questions. There are URL links above each of these methods pointing to the relevant StackOverflow questions.
+3. Some methods in the math folder (`Rts` namespace) were adapted from StackOverflow questions. There are URL links above each of these methods pointing to the relevant StackOverflow questions.

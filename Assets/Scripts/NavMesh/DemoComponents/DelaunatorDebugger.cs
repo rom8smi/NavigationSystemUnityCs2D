@@ -1,8 +1,6 @@
 using System.Collections.Generic;
-using DelaunatorSharp;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public static class DelaunatorDebugger
     {
@@ -22,7 +20,7 @@ namespace TriangulationNavigation
 
             outputResult += "--------------------------";
 
-            GenericCode.Debug.Log(outputResult);
+            Rts.Debug.Log(outputResult);
         }
 
         public static DelaunatorStatistics GetDelaunatorStatistics(Delaunator triangulation, List<Float2> points)

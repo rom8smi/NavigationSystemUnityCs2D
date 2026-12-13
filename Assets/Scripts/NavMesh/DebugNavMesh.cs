@@ -1,8 +1,6 @@
 using System.Collections.Generic;
-using DelaunatorSharp;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class DebugNavMesh
     {
@@ -17,7 +15,7 @@ namespace TriangulationNavigation
             stopwatch = new System.Diagnostics.Stopwatch();
         }
 
-        public void Ready(bool p_runTests)
+        public void Start(bool p_runTests)
         {
             runEdgesConstrainedTest = p_runTests;
             failedEdgesConstrainedTestsCount = 0;

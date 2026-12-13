@@ -1,8 +1,6 @@
 using System.Collections.Generic;
-using GenericCode;
-using TriangulationNavigation;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class NavigationTestsSystem
     {
@@ -29,7 +27,7 @@ namespace TriangulationNavigation
             numberOfAgents = 0;
         }
 
-        public void Ready()
+        public void Start()
         {
             runNavigationTests = false;
             currentSceneIndex = -1;
@@ -37,7 +35,7 @@ namespace TriangulationNavigation
             hadAgentRemovals = false;
         }
 
-        public void Process(NavigationSystem navigationSystem, float delta)
+        public void Update(NavigationSystem navigationSystem, float delta)
         {
             hadAgentRemovals = false;
             if (!runNavigationTests)

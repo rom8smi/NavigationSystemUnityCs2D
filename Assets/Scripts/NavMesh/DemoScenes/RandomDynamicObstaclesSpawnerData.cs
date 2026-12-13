@@ -1,6 +1,5 @@
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public struct RandomDynamicObstaclesSpawnerData
     {

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
-using GenericCode;
 
-namespace DelaunatorSharp
+namespace Rts
 {
     // Ported and based on https://github.com/kninnug/Constrainautor
     public class Constrainautor

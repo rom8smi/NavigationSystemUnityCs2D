@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public static class NavigationFileExport
     {

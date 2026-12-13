@@ -5,10 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
-using GenericCode;
-using TriangulationNavigation;
 
-namespace HeadlessSimulation
+namespace Rts
 {
     public class HeadlessSimulationRunner
     {
@@ -111,13 +109,13 @@ namespace HeadlessSimulation
             Environment.CurrentDirectory = absoluteOutputDirectory;
 
             ManualRandom.SetFixedTimeSeed(config.useFixedSeed, config.seed);
-            GenericCode.Debug.writeToFile = true;
-            GenericCode.Debug.logFilePath = "debug.log";
+            Rts.Debug.writeToFile = true;
+            Rts.Debug.logFilePath = "debug.log";
             if (config.verbosePrints)
             {
-                GenericCode.Debug.logCallback = Console.WriteLine;
+                Rts.Debug.logCallback = Console.WriteLine;
             }
-            GenericCode.Debug.Clear();
+            Rts.Debug.Clear();
 
             Console.WriteLine("=== NavigationSystemUnityCs2D Headless Simulation ===");
             if (config.configFilePath.Length > 0)
@@ -184,10 +182,10 @@ namespace HeadlessSimulation
             };
 
             NavigationSystem navigationSystem = new NavigationSystem();
-            navigationSystem.Ready(agentTypes, true);
+            navigationSystem.Start(agentTypes, true);
 
             NavigationTestsSystem navigationTestsSystem = new NavigationTestsSystem();
-            navigationTestsSystem.Ready();
+            navigationTestsSystem.Start();
             navigationTestsSystem.ApplyInitialScene(navigationSystem);
 
             startupStopwatch.Stop();
@@ -198,7 +196,7 @@ namespace HeadlessSimulation
             if (config.exportDebugAgentsMover)
             {
                 navigationSystem.useDebugAgentsMover = true;
-                navigationSystem.debugAgentsMover.Ready();
+                navigationSystem.debugAgentsMover.Start();
                 navigationSystem.debugAgentsMover.debugCount = config.debugAgentsMoverInterval;
                 navigationSystem.debugAgentsMover.numberOfDebugStepsToFinish =
                     (totalRequestedSteps / config.debugAgentsMoverInterval) + 2;
@@ -212,7 +210,7 @@ namespace HeadlessSimulation
             if (enableDebugNavMesh)
             {
                 navigationSystem.useDebugNavMesh = true;
-                navigationSystem.debugNavMesh.Ready(true);
+                navigationSystem.debugNavMesh.Start(true);
             }
             else
             {
@@ -287,7 +285,7 @@ namespace HeadlessSimulation
 
                     Stopwatch tickStopwatch = Stopwatch.StartNew();
                     navigationSystem.Update(config.delta);
-                    navigationTestsSystem.Process(navigationSystem, config.delta);
+                    navigationTestsSystem.Update(navigationSystem, config.delta);
                     tickStopwatch.Stop();
 
                     double tickMs = tickStopwatch.Elapsed.TotalMilliseconds;

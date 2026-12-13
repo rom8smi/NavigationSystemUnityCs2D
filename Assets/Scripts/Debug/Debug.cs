@@ -1,6 +1,6 @@
 using System;
 
-namespace GenericCode
+namespace Rts
 {
     public static class Debug
     {

@@ -1,4 +1,4 @@
-namespace TriangulationNavigation
+namespace Rts
 {
     [System.Serializable]
     public struct AgentType

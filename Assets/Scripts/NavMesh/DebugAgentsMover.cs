@@ -1,7 +1,6 @@
 using System.Collections.Generic;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class DebugAgentsMover
     {
@@ -24,7 +23,7 @@ namespace TriangulationNavigation
             stopwatch = new System.Diagnostics.Stopwatch();
         }
 
-        public void Ready()
+        public void Start()
         {
             debugCount = 3;
             debugCountPassed = 0;

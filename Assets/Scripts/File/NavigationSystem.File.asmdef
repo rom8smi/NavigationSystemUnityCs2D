@@ -1,6 +1,6 @@
 {
     "name": "NavigationSystem.File",
-    "rootNamespace": "GenericCode",
+    "rootNamespace": "Rts",
     "references": [],
     "includePlatforms": [],
     "excludePlatforms": [],

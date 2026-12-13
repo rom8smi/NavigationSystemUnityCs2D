@@ -1,6 +1,6 @@
 {
     "name": "NavigationSystem.Debug",
-    "rootNamespace": "GenericCode",
+    "rootNamespace": "Rts",
     "references": [
         "NavigationSystem.File"
     ],

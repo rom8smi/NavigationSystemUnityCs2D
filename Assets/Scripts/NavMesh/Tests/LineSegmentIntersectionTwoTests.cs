@@ -1,9 +1,7 @@
 using UnityEngine;
-using GenericCode;
 using System.Collections.Generic;
-using DelaunatorSharp;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class LineSegmentIntersectionTwoTests : MonoBehaviour
     {

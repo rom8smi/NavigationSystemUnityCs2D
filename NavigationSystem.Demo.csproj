@@ -40,29 +40,26 @@
     <Analyzer Include="/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Tools/Unity.SourceGenerators/Unity.Properties.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DynamicObstacle.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DemoCoordinateUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RuntimeConstants.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DelaunatorStatistics.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/AgentsCentralPassageSpawner.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/ChainedObstaclesSpawner.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationSystemComponent.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/AgentsRandomSpawner.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/AgentMonobehaviour.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationDemo/DemoCameraController.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/UI/UISystem.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/UI/GameSpeedSliderUI.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/UI/NavigationTestsUISystem.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/GizmoDrawer.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/TriangulationSystem.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationDemo/DemoInteractionSystem.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RectangularObstacle.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavMeshDrawer.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationDemo/PlaneNavMeshDrawer.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/UI/FPSCounterUISystem.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/Rendering/DemoMeshBuilder.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/TargetFrameRate.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/ManualAgentController.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/PointsGenerator.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomObstaclesSpawner.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/MainComponent.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/WalkableObstacleMonobehaviour.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DelaunatorDebugger.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/CameraController.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomDynamicAgentsSpawner.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomDynamicObstaclesSpawner.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/PortingTestsScene.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/Rendering/DemoWorldRenderer.cs" />
      <None Include="Assets/Scripts/NavMesh/DemoComponents/NavigationSystem.Demo.asmdef" />
     <Reference Include="UnityEngine">
         <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Managed/UnityEngine/UnityEngine.dll</HintPath>

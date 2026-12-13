@@ -1,4 +1,4 @@
-namespace GenericCode
+namespace Rts
 {
     public static class RuntimeConstants
     {

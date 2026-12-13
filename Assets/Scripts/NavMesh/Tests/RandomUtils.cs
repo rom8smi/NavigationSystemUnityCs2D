@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace GenericCode
+namespace Rts
 {
     public static class RandomUtils
     {

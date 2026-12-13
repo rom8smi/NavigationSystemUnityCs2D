@@ -1,6 +1,6 @@
 {
     "name": "NavigationSystem.Math",
-    "rootNamespace": "GenericCode",
+    "rootNamespace": "Rts",
     "references": [
         "NavigationSystem.Debug"
     ],

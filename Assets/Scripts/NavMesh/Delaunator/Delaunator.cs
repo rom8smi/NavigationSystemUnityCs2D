@@ -1,8 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
-using GenericCode;
 
-namespace DelaunatorSharp
+namespace Rts
 {
     // Based on https://github.com/nol1fe/delaunator-sharp
     public class Delaunator
@@ -69,7 +68,7 @@ namespace DelaunatorSharp
 
             if (n < 3)
             {
-                GenericCode.Debug.Log("Need at least 3 points");
+                Rts.Debug.Log("Need at least 3 points");
                 return;
             }
 
@@ -187,7 +186,7 @@ namespace DelaunatorSharp
 
             if (minRadius == MathUtils.DOUBLE_MAX_VALUE)
             {
-                GenericCode.Debug.Log("No Delaunay triangulation exists for this input.");
+                Rts.Debug.Log("No Delaunay triangulation exists for this input.");
                 return;
             }
 

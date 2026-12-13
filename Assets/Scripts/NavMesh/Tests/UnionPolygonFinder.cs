@@ -1,7 +1,6 @@
 using System.Collections.Generic;
-using TriangulationNavigation;
 
-namespace GenericCode
+namespace Rts
 {
     public static class UnionPolygonFinder
     {

@@ -22,7 +22,7 @@
 
 ## Licensing & Attribution
 
-- Preserve `GenericCode`, `DelaunatorSharp`, and `TriangulationNavigation` namespaces (`ThirdPartyNotices.md` cites `GenericCode`).
+- Use the unified `Rts` namespace across all C# assemblies and `HeadlessSimulation` (matching C++ `namespace rts`).
 - Preserve all `// Based on https://...` and `// Ported and based on https://...` attribution comments above adapted methods.
 - Do not add third-party libraries or NuGet packages without updating `ThirdPartyNotices.md`.
 

@@ -1,6 +1,6 @@
 {
     "name": "NavigationSystem.DemoScenes",
-    "rootNamespace": "TriangulationNavigation",
+    "rootNamespace": "Rts",
     "references": [
         "NavigationSystem.Core",
         "NavigationSystem.Math",

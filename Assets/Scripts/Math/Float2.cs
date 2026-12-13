@@ -1,4 +1,4 @@
-namespace GenericCode
+namespace Rts
 {
     [System.Serializable]
     public struct Float2

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace GenericCode
+namespace Rts
 {
     public static class JsonParser
     {

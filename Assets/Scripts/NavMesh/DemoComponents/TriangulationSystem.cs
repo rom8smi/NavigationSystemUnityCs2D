@@ -1,14 +1,12 @@
 using System.Collections.Generic;
-using DelaunatorSharp;
 using UnityEngine;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class TriangulationSystem : MonoBehaviour
     {
         List<Float2> delaunatorPoints;
-        List<DelaunatorSharp.DelaunatorTriangle> delaunatorTriangles;
+        List<DelaunatorTriangle> delaunatorTriangles;
 
         GizmoDrawer gizmoDrawer;
 

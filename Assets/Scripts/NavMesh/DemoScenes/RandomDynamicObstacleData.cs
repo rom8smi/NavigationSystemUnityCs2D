@@ -1,4 +1,4 @@
-namespace TriangulationNavigation
+namespace Rts
 {
     public struct RandomDynamicObstacleData
     {

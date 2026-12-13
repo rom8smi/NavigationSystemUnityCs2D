@@ -1,8 +1,7 @@
 using System;
 using System.Globalization;
-using GenericCode;
 
-namespace HeadlessSimulation
+namespace Rts
 {
     public class HeadlessSimulationConfig
     {

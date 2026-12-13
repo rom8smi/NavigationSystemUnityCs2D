@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace GenericCode
+namespace Rts
 {
     public class TargetFramerate : MonoBehaviour
     {

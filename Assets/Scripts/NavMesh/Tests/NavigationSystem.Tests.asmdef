@@ -1,6 +1,6 @@
 {
     "name": "NavigationSystem.Tests",
-    "rootNamespace": "TriangulationNavigation",
+    "rootNamespace": "Rts",
     "references": [
         "NavigationSystem.Core",
         "NavigationSystem.Demo",

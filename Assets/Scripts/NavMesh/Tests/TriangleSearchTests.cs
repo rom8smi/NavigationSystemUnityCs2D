@@ -1,16 +1,14 @@
 using System.Collections.Generic;
 using System.Diagnostics;
-using DelaunatorSharp;
 using UnityEngine;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class TriangleSearchTests : MonoBehaviour
     {
         Delaunator delaunator;
         List<Float2> delaunatorPoints;
-        List<DelaunatorSharp.DelaunatorTriangle> triangles;
+        List<DelaunatorTriangle> triangles;
         List<AABB> triangleBounds;
         List<Float2> triangleCentroids;
         TriangulationSearch triangulationSearch;
@@ -35,7 +33,7 @@ namespace TriangulationNavigation
                     minY = float.MaxValue,
                     maxY = float.MinValue,
                 };
-                DelaunatorSharp.DelaunatorTriangle tri = triangles[i];
+                DelaunatorTriangle tri = triangles[i];
                 Float2 pt0 = delaunatorPoints[tri.p0];
                 aabb.minX = MathUtils.Min(aabb.minX, pt0.x);
                 aabb.maxX = MathUtils.Max(aabb.maxX, pt0.x);
@@ -60,7 +58,7 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < triangles.Count; i++)
             {
-                DelaunatorSharp.DelaunatorTriangle tri = triangles[i];
+                DelaunatorTriangle tri = triangles[i];
 
                 Float2 p1 = delaunatorPoints[tri.p0];
                 Float2 p2 = delaunatorPoints[tri.p1];
@@ -212,7 +210,7 @@ namespace TriangulationNavigation
                 }
             }
 
-            GenericCode.Debug.Log(
+            Rts.Debug.Log(
                 missmatchesFindTriangleForPointWithBox + " " + missmatchesFindTriangleForPointByWalking + " " + missmatchesFindTriangleForPointByKdTree + " " + missmatchesFindTriangleForPointGrid + " " + missmatchesFindTriangleForPointGridSearch +
                 " | " + t1 + " " + (t2 - t1) + " " + (t3 - t2) + " " + (t4 - t3) + " " + (t5 - t4) + " " + (t6 - t5) +
                 " | " + nVisitsFindTriangleForPoint + " " + nVisitsFindTriangleForPointWithBox + " " + visitsDirectWalking + " " + visitsWithKdTree + " " + visitsGrid);
@@ -225,7 +223,7 @@ namespace TriangulationNavigation
             {
                 nVisitsFindTriangleForPoint++;
 
-                DelaunatorSharp.DelaunatorTriangle tri = triangles[i];
+                DelaunatorTriangle tri = triangles[i];
                 Float2 p1 = delaunatorPoints[tri.p0];
                 Float2 p2 = delaunatorPoints[tri.p1];
                 Float2 p3 = delaunatorPoints[tri.p2];
@@ -248,7 +246,7 @@ namespace TriangulationNavigation
 
                 if (triangleBounds[i].IsInsideOrOnTheBoundary(position))
                 {
-                    DelaunatorSharp.DelaunatorTriangle tri = triangles[i];
+                    DelaunatorTriangle tri = triangles[i];
                     Float2 p1 = delaunatorPoints[tri.p0];
                     Float2 p2 = delaunatorPoints[tri.p1];
                     Float2 p3 = delaunatorPoints[tri.p2];

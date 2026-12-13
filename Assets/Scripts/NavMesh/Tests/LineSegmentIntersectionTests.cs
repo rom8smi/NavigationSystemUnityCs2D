@@ -1,9 +1,8 @@
 using UnityEngine;
-using GenericCode;
 using System.Collections.Generic;
 using System.Diagnostics;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class LineSegmentIntersectionTests : MonoBehaviour
     {
@@ -130,7 +129,7 @@ namespace TriangulationNavigation
 
             randomIntersectionsData.intersectionPoints.Clear();
 
-            GenericCode.Debug.Log($"{n} | {count1} {count2} | {t1} {t2} | {count1 == count2} {failedMatches}");
+            Rts.Debug.Log($"{n} | {count1} {count2} | {t1} {t2} | {count1 == count2} {failedMatches}");
         }
 
         void OnDrawGizmos()

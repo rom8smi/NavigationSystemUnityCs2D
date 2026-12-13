@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class Heap
     {

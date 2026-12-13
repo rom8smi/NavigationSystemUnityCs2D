@@ -1,6 +1,6 @@
 using System.IO;
 
-namespace GenericCode
+namespace Rts
 {
     public class File
     {
@@ -8,7 +8,7 @@ namespace GenericCode
 
         public void Open(string fileName)
         {
-            string directory = Path.GetDirectoryName(fileName);
+            string directory = System.IO.Path.GetDirectoryName(fileName);
             if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
             {
                 Directory.CreateDirectory(directory);
@@ -19,7 +19,7 @@ namespace GenericCode
 
         public void OpenAppend(string fileName)
         {
-            string directory = Path.GetDirectoryName(fileName);
+            string directory = System.IO.Path.GetDirectoryName(fileName);
             if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
             {
                 Directory.CreateDirectory(directory);

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class NavigationSystem
     {
@@ -63,10 +62,10 @@ namespace TriangulationNavigation
             obstacles = new List<Obstacle>();
             unextendedObstacles = new List<Obstacle>();
 
-            Ready(p_agentTypes, false);
+            Start(p_agentTypes, false);
         }
 
-        public void Ready(List<AgentType> p_agentTypes, bool p_runTests)
+        public void Start(List<AgentType> p_agentTypes, bool p_runTests)
         {
             useDebugAgentsMover = false;
             useDebugNavMesh = false;
@@ -85,12 +84,12 @@ namespace TriangulationNavigation
 
             if (useDebugAgentsMover)
             {
-                debugAgentsMover.Ready();
+                debugAgentsMover.Start();
             }
 
             if (useDebugNavMesh)
             {
-                debugNavMesh.Ready(p_runTests);
+                debugNavMesh.Start(p_runTests);
             }
         }
 

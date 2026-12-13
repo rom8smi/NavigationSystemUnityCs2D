@@ -1,7 +1,6 @@
 using System.Collections.Generic;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public static class PathUtils
     {

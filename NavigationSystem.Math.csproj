@@ -48,8 +48,8 @@
      <Compile Include="Assets/Scripts/Math/Float2.cs" />
      <Compile Include="Assets/Scripts/Math/KdTreeNode.cs" />
      <Compile Include="Assets/Scripts/Math/VectorUtils.cs" />
-     <Compile Include="Assets/Scripts/Math/ListUtils.cs" />
      <Compile Include="Assets/Scripts/Math/HeapSort.cs" />
+     <Compile Include="Assets/Scripts/Math/CollectionsUtils.cs" />
      <Compile Include="Assets/Scripts/Math/LineSegmentIntersectionResult.cs" />
      <Compile Include="Assets/Scripts/Math/KdTree.cs" />
      <Compile Include="Assets/Scripts/Math/QuickSelect.cs" />

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
-using GenericCode;
 
-namespace DelaunatorSharp
+namespace Rts
 {
     public class BoolSet
     {

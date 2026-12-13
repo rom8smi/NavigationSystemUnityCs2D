@@ -1,8 +1,7 @@
 using UnityEngine;
-using GenericCode;
 using System.Collections.Generic;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class KdTreeSearchBallTests : MonoBehaviour
     {
@@ -44,7 +43,7 @@ namespace TriangulationNavigation
             int nDuplicatesFoundAfterRemoval1 = DuplicateUtils.FindDuplicatesCount(points, epsilon);
             int nDuplicatesFoundAfterRemoval2 = DuplicateUtils.FindDuplicatesCountKdTree(points, epsilon);
 
-            GenericCode.Debug.Log(
+            Rts.Debug.Log(
                 $"FindDuplicatesTest: {nDuplicatesFoundBeforeRemoval1} {nDuplicatesFoundBeforeRemoval2} |" +
                 $" {nDuplicatesFoundAfterRemoval1} {nDuplicatesFoundAfterRemoval2} |" +
                 $" {nDuplicates}");

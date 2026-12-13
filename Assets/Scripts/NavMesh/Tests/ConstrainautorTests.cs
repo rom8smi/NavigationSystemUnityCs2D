@@ -1,17 +1,15 @@
 using UnityEngine;
-using GenericCode;
 using System.Collections.Generic;
 using System.Diagnostics;
-using DelaunatorSharp;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class ConstrainautorTests : MonoBehaviour
     {
         List<Float2> delaunatorPoints;
-        List<DelaunatorSharp.DelaunatorTriangle> delaunatorTriangles;
+        List<DelaunatorTriangle> delaunatorTriangles;
         List<Float2> delaunatorPointsCon;
-        List<DelaunatorSharp.DelaunatorTriangle> delaunatorTrianglesCon;
+        List<DelaunatorTriangle> delaunatorTrianglesCon;
         GizmoDrawer gizmoDrawer;
 
         void Start()

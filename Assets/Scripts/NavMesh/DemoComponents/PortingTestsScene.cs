@@ -1,10 +1,8 @@
 using System.Collections.Generic;
 using System.Diagnostics;
-using DelaunatorSharp;
 using UnityEngine;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class PortingTestsScene : MonoBehaviour
     {
@@ -30,7 +28,7 @@ namespace TriangulationNavigation
             sw.Start();
             delaunator.Create(points);
 
-            GenericCode.Debug.Log("Number of points: " + delaunator.GetTriangles().Count + ", Calculation time: " + sw.Elapsed.TotalMilliseconds + " ms");
+            Rts.Debug.Log("Number of points: " + delaunator.GetTriangles().Count + ", Calculation time: " + sw.Elapsed.TotalMilliseconds + " ms");
             DelaunatorDebugger.DebugDelaunatorStatistics(delaunator, points);
         }
 
@@ -102,7 +100,7 @@ namespace TriangulationNavigation
             sw.Start();
             Path path = pathfinding.FindPath(startPosition, targetPosition, nav_mesh);
 
-            GenericCode.Debug.Log("Number of points: " + nav_mesh.allPoints.Count + " " + path.waypoints.Count + " " + sw.Elapsed.TotalMilliseconds);
+            Rts.Debug.Log("Number of points: " + nav_mesh.allPoints.Count + " " + path.waypoints.Count + " " + sw.Elapsed.TotalMilliseconds);
         }
     }
 }

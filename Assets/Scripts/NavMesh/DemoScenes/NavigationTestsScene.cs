@@ -1,8 +1,6 @@
 using System.Collections.Generic;
-using GenericCode;
-using TriangulationNavigation;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class NavigationTestsScene
     {

@@ -1,9 +1,8 @@
 using UnityEngine;
-using GenericCode;
 using System.Collections.Generic;
 using System.Diagnostics;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class UnionPolygonFinderTests : MonoBehaviour
     {
@@ -34,7 +33,7 @@ namespace TriangulationNavigation
 
             int correctness = AreTheSame(allCornersWithUnionRegular, allCornersWithUnionNoBoundsCheck);
 
-            GenericCode.Debug.Log(
+            Rts.Debug.Log(
                 runningTimeRegular.ToString() + " " +
                 runningTimeNoBoundsCheck.ToString() + " " +
                 correctness.ToString()

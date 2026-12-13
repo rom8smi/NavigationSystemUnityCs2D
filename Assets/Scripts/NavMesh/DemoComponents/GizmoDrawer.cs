@@ -1,12 +1,11 @@
 using System.Collections.Generic;
 using UnityEngine;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class GizmoDrawer
     {
-        public void DrawDelaunator(List<Float2> allPoints, List<DelaunatorSharp.DelaunatorTriangle> triangles)
+        public void DrawDelaunator(List<Float2> allPoints, List<DelaunatorTriangle> triangles)
         {
             for (int i = 0; i < allPoints.Count; i++)
             {
@@ -17,7 +16,7 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < triangles.Count; i++)
             {
-                DelaunatorSharp.DelaunatorTriangle triangle = triangles[i];
+                DelaunatorTriangle triangle = triangles[i];
                 DrawGizmosLine(allPoints[triangle.p0], allPoints[triangle.p1]);
                 DrawGizmosLine(allPoints[triangle.p1], allPoints[triangle.p2]);
                 DrawGizmosLine(allPoints[triangle.p2], allPoints[triangle.p0]);

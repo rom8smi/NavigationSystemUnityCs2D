@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace GenericCode
+namespace Rts
 {
     public class KdTree2D
     {

@@ -1,8 +1,6 @@
 using System.Collections.Generic;
-using DelaunatorSharp;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class NavMesh
     {
@@ -1649,7 +1647,7 @@ namespace TriangulationNavigation
             int duplicateCount = DuplicateUtils.FindDuplicatesCountKdTree(newPoints, epsilon);
             if (duplicateCount > 0)
             {
-                GenericCode.Debug.Log($"duplicateCount: {duplicateCount}");
+                Rts.Debug.Log($"duplicateCount: {duplicateCount}");
             }
         }
 
@@ -1665,7 +1663,7 @@ namespace TriangulationNavigation
                     {
                         if ((p == constraintEdges[j].p && q == constraintEdges[j].q) || (p == constraintEdges[j].q && q == constraintEdges[j].p))
                         {
-                            GenericCode.Debug.Log($"DuplicateLineSegmentsTest: {i} {j}");
+                            Rts.Debug.Log($"DuplicateLineSegmentsTest: {i} {j}");
                         }
                     }
                 }
