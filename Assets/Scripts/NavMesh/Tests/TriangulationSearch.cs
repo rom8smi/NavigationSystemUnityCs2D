@@ -4,7 +4,7 @@ namespace Rts
 {
     public class TriangulationSearch
     {
-        KdTree2D kdtree;
+        KdTree kdtree;
         List<int> trianglesGrid;
 
         AABB triangulationBounds;
@@ -21,7 +21,8 @@ namespace Rts
             List<AABB> p_triangleBounds,
             List<Float2> p_triangleCentroids)
         {
-            kdtree = KdTree2D.MakeFromPoints(p_triangleCentroids.ToArray());
+            kdtree = new KdTree();
+            kdtree.MakeFromPoints2D(p_triangleCentroids);
             resolution = p_resolution;
             triangulationBounds = p_triangulationBounds;
 

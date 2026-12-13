@@ -38,7 +38,8 @@ namespace Rts
 
         public static int FindDuplicatesCountKdTree(List<Float2> points, float epsilon)
         {
-            KdTree2D kdTree = KdTree2D.MakeFromPoints(points);
+            KdTree kdTree = new KdTree();
+            kdTree.MakeFromPoints2D(points);
 
             int count = 0;
             float epsilonSqr = epsilon * epsilon;
@@ -80,7 +81,8 @@ namespace Rts
 
         public static void RemoveDuplicates(List<Float2> points, float epsilon)
         {
-            KdTree2D kdTree = KdTree2D.MakeFromPoints(points);
+            KdTree kdTree = new KdTree();
+            kdTree.MakeFromPoints2D(points);
 
             float epsilonSqr = epsilon * epsilon;
             List<bool> duplicates = new List<bool>();

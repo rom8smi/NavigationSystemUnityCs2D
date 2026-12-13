@@ -49,7 +49,7 @@ namespace Rts
         {
             int nSegments = segmentStarts.Count;
 
-            List<Float2> centers = new List<Float2>();
+            PositionsKd centers = new PositionsKd(2);
             List<float> radii = new List<float>();
             centers.Resize(nSegments);
             radii.Resize(nSegments);
@@ -66,11 +66,12 @@ namespace Rts
                 float radius = (center - dataPoints[startIndexI]).Length();
                 maxRadius = MathUtils.Max(maxRadius, radius);
 
-                centers[i] = center;
+                centers.SetFloat2(i, center);
                 radii[i] = radius;
             }
 
-            KdTree2D kdTree = KdTree2D.MakeFromPoints(centers.ToArray());
+            KdTree kdTree = new KdTree();
+            kdTree.MakeFromPositions(centers);
             List<int> neighbours = new List<int>();
 
             for (int i = 0; i < nSegments; i++)
@@ -83,7 +84,7 @@ namespace Rts
                 float searchDistance = maxRadius + radii[i] + 6.0f * epsilon;
 
                 neighbours.Clear();
-                kdTree.FindNearestsBall(centers[i], searchDistance, neighbours);
+                kdTree.FindNearestsBall(centers.GetFloat2(i), searchDistance, neighbours);
                 int neighboursCount = neighbours.Count;
 
                 if (neighboursCount > 0)

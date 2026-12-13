@@ -22,6 +22,7 @@ namespace Rts
         readonly List<float> bestSquaredDistances = new List<float>();
         readonly List<int> bestIndices = new List<int>();
         readonly List<float> ballSquaredDistances = new List<float>();
+        readonly List<float> queryBuffer2 = new List<float>(2);
 
         public KdTree()
         {
@@ -36,6 +37,13 @@ namespace Rts
             inputCoordinates = new List<float>();
             minBoundsBuffer = new List<float>();
             maxBoundsBuffer = new List<float>();
+            queryBuffer2.Add(0.0f);
+            queryBuffer2.Add(0.0f);
+        }
+
+        public void MakeFromPositions(PositionsKd positions)
+        {
+            MakeFromCoordinates(positions.coordinates, positions.dimensions);
         }
 
         public void MakeFromPoints2D(List<Float2> points)
@@ -335,9 +343,23 @@ namespace Rts
             return nodeIndex;
         }
 
+        public KdTreeNeighbourResult FindNearest(Float2 query)
+        {
+            queryBuffer2[0] = query.x;
+            queryBuffer2[1] = query.y;
+            return FindNearestWithMaxIndex(queryBuffer2, size);
+        }
+
         public KdTreeNeighbourResult FindNearest(List<float> queryCoordinates)
         {
             return FindNearestWithMaxIndex(queryCoordinates, size);
+        }
+
+        public KdTreeNeighbourResult FindNearestWithMaxIndex(Float2 query, int maxIndex)
+        {
+            queryBuffer2[0] = query.x;
+            queryBuffer2[1] = query.y;
+            return FindNearestWithMaxIndex(queryBuffer2, maxIndex);
         }
 
         public KdTreeNeighbourResult FindNearestWithMaxIndex(List<float> queryCoordinates, int maxIndex)
@@ -500,6 +522,13 @@ namespace Rts
             };
         }
 
+        public void FindNearestsK(Float2 query, int k, List<int> neighbours)
+        {
+            queryBuffer2[0] = query.x;
+            queryBuffer2[1] = query.y;
+            FindNearestsK(queryBuffer2, k, neighbours);
+        }
+
         public void FindNearestsK(List<float> queryCoordinates, int k, List<int> neighbours)
         {
             if (k <= 0 || size == 0 || nodes.Count == 0 || queryCoordinates.Count < dimensions)
@@ -654,9 +683,23 @@ namespace Rts
             }
         }
 
+        public void FindNearestsBall(Float2 query, float radius, List<int> neighbours)
+        {
+            queryBuffer2[0] = query.x;
+            queryBuffer2[1] = query.y;
+            FindNearestsBallInner(queryBuffer2, radius, false, neighbours, ballSquaredDistances);
+        }
+
         public void FindNearestsBall(List<float> queryCoordinates, float radius, List<int> neighbours)
         {
             FindNearestsBallInner(queryCoordinates, radius, false, neighbours, ballSquaredDistances);
+        }
+
+        public void FindNearestsBallSort(Float2 query, float radius, List<int> neighbours)
+        {
+            queryBuffer2[0] = query.x;
+            queryBuffer2[1] = query.y;
+            FindNearestsBallSort(queryBuffer2, radius, neighbours);
         }
 
         public void FindNearestsBallSort(List<float> queryCoordinates, float radius, List<int> neighbours)
