@@ -1,0 +1,1426 @@
+using System;
+using System.Collections.Generic;
+using DelaunatorSharp;
+using GenericCode;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
+
+namespace TriangulationNavigation
+{
+    public class MainComponent : MonoBehaviour
+    {
+        const int MENU_BUTTON_COUNT = 18;
+        const int BUTTON_PAUSE_TOGGLE = -10;
+        const int BUTTON_PATHS_TOGGLE = -11;
+
+        NavigationSystem navigationSystem;
+        NavigationTestsSystem navigationTestsSystem;
+
+        Camera mainCamera;
+        GameObject groundPlaneObject;
+        GameObject manualTargetObject;
+
+        Mesh capsuleMesh;
+        Mesh boxMesh;
+        Mesh xzQuadMesh;
+
+        Mesh navMeshSurfaceMesh;
+        Mesh navMeshWalkableEdgesMesh;
+        Mesh navMeshUnwalkableEdgesMesh;
+        Mesh selectionMarksMesh;
+        Mesh pathLinesMesh;
+        Mesh pathWaypointsMesh;
+
+        Material groundMaterial;
+        Material navMeshSurfaceMaterial;
+        Material walkableEdgesMaterial;
+        Material unwalkableEdgesMaterial;
+        Material selectionMarksMaterial;
+        Material pathLinesMaterial;
+        Material pathWaypointsMaterial;
+        Material manualTargetMaterial;
+        Material defaultObstacleMaterial;
+
+        Dictionary<int, Material> colorInstancedMaterials;
+        Dictionary<int, List<Matrix4x4>> agentBatchesByColorKey;
+        List<int> activeColorKeys;
+        Matrix4x4[] instancedMatrixBuffer;
+        List<Material> createdMaterials;
+
+        readonly List<Vector3> tempVertices = new List<Vector3>();
+        readonly List<int> tempTriangles = new List<int>();
+        readonly List<Vector3> tempNormals = new List<Vector3>();
+        readonly List<int> tempTargetIndices = new List<int>();
+        readonly List<int> tempPathAgentIndices = new List<int>();
+
+        float defaultOrthographicSize;
+        float minOrthographicSize;
+        float maxOrthographicSize;
+        float panDragThresholdPx;
+        bool isMiddlePanning;
+        bool isRightPanning;
+        bool middleStartedOverUI;
+        bool rightStartedOverUI;
+        bool rmbDraggedThisPress;
+        Vector3 middleDragStartScreen;
+        Vector3 rightDragStartScreen;
+        Vector3 lastPanScreen;
+
+        readonly List<int> selectedAgents = new List<int>();
+        bool isSelecting;
+        bool isBoxSelecting;
+        Vector3 selectDragStartScreen;
+        bool isPaused;
+        bool showPaths;
+        bool hasManualTarget;
+        Float2 manualTargetPosition;
+        float manualControlSpeed;
+
+        Canvas uiCanvas;
+        RectTransform selectionRectTransform;
+        Image selectionRectImage;
+        Text fpsText;
+        float fpsTimeAccumulator;
+        int fpsFrameCount;
+        int lastScreenWidth;
+        int lastScreenHeight;
+
+        readonly List<RectTransform> buttonRectTransforms = new List<RectTransform>();
+        readonly List<Image> buttonImages = new List<Image>();
+        readonly List<Text> buttonTexts = new List<Text>();
+        readonly List<int> buttonSceneIds = new List<int>();
+        readonly List<string> buttonDefaultNames = new List<string>();
+        int lastHighlightedSceneIndex;
+        bool lastHighlightedPaused;
+        bool lastHighlightedShowPaths;
+        bool highlightsInitialized;
+
+        void Awake()
+        {
+            GenericCode.Debug.logCallback = UnityEngine.Debug.Log;
+            GenericCode.Debug.Clear();
+
+            defaultOrthographicSize = 50.0f;
+            minOrthographicSize = 5.0f;
+            maxOrthographicSize = 150.0f;
+            panDragThresholdPx = 6.0f;
+            manualControlSpeed = 10.0f;
+            lastHighlightedSceneIndex = -1;
+            highlightsInitialized = false;
+
+            colorInstancedMaterials = new Dictionary<int, Material>();
+            agentBatchesByColorKey = new Dictionary<int, List<Matrix4x4>>();
+            activeColorKeys = new List<int>();
+            instancedMatrixBuffer = new Matrix4x4[1023];
+            createdMaterials = new List<Material>();
+
+            SetupCameraAndLight();
+            SetupMeshesAndMaterials();
+            SetupNavigation();
+            SetupUI();
+            LoadScene(NavigationTestsSceneIndices.BLOCKED_DESTINATION);
+        }
+
+        void OnDestroy()
+        {
+            if (groundPlaneObject != null)
+            {
+                Destroy(groundPlaneObject);
+            }
+            if (manualTargetObject != null)
+            {
+                Destroy(manualTargetObject);
+            }
+            DestroyMeshIfAlive(ref xzQuadMesh);
+            DestroyMeshIfAlive(ref navMeshSurfaceMesh);
+            DestroyMeshIfAlive(ref navMeshWalkableEdgesMesh);
+            DestroyMeshIfAlive(ref navMeshUnwalkableEdgesMesh);
+            DestroyMeshIfAlive(ref selectionMarksMesh);
+            DestroyMeshIfAlive(ref pathLinesMesh);
+            DestroyMeshIfAlive(ref pathWaypointsMesh);
+
+            int matCount = createdMaterials.Count;
+            for (int i = 0; i < matCount; i++)
+            {
+                if (createdMaterials[i] != null)
+                {
+                    Destroy(createdMaterials[i]);
+                }
+            }
+            createdMaterials.Clear();
+        }
+
+        void DestroyMeshIfAlive(ref Mesh mesh)
+        {
+            if (mesh != null)
+            {
+                Destroy(mesh);
+                mesh = null;
+            }
+        }
+
+        void SetupCameraAndLight()
+        {
+            mainCamera = Camera.main;
+            if (mainCamera == null)
+            {
+                GameObject cameraGo = new GameObject("Main Camera");
+                cameraGo.tag = "MainCamera";
+                mainCamera = cameraGo.AddComponent<Camera>();
+                cameraGo.AddComponent<AudioListener>();
+            }
+
+            mainCamera.orthographic = true;
+            mainCamera.orthographicSize = defaultOrthographicSize;
+            mainCamera.nearClipPlane = 0.05f;
+            mainCamera.farClipPlane = 10000.0f;
+            mainCamera.transform.position = new Vector3(0.0f, 100.0f, 0.0f);
+            mainCamera.transform.rotation = Quaternion.Euler(90.0f, 0.0f, 0.0f);
+
+            Light existingLight = FindAnyObjectByType<Light>();
+            if (existingLight == null)
+            {
+                GameObject lightGo = new GameObject("Directional Light");
+                Light dirLight = lightGo.AddComponent<Light>();
+                dirLight.type = LightType.Directional;
+                dirLight.intensity = 1.0f;
+                dirLight.color = new Color(1.0f, 0.95686275f, 0.8392157f, 1.0f);
+                lightGo.transform.position = new Vector3(-100.0f, 3.0f, 0.0f);
+                lightGo.transform.rotation = Quaternion.Euler(50.0f, -30.0f, 0.0f);
+            }
+        }
+
+        void SetupMeshesAndMaterials()
+        {
+            GameObject tempCapsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            capsuleMesh = tempCapsule.GetComponent<MeshFilter>().sharedMesh;
+            DestroyImmediate(tempCapsule);
+
+            GameObject tempCube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            boxMesh = tempCube.GetComponent<MeshFilter>().sharedMesh;
+            DestroyImmediate(tempCube);
+
+            xzQuadMesh = CreateXzUnitQuadMesh();
+
+            navMeshSurfaceMesh = CreateDynamicMesh("NavMeshSurfaceMesh");
+            navMeshWalkableEdgesMesh = CreateDynamicMesh("NavMeshWalkableEdgesMesh");
+            navMeshUnwalkableEdgesMesh = CreateDynamicMesh("NavMeshUnwalkableEdgesMesh");
+            selectionMarksMesh = CreateDynamicMesh("SelectionMarksMesh");
+            pathLinesMesh = CreateDynamicMesh("PathLinesMesh");
+            pathWaypointsMesh = CreateDynamicMesh("PathWaypointsMesh");
+
+            groundMaterial = CreateLitMaterial(new Color(0.5f, 0.6f, 0.2f, 1.0f), false);
+            navMeshSurfaceMaterial = CreateTranslucentUnlitMaterial(new Color(0.0f, 0.9f, 1.0f, 0.2f));
+            walkableEdgesMaterial = CreateUnlitMaterial(new Color(0.0f, 0.4f, 0.8f, 1.0f));
+            unwalkableEdgesMaterial = CreateUnlitMaterial(new Color(0.8f, 0.4f, 0.0f, 1.0f));
+            selectionMarksMaterial = CreateUnlitMaterial(new Color(1.0f, 0.95f, 0.1f, 1.0f));
+            pathLinesMaterial = CreateUnlitMaterial(new Color(0.05f, 0.05f, 0.05f, 1.0f));
+            pathWaypointsMaterial = CreateUnlitMaterial(new Color(0.95f, 0.15f, 0.15f, 1.0f));
+            manualTargetMaterial = CreateUnlitMaterial(new Color(1.0f, 0.1f, 0.8f, 1.0f));
+            defaultObstacleMaterial = GetOrCreateInstancedMaterial(new Float3Data(0.53f, 0.42f, 0.235f));
+
+            groundPlaneObject = new GameObject("GroundPlane");
+            MeshFilter groundFilter = groundPlaneObject.AddComponent<MeshFilter>();
+            groundFilter.sharedMesh = xzQuadMesh;
+            MeshRenderer groundRenderer = groundPlaneObject.AddComponent<MeshRenderer>();
+            groundRenderer.sharedMaterial = groundMaterial;
+            groundPlaneObject.transform.position = Vector3.zero;
+            groundPlaneObject.transform.localScale = new Vector3(100.0f, 1.0f, 100.0f);
+
+            manualTargetObject = new GameObject("ManualTarget");
+            MeshFilter targetFilter = manualTargetObject.AddComponent<MeshFilter>();
+            targetFilter.sharedMesh = capsuleMesh;
+            MeshRenderer targetRenderer = manualTargetObject.AddComponent<MeshRenderer>();
+            targetRenderer.sharedMaterial = manualTargetMaterial;
+            manualTargetObject.transform.localScale = new Vector3(1.2f, 1.0f, 1.2f);
+            manualTargetObject.SetActive(false);
+        }
+
+        Mesh CreateDynamicMesh(string meshName)
+        {
+            Mesh mesh = new Mesh();
+            mesh.name = meshName;
+            mesh.indexFormat = IndexFormat.UInt32;
+            mesh.MarkDynamic();
+            return mesh;
+        }
+
+        Mesh CreateXzUnitQuadMesh()
+        {
+            Mesh mesh = new Mesh();
+            mesh.name = "XzUnitQuad";
+            mesh.vertices = new Vector3[]
+            {
+                new Vector3(-0.5f, 0.0f, -0.5f),
+                new Vector3(-0.5f, 0.0f, 0.5f),
+                new Vector3(0.5f, 0.0f, 0.5f),
+                new Vector3(0.5f, 0.0f, -0.5f)
+            };
+            mesh.triangles = new int[] { 0, 1, 2, 0, 2, 3 };
+            mesh.normals = new Vector3[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+            return mesh;
+        }
+
+        Material CreateLitMaterial(Color color, bool instanced)
+        {
+            Shader shader = Shader.Find("Standard");
+            if (shader == null)
+            {
+                shader = Shader.Find("Sprites/Default");
+            }
+            Material mat = new Material(shader);
+            mat.color = color;
+            mat.enableInstancing = instanced;
+            createdMaterials.Add(mat);
+            return mat;
+        }
+
+        Material CreateUnlitMaterial(Color color)
+        {
+            Shader shader = Shader.Find("Unlit/Color");
+            if (shader == null)
+            {
+                shader = Shader.Find("Sprites/Default");
+            }
+            Material mat = new Material(shader);
+            mat.color = color;
+            createdMaterials.Add(mat);
+            return mat;
+        }
+
+        Material CreateTranslucentUnlitMaterial(Color color)
+        {
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = Shader.Find("Unlit/Color");
+            }
+            Material mat = new Material(shader);
+            mat.color = color;
+            createdMaterials.Add(mat);
+            return mat;
+        }
+
+        Material GetOrCreateInstancedMaterial(Float3Data color)
+        {
+            int r = MathUtils.Clamp(MathUtils.RoundToInt(color.x * 255.0f), 0, 255);
+            int g = MathUtils.Clamp(MathUtils.RoundToInt(color.y * 255.0f), 0, 255);
+            int b = MathUtils.Clamp(MathUtils.RoundToInt(color.z * 255.0f), 0, 255);
+            int key = (r << 16) | (g << 8) | b;
+
+            Material existing;
+            if (colorInstancedMaterials.TryGetValue(key, out existing))
+            {
+                return existing;
+            }
+
+            Material mat = CreateLitMaterial(new Color(color.x, color.y, color.z, 1.0f), true);
+            colorInstancedMaterials[key] = mat;
+            return mat;
+        }
+
+        int GetColorKey(Float3Data color)
+        {
+            int r = MathUtils.Clamp(MathUtils.RoundToInt(color.x * 255.0f), 0, 255);
+            int g = MathUtils.Clamp(MathUtils.RoundToInt(color.y * 255.0f), 0, 255);
+            int b = MathUtils.Clamp(MathUtils.RoundToInt(color.z * 255.0f), 0, 255);
+            return (r << 16) | (g << 8) | b;
+        }
+
+        void SetupNavigation()
+        {
+            List<AgentType> agentTypes = new List<AgentType>
+            {
+                new AgentType { radius = 0.5f, isStatic = false, speed = 5.0f, softLocalAvoidance = false },
+                new AgentType { radius = 0.7f, isStatic = false, speed = 5.0f, softLocalAvoidance = false },
+                new AgentType { radius = 0.6f, isStatic = false, speed = 5.0f, softLocalAvoidance = false },
+                new AgentType { radius = 2.0f, isStatic = true, speed = 0.0f, softLocalAvoidance = false }
+            };
+
+            navigationSystem = new NavigationSystem();
+            navigationSystem.Ready(agentTypes, false);
+
+            navigationTestsSystem = new NavigationTestsSystem();
+            navigationTestsSystem.Ready();
+            navigationTestsSystem.runNavigationTests = true;
+        }
+
+        void SetupUI()
+        {
+            if (FindAnyObjectByType<EventSystem>() == null)
+            {
+                GameObject esGo = new GameObject("EventSystem");
+                esGo.AddComponent<EventSystem>();
+                esGo.AddComponent<StandaloneInputModule>();
+            }
+
+            Font uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (uiFont == null)
+            {
+                uiFont = Font.CreateDynamicFontFromOSFont("Arial", 16);
+            }
+
+            GameObject canvasGo = new GameObject("MainCanvas");
+            uiCanvas = canvasGo.AddComponent<Canvas>();
+            uiCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            uiCanvas.sortingOrder = 10;
+            CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            canvasGo.AddComponent<GraphicRaycaster>();
+
+            // FPS Counter (top-left)
+            GameObject fpsGo = new GameObject("FpsCounter");
+            fpsGo.transform.SetParent(canvasGo.transform, false);
+            RectTransform fpsRect = fpsGo.AddComponent<RectTransform>();
+            fpsRect.anchorMin = new Vector2(0.0f, 1.0f);
+            fpsRect.anchorMax = new Vector2(0.0f, 1.0f);
+            fpsRect.pivot = new Vector2(0.0f, 1.0f);
+            fpsRect.anchoredPosition = new Vector2(8.0f, -8.0f);
+            fpsRect.sizeDelta = new Vector2(160.0f, 50.0f);
+            fpsText = fpsGo.AddComponent<Text>();
+            fpsText.font = uiFont;
+            fpsText.fontSize = 28;
+            fpsText.color = Color.white;
+            fpsText.alignment = TextAnchor.UpperLeft;
+            fpsText.raycastTarget = false;
+            fpsText.text = "0 FPS";
+
+            // Translucent selection box
+            GameObject selBoxGo = new GameObject("SelectionBox");
+            selBoxGo.transform.SetParent(canvasGo.transform, false);
+            selectionRectTransform = selBoxGo.AddComponent<RectTransform>();
+            selectionRectTransform.anchorMin = Vector2.zero;
+            selectionRectTransform.anchorMax = Vector2.zero;
+            selectionRectTransform.pivot = Vector2.zero;
+            selectionRectImage = selBoxGo.AddComponent<Image>();
+            selectionRectImage.color = new Color(1.0f, 1.0f, 1.0f, 0.35f);
+            selectionRectImage.raycastTarget = false;
+            selBoxGo.SetActive(false);
+
+            AddMenuButtonDefinition("BlockedDestination", NavigationTestsSceneIndices.BLOCKED_DESTINATION);
+            AddMenuButtonDefinition("BlockedDestinationWithBridge", NavigationTestsSceneIndices.BLOCKED_DESTINATION_WITH_BRIDGE);
+            AddMenuButtonDefinition("CentralPassage", NavigationTestsSceneIndices.CENTRAL_PASSAGE);
+            AddMenuButtonDefinition("ChainedObstacles", NavigationTestsSceneIndices.CHAINED_OBSTACLES);
+            AddMenuButtonDefinition("Circles", NavigationTestsSceneIndices.CIRCLES);
+            AddMenuButtonDefinition("RectangleSpawners", NavigationTestsSceneIndices.RECTANGLE_SPAWNERS);
+            AddMenuButtonDefinition("RectangleSpawnersCircleObstacles", NavigationTestsSceneIndices.RECTANGLE_SPAWNERS_CIRCLE_OBSTACLES);
+            AddMenuButtonDefinition("RectangleSpawnersWithObstacles", NavigationTestsSceneIndices.RECTANGLE_SPAWNERS_WITH_OBSTACLES);
+            AddMenuButtonDefinition("RandomDynamicObstacles", NavigationTestsSceneIndices.RANDOM_DYNAMIC_OBSTACLES);
+            AddMenuButtonDefinition("RandomObstacles", NavigationTestsSceneIndices.RANDOM_OBSTACLES);
+            AddMenuButtonDefinition("RandomRotatedObstacles", NavigationTestsSceneIndices.RANDOM_ROTATED_OBSTACLES);
+            AddMenuButtonDefinition("Spiral", NavigationTestsSceneIndices.SPIRAL);
+            AddMenuButtonDefinition("ManualAgentController", NavigationTestsSceneIndices.MANUAL_AGENT_CONTROLLER);
+            AddMenuButtonDefinition("PathsRendering", NavigationTestsSceneIndices.PATHS_RENDERING);
+            AddMenuButtonDefinition("Pause", BUTTON_PAUSE_TOGGLE);
+            AddMenuButtonDefinition("Show Paths", BUTTON_PATHS_TOGGLE);
+            AddMenuButtonDefinition("FileSave", NavigationTestsSceneIndices.FILE_SAVE);
+            AddMenuButtonDefinition("FileLoad", NavigationTestsSceneIndices.FILE_LOAD);
+
+            int buttonCount = buttonSceneIds.Count;
+            for (int i = 0; i < buttonCount; i++)
+            {
+                GameObject btnGo = new GameObject("MenuButton_" + buttonDefaultNames[i]);
+                btnGo.transform.SetParent(canvasGo.transform, false);
+
+                RectTransform rect = btnGo.AddComponent<RectTransform>();
+                rect.anchorMin = new Vector2(0.0f, 1.0f);
+                rect.anchorMax = new Vector2(0.0f, 1.0f);
+                rect.pivot = new Vector2(0.0f, 1.0f);
+
+                Image img = btnGo.AddComponent<Image>();
+                img.color = new Color(0.8f, 0.8f, 0.8f, 1.0f);
+
+                Button btn = btnGo.AddComponent<Button>();
+                btn.targetGraphic = img;
+
+                int capturedId = buttonSceneIds[i];
+                btn.onClick.AddListener(delegate { HandleMenuButtonClick(capturedId); });
+
+                GameObject textGo = new GameObject("Text");
+                textGo.transform.SetParent(btnGo.transform, false);
+                RectTransform textRect = textGo.AddComponent<RectTransform>();
+                textRect.anchorMin = Vector2.zero;
+                textRect.anchorMax = Vector2.one;
+                textRect.offsetMin = Vector2.zero;
+                textRect.offsetMax = Vector2.zero;
+
+                Text txt = textGo.AddComponent<Text>();
+                txt.font = uiFont;
+                txt.color = Color.black;
+                txt.alignment = TextAnchor.MiddleCenter;
+                txt.raycastTarget = false;
+                txt.text = buttonDefaultNames[i];
+
+                buttonRectTransforms.Add(rect);
+                buttonImages.Add(img);
+                buttonTexts.Add(txt);
+            }
+
+            UpdateMenuLayout();
+        }
+
+        void AddMenuButtonDefinition(string label, int actionId)
+        {
+            buttonDefaultNames.Add(label);
+            buttonSceneIds.Add(actionId);
+        }
+
+        void HandleMenuButtonClick(int actionId)
+        {
+            if (actionId == NavigationTestsSceneIndices.FILE_SAVE)
+            {
+                NavigationFileExport.Save(navigationSystem.obstacles, navigationSystem.paddedWorldBounds);
+            }
+            else if (actionId == BUTTON_PAUSE_TOGGLE)
+            {
+                isPaused = !isPaused;
+                UpdateMenuVisuals();
+            }
+            else if (actionId == BUTTON_PATHS_TOGGLE)
+            {
+                showPaths = !showPaths;
+                UpdateMenuVisuals();
+            }
+            else
+            {
+                LoadScene(actionId);
+            }
+        }
+
+        void LoadScene(int sceneIndex)
+        {
+            navigationTestsSystem.SetSceneToLoad(sceneIndex, navigationSystem);
+
+            mainCamera.orthographicSize = defaultOrthographicSize;
+            mainCamera.transform.position = new Vector3(0.0f, 100.0f, 0.0f);
+            mainCamera.transform.rotation = Quaternion.Euler(90.0f, 0.0f, 0.0f);
+
+            selectedAgents.Clear();
+            isSelecting = false;
+            isBoxSelecting = false;
+            isMiddlePanning = false;
+            isRightPanning = false;
+            rmbDraggedThisPress = false;
+            if (selectionRectImage != null)
+            {
+                selectionRectImage.gameObject.SetActive(false);
+            }
+
+            isPaused = navigationTestsSystem.navigationTestsScene.startsPaused;
+            showPaths = navigationTestsSystem.navigationTestsScene.defaultShowPaths;
+            hasManualTarget = navigationTestsSystem.navigationTestsScene.hasManualTarget;
+            manualTargetPosition = navigationTestsSystem.navigationTestsScene.manualTargetPosition;
+
+            if (manualTargetObject != null)
+            {
+                manualTargetObject.SetActive(hasManualTarget);
+                if (hasManualTarget)
+                {
+                    manualTargetObject.transform.position = new Vector3(manualTargetPosition.x, 1.0f, manualTargetPosition.y);
+                }
+            }
+
+            RebuildNavMeshRenderMeshes();
+            navigationSystem.navMeshUpdated = false;
+            UpdateMenuVisuals();
+        }
+
+        void UpdateMenuLayout()
+        {
+            lastScreenWidth = Screen.width;
+            lastScreenHeight = Screen.height;
+
+            float width = lastScreenWidth * 0.2f;
+            float height = lastScreenHeight * 0.036f;
+            float gap = lastScreenHeight * 0.004f;
+            float step = height + gap;
+
+            int count = buttonRectTransforms.Count;
+            float beginX = lastScreenWidth - width;
+            float beginYTopDown = 0.5f * lastScreenHeight - 0.5f * step * count;
+            int fontSize = MathUtils.Max(10, MathUtils.RoundToInt(height * 0.5f));
+
+            for (int i = 0; i < count; i++)
+            {
+                RectTransform rect = buttonRectTransforms[i];
+                rect.anchoredPosition = new Vector2(beginX, -(beginYTopDown + i * step));
+                rect.sizeDelta = new Vector2(width, height);
+                buttonTexts[i].fontSize = fontSize;
+            }
+        }
+
+        void UpdateMenuVisuals()
+        {
+            int currentScene = navigationTestsSystem.currentSceneIndex;
+            if (highlightsInitialized &&
+                lastHighlightedSceneIndex == currentScene &&
+                lastHighlightedPaused == isPaused &&
+                lastHighlightedShowPaths == showPaths)
+            {
+                return;
+            }
+
+            Color defaultColor = new Color(0.8f, 0.8f, 0.8f, 1.0f);
+            Color activeSceneColor = new Color(0.65f, 0.82f, 1.0f, 1.0f);
+            Color pausedColor = new Color(0.95f, 0.72f, 0.4f, 1.0f);
+            Color pathsOnColor = new Color(0.62f, 0.9f, 0.72f, 1.0f);
+
+            int count = buttonSceneIds.Count;
+            for (int i = 0; i < count; i++)
+            {
+                int id = buttonSceneIds[i];
+                if (id == BUTTON_PAUSE_TOGGLE)
+                {
+                    buttonImages[i].color = isPaused ? pausedColor : defaultColor;
+                    buttonTexts[i].text = isPaused ? "Resume" : "Pause";
+                }
+                else if (id == BUTTON_PATHS_TOGGLE)
+                {
+                    buttonImages[i].color = showPaths ? pathsOnColor : defaultColor;
+                    buttonTexts[i].text = showPaths ? "Hide Paths" : "Show Paths";
+                }
+                else if (id == currentScene)
+                {
+                    buttonImages[i].color = activeSceneColor;
+                }
+                else
+                {
+                    buttonImages[i].color = defaultColor;
+                }
+            }
+
+            lastHighlightedSceneIndex = currentScene;
+            lastHighlightedPaused = isPaused;
+            lastHighlightedShowPaths = showPaths;
+            highlightsInitialized = true;
+        }
+
+        bool IsPointerOverMenuUI(Vector3 screenPos)
+        {
+            int count = buttonRectTransforms.Count;
+            for (int i = 0; i < count; i++)
+            {
+                if (RectTransformUtility.RectangleContainsScreenPoint(buttonRectTransforms[i], screenPos))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        Float2 ScreenToWorldXz(Vector3 screenPos)
+        {
+            float distanceToPlane = mainCamera.transform.position.y;
+            Vector3 world = mainCamera.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, distanceToPlane));
+            return new Float2(world.x, world.z);
+        }
+
+        void Update()
+        {
+            if (Screen.width != lastScreenWidth || Screen.height != lastScreenHeight)
+            {
+                UpdateMenuLayout();
+            }
+
+            UpdateFps(Time.unscaledDeltaTime);
+
+            bool pointerOverUI = IsPointerOverMenuUI(Input.mousePosition);
+            bool isManualAgentScene =
+                navigationTestsSystem.currentSceneIndex == NavigationTestsSceneIndices.MANUAL_AGENT_CONTROLLER;
+
+            UpdateCameraControls(pointerOverUI, isManualAgentScene, Time.deltaTime);
+
+            if (!isPaused)
+            {
+                navigationSystem.Update(Time.deltaTime);
+                navigationTestsSystem.Process(navigationSystem, Time.deltaTime);
+                if (navigationTestsSystem.hadAgentRemovals)
+                {
+                    RemapSelectedAgents(navigationTestsSystem.lastAgentRemovalsNewIndices);
+                }
+            }
+
+            if (navigationSystem.navMeshUpdated)
+            {
+                RebuildNavMeshRenderMeshes();
+                navigationSystem.navMeshUpdated = false;
+            }
+
+            UpdateInteractionControls(pointerOverUI, isManualAgentScene, Time.deltaTime);
+            RenderWorldObjects();
+        }
+
+        void UpdateFps(float dt)
+        {
+            fpsTimeAccumulator += dt;
+            fpsFrameCount++;
+            if (fpsTimeAccumulator >= 0.5f)
+            {
+                int fps = MathUtils.RoundToInt(fpsFrameCount / fpsTimeAccumulator);
+                fpsText.text = fps.ToString() + " FPS";
+                fpsTimeAccumulator = 0.0f;
+                fpsFrameCount = 0;
+            }
+        }
+
+        void UpdateCameraControls(bool pointerOverUI, bool isManualAgentScene, float dt)
+        {
+            float scrollDelta = Input.mouseScrollDelta.y;
+            if (!pointerOverUI && (scrollDelta > 0.001f || scrollDelta < -0.001f))
+            {
+                Float2 worldBefore = ScreenToWorldXz(Input.mousePosition);
+                float factor = 1.0f - scrollDelta * 0.12f;
+                float newSize = MathUtils.Clamp(mainCamera.orthographicSize * factor, minOrthographicSize, maxOrthographicSize);
+                if (MathUtils.Abs(newSize - mainCamera.orthographicSize) > 0.0001f)
+                {
+                    mainCamera.orthographicSize = newSize;
+                    Float2 worldAfter = ScreenToWorldXz(Input.mousePosition);
+                    Float2 shift = worldBefore - worldAfter;
+                    Vector3 pos = mainCamera.transform.position;
+                    pos.x += shift.x;
+                    pos.z += shift.y;
+                    mainCamera.transform.position = pos;
+                }
+            }
+
+            // Middle mouse pan
+            if (Input.GetMouseButtonDown(2))
+            {
+                middleStartedOverUI = pointerOverUI;
+                isMiddlePanning = !middleStartedOverUI;
+                middleDragStartScreen = Input.mousePosition;
+                lastPanScreen = Input.mousePosition;
+            }
+            if (Input.GetMouseButton(2) && isMiddlePanning)
+            {
+                Float2 prevWorld = ScreenToWorldXz(lastPanScreen);
+                Float2 curWorld = ScreenToWorldXz(Input.mousePosition);
+                Float2 diff = prevWorld - curWorld;
+                Vector3 pos = mainCamera.transform.position;
+                pos.x += diff.x;
+                pos.z += diff.y;
+                mainCamera.transform.position = pos;
+                lastPanScreen = Input.mousePosition;
+            }
+            if (Input.GetMouseButtonUp(2))
+            {
+                isMiddlePanning = false;
+                middleStartedOverUI = false;
+            }
+
+            // Right mouse drag pan (> 6px threshold)
+            if (Input.GetMouseButtonDown(1))
+            {
+                rightStartedOverUI = pointerOverUI;
+                isRightPanning = false;
+                rmbDraggedThisPress = false;
+                rightDragStartScreen = Input.mousePosition;
+                lastPanScreen = Input.mousePosition;
+            }
+            if (Input.GetMouseButton(1) && !rightStartedOverUI)
+            {
+                if (!isRightPanning)
+                {
+                    float dx = Input.mousePosition.x - rightDragStartScreen.x;
+                    float dy = Input.mousePosition.y - rightDragStartScreen.y;
+                    if (dx * dx + dy * dy > panDragThresholdPx * panDragThresholdPx)
+                    {
+                        isRightPanning = true;
+                        rmbDraggedThisPress = true;
+                        lastPanScreen = Input.mousePosition;
+                    }
+                }
+                else
+                {
+                    Float2 prevWorld = ScreenToWorldXz(lastPanScreen);
+                    Float2 curWorld = ScreenToWorldXz(Input.mousePosition);
+                    Float2 diff = prevWorld - curWorld;
+                    Vector3 pos = mainCamera.transform.position;
+                    pos.x += diff.x;
+                    pos.z += diff.y;
+                    mainCamera.transform.position = pos;
+                    lastPanScreen = Input.mousePosition;
+                }
+            }
+            if (Input.GetMouseButtonUp(1))
+            {
+                isRightPanning = false;
+            }
+
+            // WASD camera pan outside ManualAgentController scene
+            if (!isManualAgentScene)
+            {
+                float panX = 0.0f;
+                float panZ = 0.0f;
+                if (Input.GetKey(KeyCode.A))
+                {
+                    panX -= 1.0f;
+                }
+                if (Input.GetKey(KeyCode.D))
+                {
+                    panX += 1.0f;
+                }
+                if (Input.GetKey(KeyCode.W))
+                {
+                    panZ += 1.0f;
+                }
+                if (Input.GetKey(KeyCode.S))
+                {
+                    panZ -= 1.0f;
+                }
+
+                if (panX != 0.0f || panZ != 0.0f)
+                {
+                    float panSpeed = mainCamera.orthographicSize * 2.0f * 0.7f * dt;
+                    Vector3 pos = mainCamera.transform.position;
+                    pos.x += panX * panSpeed;
+                    pos.z += panZ * panSpeed;
+                    mainCamera.transform.position = pos;
+                }
+            }
+        }
+
+        void UpdateInteractionControls(bool pointerOverUI, bool isManualAgentScene, float dt)
+        {
+            if (Input.GetMouseButtonDown(0))
+            {
+                if (!pointerOverUI)
+                {
+                    isSelecting = true;
+                    isBoxSelecting = false;
+                    selectDragStartScreen = Input.mousePosition;
+                }
+            }
+            if (Input.GetMouseButton(0) && isSelecting)
+            {
+                float dx = Input.mousePosition.x - selectDragStartScreen.x;
+                float dy = Input.mousePosition.y - selectDragStartScreen.y;
+                if (!isBoxSelecting && dx * dx + dy * dy > panDragThresholdPx * panDragThresholdPx)
+                {
+                    isBoxSelecting = true;
+                }
+
+                if (isBoxSelecting)
+                {
+                    float minX = MathUtils.Min(selectDragStartScreen.x, Input.mousePosition.x);
+                    float maxX = MathUtils.Max(selectDragStartScreen.x, Input.mousePosition.x);
+                    float minY = MathUtils.Min(selectDragStartScreen.y, Input.mousePosition.y);
+                    float maxY = MathUtils.Max(selectDragStartScreen.y, Input.mousePosition.y);
+                    selectionRectTransform.anchoredPosition = new Vector2(minX, minY);
+                    selectionRectTransform.sizeDelta = new Vector2(maxX - minX, maxY - minY);
+                    selectionRectImage.gameObject.SetActive(true);
+                }
+            }
+            if (Input.GetMouseButtonUp(0) && isSelecting)
+            {
+                if (isBoxSelecting)
+                {
+                    SelectAgentsByBox(selectDragStartScreen, Input.mousePosition);
+                    selectionRectImage.gameObject.SetActive(false);
+                }
+                else if (!pointerOverUI)
+                {
+                    SelectAgentByClick(Input.mousePosition);
+                }
+
+                isSelecting = false;
+                isBoxSelecting = false;
+            }
+
+            if (Input.GetMouseButtonUp(1))
+            {
+                if (!rightStartedOverUI && !pointerOverUI && !rmbDraggedThisPress && selectedAgents.Count > 0)
+                {
+                    Float2 worldDest = ScreenToWorldXz(Input.mousePosition);
+                    MoveSelectedAgents(worldDest);
+                }
+            }
+
+            if (isManualAgentScene)
+            {
+                UpdateManualAgentControls(dt);
+            }
+        }
+
+        void SelectAgentByClick(Vector3 screenPos)
+        {
+            selectedAgents.Clear();
+            Float2 worldClick = ScreenToWorldXz(screenPos);
+
+            int agentsCount = navigationSystem.agents.Count;
+            int bestAgent = -1;
+            float bestDistSqr = MathUtils.FLOAT_MAX_VALUE;
+            float scalePad = mainCamera.orthographicSize * 2.0f * 0.015f;
+
+            for (int i = 0; i < agentsCount; i++)
+            {
+                int typeIdx = navigationSystem.agents[i].agentTypeIndex;
+                if (!navigationSystem.agentTypes[typeIdx].isStatic)
+                {
+                    float radius = navigationSystem.agentTypes[typeIdx].radius;
+                    float pickRadius = MathUtils.Max(radius * 1.8f, scalePad);
+                    float distSqr = (navigationSystem.agentPositions[i] - worldClick).LengthSquared();
+                    if (distSqr <= pickRadius * pickRadius && distSqr < bestDistSqr)
+                    {
+                        bestDistSqr = distSqr;
+                        bestAgent = i;
+                    }
+                }
+            }
+
+            if (bestAgent != -1)
+            {
+                selectedAgents.Add(bestAgent);
+            }
+        }
+
+        void SelectAgentsByBox(Vector3 a, Vector3 b)
+        {
+            selectedAgents.Clear();
+
+            float minX = MathUtils.Min(a.x, b.x);
+            float maxX = MathUtils.Max(a.x, b.x);
+            float minY = MathUtils.Min(a.y, b.y);
+            float maxY = MathUtils.Max(a.y, b.y);
+
+            int agentsCount = navigationSystem.agents.Count;
+            for (int i = 0; i < agentsCount; i++)
+            {
+                int typeIdx = navigationSystem.agents[i].agentTypeIndex;
+                if (!navigationSystem.agentTypes[typeIdx].isStatic)
+                {
+                    Float2 pos = navigationSystem.agentPositions[i];
+                    Vector3 screenPos = mainCamera.WorldToScreenPoint(new Vector3(pos.x, 0.0f, pos.y));
+                    if (screenPos.x >= minX && screenPos.x <= maxX &&
+                        screenPos.y >= minY && screenPos.y <= maxY)
+                    {
+                        selectedAgents.Add(i);
+                    }
+                }
+            }
+        }
+
+        void MoveSelectedAgents(Float2 worldDestination)
+        {
+            int selectedCount = selectedAgents.Count;
+            if (selectedCount == 0)
+            {
+                return;
+            }
+
+            if (selectedCount == 1)
+            {
+                int idx = selectedAgents[0];
+                if (idx >= 0 && idx < navigationSystem.agents.Count)
+                {
+                    navigationSystem.SetDestinationInstant(idx, worldDestination);
+                    if (hasManualTarget)
+                    {
+                        manualTargetPosition = worldDestination;
+                    }
+                }
+                return;
+            }
+
+            float maxRadius = 0.5f;
+            for (int i = 0; i < selectedCount; i++)
+            {
+                int idx = selectedAgents[i];
+                if (idx >= 0 && idx < navigationSystem.agents.Count)
+                {
+                    int typeIdx = navigationSystem.agents[idx].agentTypeIndex;
+                    maxRadius = MathUtils.Max(maxRadius, navigationSystem.agentTypes[typeIdx].radius);
+                }
+            }
+
+            float spacing = maxRadius * 2.4f;
+            int gridCols = 1;
+            while (gridCols * gridCols < selectedCount)
+            {
+                gridCols++;
+            }
+            int gridRows = (selectedCount + gridCols - 1) / gridCols;
+            float offsetX = 0.5f * (gridCols - 1) * spacing;
+            float offsetY = 0.5f * (gridRows - 1) * spacing;
+
+            for (int i = 0; i < selectedCount; i++)
+            {
+                int idx = selectedAgents[i];
+                if (idx >= 0 && idx < navigationSystem.agents.Count)
+                {
+                    int col = i % gridCols;
+                    int row = i / gridCols;
+                    Float2 dest = new Float2(
+                        worldDestination.x + col * spacing - offsetX,
+                        worldDestination.y + row * spacing - offsetY);
+                    navigationSystem.SetDestinationInstant(idx, dest);
+                }
+            }
+
+            if (hasManualTarget)
+            {
+                manualTargetPosition = worldDestination;
+            }
+        }
+
+        void UpdateManualAgentControls(float dt)
+        {
+            int agentsCount = navigationSystem.agents.Count;
+            if (agentsCount == 0)
+            {
+                return;
+            }
+
+            tempTargetIndices.Clear();
+            int selectedCount = selectedAgents.Count;
+            if (selectedCount > 0)
+            {
+                for (int i = 0; i < selectedCount; i++)
+                {
+                    tempTargetIndices.Add(selectedAgents[i]);
+                }
+            }
+            else
+            {
+                tempTargetIndices.Add(0);
+            }
+
+            float arrowX = 0.0f;
+            float arrowZ = 0.0f;
+            if (Input.GetKey(KeyCode.LeftArrow))
+            {
+                arrowX -= 1.0f;
+            }
+            if (Input.GetKey(KeyCode.RightArrow))
+            {
+                arrowX += 1.0f;
+            }
+            if (Input.GetKey(KeyCode.UpArrow))
+            {
+                arrowZ += 1.0f;
+            }
+            if (Input.GetKey(KeyCode.DownArrow))
+            {
+                arrowZ -= 1.0f;
+            }
+
+            float wasdX = 0.0f;
+            float wasdZ = 0.0f;
+            if (Input.GetKey(KeyCode.A))
+            {
+                wasdX -= 1.0f;
+            }
+            if (Input.GetKey(KeyCode.D))
+            {
+                wasdX += 1.0f;
+            }
+            if (Input.GetKey(KeyCode.W))
+            {
+                wasdZ += 1.0f;
+            }
+            if (Input.GetKey(KeyCode.S))
+            {
+                wasdZ -= 1.0f;
+            }
+
+            bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            int targetCount = tempTargetIndices.Count;
+
+            if (!shiftHeld && (arrowX != 0.0f || arrowZ != 0.0f))
+            {
+                Float2 moveDelta = new Float2(arrowX, arrowZ) * (manualControlSpeed * dt);
+                for (int i = 0; i < targetCount; i++)
+                {
+                    int idx = tempTargetIndices[i];
+                    if (idx >= 0 && idx < agentsCount)
+                    {
+                        int typeIdx = navigationSystem.agents[idx].agentTypeIndex;
+                        if (!navigationSystem.agentTypes[typeIdx].isStatic)
+                        {
+                            navigationSystem.agentPositions[idx] += moveDelta;
+                            navigationSystem.SetDestinationInstant(idx, navigationSystem.agents[idx].destination);
+                        }
+                    }
+                }
+            }
+
+            float targetX = wasdX;
+            float targetZ = wasdZ;
+            if (shiftHeld)
+            {
+                targetX += arrowX;
+                targetZ += arrowZ;
+            }
+
+            if (hasManualTarget && (targetX != 0.0f || targetZ != 0.0f))
+            {
+                manualTargetPosition += new Float2(targetX, targetZ) * (manualControlSpeed * dt);
+                for (int i = 0; i < targetCount; i++)
+                {
+                    int idx = tempTargetIndices[i];
+                    if (idx >= 0 && idx < agentsCount)
+                    {
+                        int typeIdx = navigationSystem.agents[idx].agentTypeIndex;
+                        if (!navigationSystem.agentTypes[typeIdx].isStatic)
+                        {
+                            navigationSystem.SetDestinationInstant(idx, manualTargetPosition);
+                        }
+                    }
+                }
+            }
+        }
+
+        void RemapSelectedAgents(List<int> newIndices)
+        {
+            int newIndicesCount = newIndices.Count;
+            int selectedCount = selectedAgents.Count;
+            List<int> remapped = new List<int>();
+
+            for (int i = 0; i < selectedCount; i++)
+            {
+                int oldIdx = selectedAgents[i];
+                if (oldIdx >= 0 && oldIdx < newIndicesCount)
+                {
+                    int mapped = newIndices[oldIdx];
+                    if (mapped != -1)
+                    {
+                        remapped.Add(mapped);
+                    }
+                }
+            }
+
+            selectedAgents.Clear();
+            int remappedCount = remapped.Count;
+            for (int i = 0; i < remappedCount; i++)
+            {
+                selectedAgents.Add(remapped[i]);
+            }
+        }
+
+        void RebuildNavMeshRenderMeshes()
+        {
+            NavMesh navMesh = navigationSystem.navMesh;
+
+            // 1. Walkable surface triangles
+            tempVertices.Clear();
+            tempTriangles.Clear();
+            tempNormals.Clear();
+
+            int allTrianglesCount = navMesh.allTriangles.Count;
+            for (int i = 0; i < allTrianglesCount; i++)
+            {
+                if (navMesh.trianglesWalkability[i] == -1)
+                {
+                    DelaunatorTriangle tri = navMesh.allTriangles[i];
+                    Float2 p0 = navMesh.allPoints[tri.p0];
+                    Float2 p1 = navMesh.allPoints[tri.p1];
+                    Float2 p2 = navMesh.allPoints[tri.p2];
+
+                    int vBase = tempVertices.Count;
+                    tempVertices.Add(new Vector3(p0.x, 0.02f, p0.y));
+                    tempVertices.Add(new Vector3(p1.x, 0.02f, p1.y));
+                    tempVertices.Add(new Vector3(p2.x, 0.02f, p2.y));
+                    tempTriangles.Add(vBase);
+                    tempTriangles.Add(vBase + 1);
+                    tempTriangles.Add(vBase + 2);
+                    tempNormals.Add(Vector3.up);
+                    tempNormals.Add(Vector3.up);
+                    tempNormals.Add(Vector3.up);
+                }
+            }
+
+            navMeshSurfaceMesh.Clear();
+            navMeshSurfaceMesh.SetVertices(tempVertices);
+            navMeshSurfaceMesh.SetTriangles(tempTriangles, 0);
+            navMeshSurfaceMesh.SetNormals(tempNormals);
+
+            // 2. Walkable edges ribbon mesh
+            BuildEdgeRibbonMesh(navMesh, true, 0.05f, 0.16f, navMeshWalkableEdgesMesh);
+
+            // 3. Unwalkable edges ribbon mesh
+            BuildEdgeRibbonMesh(navMesh, false, 0.10f, 0.18f, navMeshUnwalkableEdgesMesh);
+        }
+
+        void BuildEdgeRibbonMesh(NavMesh navMesh, bool wantWalkable, float yOffset, float width, Mesh targetMesh)
+        {
+            tempVertices.Clear();
+            tempTriangles.Clear();
+            tempNormals.Clear();
+
+            int edgesCount = navMesh.allEdges.Count;
+            for (int i = 0; i < edgesCount; i++)
+            {
+                DelaunatorEdge edge = navMesh.allEdges[i];
+                if (navMesh.edgesWalkability[edge.index] == wantWalkable)
+                {
+                    AppendRibbonQuad(navMesh.allPoints[edge.p], navMesh.allPoints[edge.q], yOffset, width);
+                }
+            }
+
+            targetMesh.Clear();
+            targetMesh.SetVertices(tempVertices);
+            targetMesh.SetTriangles(tempTriangles, 0);
+            targetMesh.SetNormals(tempNormals);
+        }
+
+        void AppendRibbonQuad(Float2 a, Float2 b, float yOffset, float width)
+        {
+            Float2 diff = b - a;
+            float len = diff.Length();
+            if (len < 0.0001f)
+            {
+                return;
+            }
+
+            Float2 perp = new Float2(-diff.y, diff.x) * (0.5f * width / len);
+            int vBase = tempVertices.Count;
+
+            tempVertices.Add(new Vector3(a.x - perp.x, yOffset, a.y - perp.y));
+            tempVertices.Add(new Vector3(a.x + perp.x, yOffset, a.y + perp.y));
+            tempVertices.Add(new Vector3(b.x + perp.x, yOffset, b.y + perp.y));
+            tempVertices.Add(new Vector3(b.x - perp.x, yOffset, b.y - perp.y));
+
+            tempTriangles.Add(vBase);
+            tempTriangles.Add(vBase + 1);
+            tempTriangles.Add(vBase + 2);
+            tempTriangles.Add(vBase);
+            tempTriangles.Add(vBase + 2);
+            tempTriangles.Add(vBase + 3);
+
+            tempNormals.Add(Vector3.up);
+            tempNormals.Add(Vector3.up);
+            tempNormals.Add(Vector3.up);
+            tempNormals.Add(Vector3.up);
+        }
+
+        void AppendSquareQuad(Float2 center, float yOffset, float size)
+        {
+            float half = 0.5f * size;
+            int vBase = tempVertices.Count;
+
+            tempVertices.Add(new Vector3(center.x - half, yOffset, center.y - half));
+            tempVertices.Add(new Vector3(center.x - half, yOffset, center.y + half));
+            tempVertices.Add(new Vector3(center.x + half, yOffset, center.y + half));
+            tempVertices.Add(new Vector3(center.x + half, yOffset, center.y - half));
+
+            tempTriangles.Add(vBase);
+            tempTriangles.Add(vBase + 1);
+            tempTriangles.Add(vBase + 2);
+            tempTriangles.Add(vBase);
+            tempTriangles.Add(vBase + 2);
+            tempTriangles.Add(vBase + 3);
+
+            tempNormals.Add(Vector3.up);
+            tempNormals.Add(Vector3.up);
+            tempNormals.Add(Vector3.up);
+            tempNormals.Add(Vector3.up);
+        }
+
+        void RenderWorldObjects()
+        {
+            if (manualTargetObject != null && hasManualTarget)
+            {
+                manualTargetObject.transform.position = new Vector3(manualTargetPosition.x, 1.0f, manualTargetPosition.y);
+            }
+
+            // Draw NavMesh surface & edges
+            if (navMeshSurfaceMesh.vertexCount > 0)
+            {
+                Graphics.DrawMesh(navMeshSurfaceMesh, Matrix4x4.identity, navMeshSurfaceMaterial, 0);
+            }
+            if (navMeshWalkableEdgesMesh.vertexCount > 0)
+            {
+                Graphics.DrawMesh(navMeshWalkableEdgesMesh, Matrix4x4.identity, walkableEdgesMaterial, 0);
+            }
+            if (navMeshUnwalkableEdgesMesh.vertexCount > 0)
+            {
+                Graphics.DrawMesh(navMeshUnwalkableEdgesMesh, Matrix4x4.identity, unwalkableEdgesMaterial, 0);
+            }
+
+            // Draw Obstacles (GPU-instanced batches)
+            List<VisibleObstacleData> visibleObstacles = navigationTestsSystem.visibleObstacles;
+            int obstaclesCount = visibleObstacles.Count;
+            if (obstaclesCount > 0)
+            {
+                int batchCount = 0;
+                for (int i = 0; i < obstaclesCount; i++)
+                {
+                    VisibleObstacleData obs = visibleObstacles[i];
+                    Quaternion rot = Quaternion.Euler(0.0f, obs.rotation * MathUtils.Rad2Deg(), 0.0f);
+                    instancedMatrixBuffer[batchCount] = Matrix4x4.TRS(
+                        new Vector3(obs.center.x, 1.0f, obs.center.y),
+                        rot,
+                        new Vector3(obs.size.x, obs.size.y, obs.size.z));
+                    batchCount++;
+
+                    if (batchCount == 1023 || i == obstaclesCount - 1)
+                    {
+                        Graphics.DrawMeshInstanced(boxMesh, 0, defaultObstacleMaterial, instancedMatrixBuffer, batchCount);
+                        batchCount = 0;
+                    }
+                }
+            }
+
+            // Draw Agents (GPU-instanced batches grouped by color key)
+            int activeKeyCount = activeColorKeys.Count;
+            for (int k = 0; k < activeKeyCount; k++)
+            {
+                agentBatchesByColorKey[activeColorKeys[k]].Clear();
+            }
+
+            int agentsCount = navigationSystem.agents.Count;
+            int agentColorsCount = navigationTestsSystem.agentColors.Count;
+            for (int i = 0; i < agentsCount; i++)
+            {
+                int typeIdx = navigationSystem.agents[i].agentTypeIndex;
+                Float3Data col = i < agentColorsCount ? navigationTestsSystem.agentColors[i] : new Float3Data(0.0f, 0.0f, 1.0f);
+                int key = GetColorKey(col);
+
+                List<Matrix4x4> list;
+                if (!agentBatchesByColorKey.TryGetValue(key, out list))
+                {
+                    list = new List<Matrix4x4>();
+                    agentBatchesByColorKey[key] = list;
+                    activeColorKeys.Add(key);
+                    GetOrCreateInstancedMaterial(col);
+                }
+
+                float diameter = 2.0f * navigationSystem.agentTypes[typeIdx].radius;
+                Vector3 scale = navigationSystem.agentTypes[typeIdx].isStatic
+                    ? new Vector3(diameter, diameter, diameter)
+                    : new Vector3(diameter, 1.0f, diameter);
+
+                Float2 pos = navigationSystem.agentPositions[i];
+                list.Add(Matrix4x4.TRS(new Vector3(pos.x, 1.0f, pos.y), Quaternion.identity, scale));
+            }
+
+            activeKeyCount = activeColorKeys.Count;
+            for (int k = 0; k < activeKeyCount; k++)
+            {
+                int key = activeColorKeys[k];
+                List<Matrix4x4> list = agentBatchesByColorKey[key];
+                int total = list.Count;
+                if (total > 0)
+                {
+                    Material mat = colorInstancedMaterials[key];
+                    int offset = 0;
+                    while (offset < total)
+                    {
+                        int chunk = total - offset;
+                        if (chunk > 1023)
+                        {
+                            chunk = 1023;
+                        }
+                        for (int j = 0; j < chunk; j++)
+                        {
+                            instancedMatrixBuffer[j] = list[offset + j];
+                        }
+                        Graphics.DrawMeshInstanced(capsuleMesh, 0, mat, instancedMatrixBuffer, chunk);
+                        offset += chunk;
+                    }
+                }
+            }
+
+            // Draw selection marks
+            tempVertices.Clear();
+            tempTriangles.Clear();
+            tempNormals.Clear();
+            int selectedCount = selectedAgents.Count;
+            for (int i = 0; i < selectedCount; i++)
+            {
+                int idx = selectedAgents[i];
+                if (idx >= 0 && idx < agentsCount)
+                {
+                    int typeIdx = navigationSystem.agents[idx].agentTypeIndex;
+                    float diameter = navigationSystem.agentTypes[typeIdx].radius * 2.8f;
+                    AppendSquareQuad(navigationSystem.agentPositions[idx], 0.25f, diameter);
+                }
+            }
+            selectionMarksMesh.Clear();
+            if (tempVertices.Count > 0)
+            {
+                selectionMarksMesh.SetVertices(tempVertices);
+                selectionMarksMesh.SetTriangles(tempTriangles, 0);
+                selectionMarksMesh.SetNormals(tempNormals);
+                Graphics.DrawMesh(selectionMarksMesh, Matrix4x4.identity, selectionMarksMaterial, 0);
+            }
+
+            // Draw agent paths + waypoints
+            tempPathAgentIndices.Clear();
+            if (showPaths)
+            {
+                for (int i = 0; i < agentsCount; i++)
+                {
+                    if (navigationSystem.agents[i].followingPath)
+                    {
+                        tempPathAgentIndices.Add(i);
+                    }
+                }
+            }
+            else if (selectedCount > 0)
+            {
+                for (int i = 0; i < selectedCount; i++)
+                {
+                    int idx = selectedAgents[i];
+                    if (idx >= 0 && idx < agentsCount && navigationSystem.agents[idx].followingPath)
+                    {
+                        tempPathAgentIndices.Add(idx);
+                    }
+                }
+            }
+
+            int pathAgentsCount = tempPathAgentIndices.Count;
+            pathLinesMesh.Clear();
+            pathWaypointsMesh.Clear();
+            if (pathAgentsCount > 0)
+            {
+                tempVertices.Clear();
+                tempTriangles.Clear();
+                tempNormals.Clear();
+                for (int i = 0; i < pathAgentsCount; i++)
+                {
+                    int idx = tempPathAgentIndices[i];
+                    Agent agent = navigationSystem.agents[idx];
+                    int wpCount = agent.waypoints.Count;
+                    Float2 prev = navigationSystem.agentPositions[idx];
+                    for (int w = agent.currentWaypointIndex; w < wpCount; w++)
+                    {
+                        Float2 cur = agent.waypoints[w];
+                        AppendRibbonQuad(prev, cur, 0.30f, 0.25f);
+                        prev = cur;
+                    }
+                }
+                if (tempVertices.Count > 0)
+                {
+                    pathLinesMesh.SetVertices(tempVertices);
+                    pathLinesMesh.SetTriangles(tempTriangles, 0);
+                    pathLinesMesh.SetNormals(tempNormals);
+                    Graphics.DrawMesh(pathLinesMesh, Matrix4x4.identity, pathLinesMaterial, 0);
+                }
+
+                tempVertices.Clear();
+                tempTriangles.Clear();
+                tempNormals.Clear();
+                for (int i = 0; i < pathAgentsCount; i++)
+                {
+                    int idx = tempPathAgentIndices[i];
+                    Agent agent = navigationSystem.agents[idx];
+                    int wpCount = agent.waypoints.Count;
+                    for (int w = agent.currentWaypointIndex; w < wpCount; w++)
+                    {
+                        AppendSquareQuad(agent.waypoints[w], 0.32f, 0.65f);
+                    }
+                }
+                if (tempVertices.Count > 0)
+                {
+                    pathWaypointsMesh.SetVertices(tempVertices);
+                    pathWaypointsMesh.SetTriangles(tempTriangles, 0);
+                    pathWaypointsMesh.SetNormals(tempNormals);
+                    Graphics.DrawMesh(pathWaypointsMesh, Matrix4x4.identity, pathWaypointsMaterial, 0);
+                }
+            }
+        }
+    }
+}

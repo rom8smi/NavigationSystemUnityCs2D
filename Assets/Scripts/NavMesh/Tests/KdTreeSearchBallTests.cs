@@ -28,7 +28,7 @@ namespace TriangulationNavigation
             int nDuplicates = 200;
             for (int i = 0; i < nDuplicates; i++)
             {
-                int duplicateIndex = random.next_int(i, nPoints - 1);
+                int duplicateIndex = random.NextInt(i, nPoints - 1);
 
                 points.Add(points[duplicateIndex]);
             }

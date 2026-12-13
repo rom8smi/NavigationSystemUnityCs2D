@@ -25,8 +25,8 @@ namespace TriangulationNavigation
 
         public void Spawn(ManualRandom p_random)
         {
-            float x = p_random.next_float(centerPosition.x - 0.5f * size.x, centerPosition.x + 0.5f * size.x);
-            float y = p_random.next_float(centerPosition.y - 0.5f * size.y, centerPosition.y + 0.5f * size.y);
+            float x = p_random.NextFloat(centerPosition.x - 0.5f * size.x, centerPosition.x + 0.5f * size.x);
+            float y = p_random.NextFloat(centerPosition.y - 0.5f * size.y, centerPosition.y + 0.5f * size.y);
             Vector3 pos = new Vector3(x, 0f, y);
 
             GameObject instance = Instantiate(agentPrefab, pos, Quaternion.identity);

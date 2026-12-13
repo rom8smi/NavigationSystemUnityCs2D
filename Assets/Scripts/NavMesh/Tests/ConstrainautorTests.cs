@@ -9,9 +9,9 @@ namespace TriangulationNavigation
     public class ConstrainautorTests : MonoBehaviour
     {
         List<Float2> delaunatorPoints;
-        List<DelaunatorSharp.Triangle> delaunatorTriangles;
+        List<DelaunatorSharp.DelaunatorTriangle> delaunatorTriangles;
         List<Float2> delaunatorPointsCon;
-        List<DelaunatorSharp.Triangle> delaunatorTrianglesCon;
+        List<DelaunatorSharp.DelaunatorTriangle> delaunatorTrianglesCon;
         GizmoDrawer gizmoDrawer;
 
         void Start()

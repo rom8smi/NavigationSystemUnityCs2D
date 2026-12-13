@@ -391,20 +391,18 @@ namespace GenericCode
                             for (int i = start; i < end; i++)
                             {
                                 int candidateIndex = leafIndices[i];
-                                if (checkMaxIndex && candidateIndex >= maxIndex)
+                                if (!checkMaxIndex || candidateIndex < maxIndex)
                                 {
-                                    continue;
-                                }
+                                    int coordinateOffset = i * 2;
+                                    float dx = leafCoordinates[coordinateOffset] - queryX;
+                                    float dy = leafCoordinates[coordinateOffset + 1] - queryY;
+                                    float squaredDistance = dx * dx + dy * dy;
 
-                                int coordinateOffset = i * 2;
-                                float dx = leafCoordinates[coordinateOffset] - queryX;
-                                float dy = leafCoordinates[coordinateOffset + 1] - queryY;
-                                float squaredDistance = dx * dx + dy * dy;
-
-                                if (squaredDistance < bestSquaredDistance)
-                                {
-                                    bestSquaredDistance = squaredDistance;
-                                    bestIndex = candidateIndex;
+                                    if (squaredDistance < bestSquaredDistance)
+                                    {
+                                        bestSquaredDistance = squaredDistance;
+                                        bestIndex = candidateIndex;
+                                    }
                                 }
                             }
                         }
@@ -417,21 +415,19 @@ namespace GenericCode
                             for (int i = start; i < end; i++)
                             {
                                 int candidateIndex = leafIndices[i];
-                                if (checkMaxIndex && candidateIndex >= maxIndex)
+                                if (!checkMaxIndex || candidateIndex < maxIndex)
                                 {
-                                    continue;
-                                }
+                                    int coordinateOffset = i * 3;
+                                    float dx = leafCoordinates[coordinateOffset] - queryX;
+                                    float dy = leafCoordinates[coordinateOffset + 1] - queryY;
+                                    float dz = leafCoordinates[coordinateOffset + 2] - queryZ;
+                                    float squaredDistance = dx * dx + dy * dy + dz * dz;
 
-                                int coordinateOffset = i * 3;
-                                float dx = leafCoordinates[coordinateOffset] - queryX;
-                                float dy = leafCoordinates[coordinateOffset + 1] - queryY;
-                                float dz = leafCoordinates[coordinateOffset + 2] - queryZ;
-                                float squaredDistance = dx * dx + dy * dy + dz * dz;
-
-                                if (squaredDistance < bestSquaredDistance)
-                                {
-                                    bestSquaredDistance = squaredDistance;
-                                    bestIndex = candidateIndex;
+                                    if (squaredDistance < bestSquaredDistance)
+                                    {
+                                        bestSquaredDistance = squaredDistance;
+                                        bestIndex = candidateIndex;
+                                    }
                                 }
                             }
                         }
@@ -440,24 +436,22 @@ namespace GenericCode
                             for (int i = start; i < end; i++)
                             {
                                 int candidateIndex = leafIndices[i];
-                                if (checkMaxIndex && candidateIndex >= maxIndex)
+                                if (!checkMaxIndex || candidateIndex < maxIndex)
                                 {
-                                    continue;
-                                }
+                                    int coordinateOffset = i * dimensions;
+                                    float squaredDistance = 0.0f;
 
-                                int coordinateOffset = i * dimensions;
-                                float squaredDistance = 0.0f;
+                                    for (int dimensionIndex = 0; dimensionIndex < dimensions; dimensionIndex++)
+                                    {
+                                        float difference = leafCoordinates[coordinateOffset + dimensionIndex] - queryCoordinates[dimensionIndex];
+                                        squaredDistance += difference * difference;
+                                    }
 
-                                for (int dimensionIndex = 0; dimensionIndex < dimensions; dimensionIndex++)
-                                {
-                                    float difference = leafCoordinates[coordinateOffset + dimensionIndex] - queryCoordinates[dimensionIndex];
-                                    squaredDistance += difference * difference;
-                                }
-
-                                if (squaredDistance < bestSquaredDistance)
-                                {
-                                    bestSquaredDistance = squaredDistance;
-                                    bestIndex = candidateIndex;
+                                    if (squaredDistance < bestSquaredDistance)
+                                    {
+                                        bestSquaredDistance = squaredDistance;
+                                        bestIndex = candidateIndex;
+                                    }
                                 }
                             }
                         }

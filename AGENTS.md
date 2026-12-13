@@ -17,14 +17,13 @@
 
 - Maintain 1-to-1 file, method, parameter order, and control-flow structure with `NavigationSystemCpp2D` so code can be ported between C# and C++ with minimal mechanical edits.
 - Keep `Assets/Scripts/File/`, `Assets/Scripts/Debug/`, `Assets/Scripts/Math/`, and `Assets/Scripts/NavMesh/` (including `Delaunator/` and `Constrainautor/`) strictly free of `UnityEngine` and `UnityEditor` references (`"noEngineReferences": true` in their `.asmdef` files).
-- Wrap any `UnityEditor` API usage in Demo/Tests/BowyerWatson scripts with `#if UNITY_EDITOR ... #endif`.
+- Wrap any `UnityEditor` API usage in Demo/Tests scripts with `#if UNITY_EDITOR ... #endif`.
 - Preserve Unity `.meta` files whenever moving or deleting `.cs` files.
 
 ## Licensing & Attribution
 
 - Preserve `GenericCode`, `DelaunatorSharp`, and `TriangulationNavigation` namespaces (`ThirdPartyNotices.md` cites `GenericCode`).
 - Preserve all `// Based on https://...` and `// Ported and based on https://...` attribution comments above adapted methods.
-- Keep `Assets/Scripts/GridNavigation/` and `Assets/Scenes/GridNavigation/` intact (`README.md` documents both grid and navmesh systems).
 - Do not add third-party libraries or NuGet packages without updating `ThirdPartyNotices.md`.
 
 ## Build & Verification Commands
@@ -32,3 +31,4 @@
 - **Headless simulation build & run**:
   `dotnet build HeadlessSimulation/NavigationHeadless.csproj -c Release`
   `./HeadlessSimulation/run_headless_simulation.sh --config HeadlessSimulation/configs/all_scenes.json`
+- **Sandboxed / headless `dotnet` invocations**: When running `dotnet` directly in environments where `HOME` is unset or not writable, pass `HOME=/tmp/dotnet_home DOTNET_CLI_TELEMETRY_OPTOUT=1` so NuGet and .NET telemetry do not write `.local/` or `Library/` into the repository.

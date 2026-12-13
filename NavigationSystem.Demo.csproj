@@ -41,6 +41,8 @@
   </ItemGroup>
   <ItemGroup>
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DynamicObstacle.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RuntimeConstants.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DelaunatorStatistics.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/AgentsCentralPassageSpawner.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/ChainedObstaclesSpawner.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationSystemComponent.cs" />
@@ -48,11 +50,15 @@
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/AgentMonobehaviour.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/GizmoDrawer.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/TriangulationSystem.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RectangularObstacle.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavMeshDrawer.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/TargetFrameRate.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/ManualAgentController.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/PointsGenerator.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomObstaclesSpawner.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/MainComponent.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/WalkableObstacleMonobehaviour.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DelaunatorDebugger.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/CameraController.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomDynamicAgentsSpawner.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RandomDynamicObstaclesSpawner.cs" />
@@ -652,11 +658,11 @@
     <Reference Include="netstandard">
         <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/UnityReferenceAssemblies/unity-4.8-api/Facades/netstandard.dll</HintPath>
     </Reference>
-    <Reference Include="UnityEditor.UI">
-        <HintPath>/Users/romassmilgys/Documents/UnityProjects/AStarTutorial/NavigationSystemUnityCs2D/Library/ScriptAssemblies/UnityEditor.UI.dll</HintPath>
-    </Reference>
     <Reference Include="UnityEngine.UI">
         <HintPath>/Users/romassmilgys/Documents/UnityProjects/AStarTutorial/NavigationSystemUnityCs2D/Library/ScriptAssemblies/UnityEngine.UI.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEditor.UI">
+        <HintPath>/Users/romassmilgys/Documents/UnityProjects/AStarTutorial/NavigationSystemUnityCs2D/Library/ScriptAssemblies/UnityEditor.UI.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup>
@@ -676,9 +682,9 @@
       <Project>{9d92d98f-f713-0031-e97d-6425551e08e4}</Project>
       <Name>NavigationSystem.File</Name>
     </ProjectReference>
-    <ProjectReference Include="NavigationSystem.BowyerWatson.csproj">
-      <Project>{ddaa2c6b-1846-4184-b790-2c4b6dda0e7a}</Project>
-      <Name>NavigationSystem.BowyerWatson</Name>
+    <ProjectReference Include="NavigationSystem.DemoScenes.csproj">
+      <Project>{c45d6106-667f-a54b-fbd7-c8c0461e762c}</Project>
+      <Name>NavigationSystem.DemoScenes</Name>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

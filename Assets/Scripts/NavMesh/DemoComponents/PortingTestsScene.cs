@@ -21,7 +21,7 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < 10000; i++)
             {
-                points.Add(new Float2(rand.next_float(0.0f, 1.0f), rand.next_float(0.0f, 1.0f)));
+                points.Add(new Float2(rand.NextFloat(0.0f, 1.0f), rand.NextFloat(0.0f, 1.0f)));
             }
 
             Delaunator delaunator = new Delaunator();

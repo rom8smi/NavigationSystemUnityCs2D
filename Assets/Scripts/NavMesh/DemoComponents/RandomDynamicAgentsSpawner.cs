@@ -44,7 +44,7 @@ namespace TriangulationNavigation
                 if (!NavigationSystemComponent.active.navigationSystem.HasPath(i))
                 {
                     float probability = 0.001f;
-                    float randomNumber = random.next_float();
+                    float randomNumber = random.NextFloat();
 
                     if (randomNumber < probability)
                     {
@@ -87,7 +87,7 @@ namespace TriangulationNavigation
                     for (int j = 0; j < numberToSpawn; j++)
                     {
                         float probability = 0.001f;
-                        float randomNumber = random.next_float();
+                        float randomNumber = random.NextFloat();
 
                         if (randomNumber < probability)
                         {

@@ -42,19 +42,16 @@
   <ItemGroup>
      <Compile Include="Assets/Scripts/Math/DuplicateUtils.cs" />
      <Compile Include="Assets/Scripts/Math/KdTreeNeighbourResult.cs" />
-     <Compile Include="Assets/Scripts/Math/LineSegmentUtils.cs" />
      <Compile Include="Assets/Scripts/Math/MathUtils.cs" />
      <Compile Include="Assets/Scripts/Math/KdTree2D.cs" />
      <Compile Include="Assets/Scripts/Math/Random.cs" />
      <Compile Include="Assets/Scripts/Math/Float2.cs" />
      <Compile Include="Assets/Scripts/Math/KdTreeNode.cs" />
-     <Compile Include="Assets/Scripts/Math/RuntimeConstants.cs" />
      <Compile Include="Assets/Scripts/Math/VectorUtils.cs" />
      <Compile Include="Assets/Scripts/Math/ListUtils.cs" />
      <Compile Include="Assets/Scripts/Math/HeapSort.cs" />
      <Compile Include="Assets/Scripts/Math/LineSegmentIntersectionResult.cs" />
      <Compile Include="Assets/Scripts/Math/KdTree.cs" />
-     <Compile Include="Assets/Scripts/Math/RandomUtils.cs" />
      <Compile Include="Assets/Scripts/Math/QuickSelect.cs" />
      <None Include="Assets/Scripts/Math/NavigationSystem.Math.asmdef" />
     <Reference Include="UnityEditor.iOS.Extensions.Xcode">

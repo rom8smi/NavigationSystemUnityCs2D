@@ -6,7 +6,8 @@
         "NavigationSystem.Math",
         "NavigationSystem.Debug",
         "NavigationSystem.File",
-        "NavigationSystem.BowyerWatson"
+        "NavigationSystem.DemoScenes",
+        "UnityEngine.UI"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

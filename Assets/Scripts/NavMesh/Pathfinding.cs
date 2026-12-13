@@ -100,7 +100,7 @@ namespace TriangulationNavigation
                 additionalCostsModified.Add(false);
             }
 
-            List<Edge> edges = navMesh.allEdges;
+            List<DelaunatorEdge> edges = navMesh.allEdges;
 
             for (int i = 0; i < edges.Count; i++)
             {

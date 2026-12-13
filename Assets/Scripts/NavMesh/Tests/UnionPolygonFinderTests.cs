@@ -82,11 +82,11 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < numberToSpawn; i++)
             {
-                float x = random.next_float(-worldHalfSize, worldHalfSize);
-                float y = random.next_float(-worldHalfSize, worldHalfSize);
+                float x = random.NextFloat(-worldHalfSize, worldHalfSize);
+                float y = random.NextFloat(-worldHalfSize, worldHalfSize);
 
-                float dx = random.next_float(minSize, maxSize);
-                float dy = random.next_float(minSize, maxSize);
+                float dx = random.NextFloat(minSize, maxSize);
+                float dy = random.NextFloat(minSize, maxSize);
 
                 RectangularObstacle rectangularObstacle = new RectangularObstacle
                 {

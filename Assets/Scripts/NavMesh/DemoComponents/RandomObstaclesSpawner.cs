@@ -31,16 +31,16 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < numberToSpawn; i++)
             {
-                float x = random.next_float(minX, maxX);
-                float y = random.next_float(minY, maxY);
+                float x = random.NextFloat(minX, maxX);
+                float y = random.NextFloat(minY, maxY);
 
-                float dx = random.next_float(minSizeX, maxSizeX);
-                float dy = random.next_float(minSizeY, maxSizeY);
+                float dx = random.NextFloat(minSizeX, maxSizeX);
+                float dy = random.NextFloat(minSizeY, maxSizeY);
 
                 float rotation = 0.0f;
                 if(randomizeRotation)
                 {
-                    rotation = random.next_float(0.0f, 2.0f * MathUtils.PI);
+                    rotation = random.NextFloat(0.0f, 2.0f * MathUtils.PI);
                 }
 
                 RectangularObstacle rectangularObstacle = new RectangularObstacle

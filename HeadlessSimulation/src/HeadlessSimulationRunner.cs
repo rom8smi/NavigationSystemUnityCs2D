@@ -27,7 +27,9 @@ namespace HeadlessSimulation
             "random_dynamic_obstacles",
             "random_obstacles",
             "random_rotated_obstacles",
-            "spiral"
+            "spiral",
+            "manual_agent_controller",
+            "paths_rendering"
         };
 
         static readonly int[] sceneEntryIndices = new int[]
@@ -43,7 +45,9 @@ namespace HeadlessSimulation
             NavigationTestsSceneIndices.RANDOM_DYNAMIC_OBSTACLES,
             NavigationTestsSceneIndices.RANDOM_OBSTACLES,
             NavigationTestsSceneIndices.RANDOM_ROTATED_OBSTACLES,
-            NavigationTestsSceneIndices.SPIRAL
+            NavigationTestsSceneIndices.SPIRAL,
+            NavigationTestsSceneIndices.MANUAL_AGENT_CONTROLLER,
+            NavigationTestsSceneIndices.PATHS_RENDERING
         };
 
         public static bool TryResolveSceneIndices(
@@ -55,9 +59,10 @@ namespace HeadlessSimulation
             outSceneNames.Clear();
 
             int entryCount = sceneEntryNames.Length;
+            int benchmarkCount = 12;
             if (sceneName == "all")
             {
-                for (int i = 0; i < entryCount; i++)
+                for (int i = 0; i < benchmarkCount; i++)
                 {
                     outSceneIndices.Add(sceneEntryIndices[i]);
                     outSceneNames.Add(sceneEntryNames[i]);
@@ -105,7 +110,7 @@ namespace HeadlessSimulation
             Directory.CreateDirectory(absoluteOutputDirectory);
             Environment.CurrentDirectory = absoluteOutputDirectory;
 
-            ManualRandom.set_fixed_time_seed(config.useFixedSeed, config.seed);
+            ManualRandom.SetFixedTimeSeed(config.useFixedSeed, config.seed);
             GenericCode.Debug.writeToFile = true;
             GenericCode.Debug.logFilePath = "debug.log";
             if (config.verbosePrints)

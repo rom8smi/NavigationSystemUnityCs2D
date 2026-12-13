@@ -6,42 +6,7 @@ namespace TriangulationNavigation
 {
     public class GizmoDrawer
     {
-        public void DrawBowyerWatson(BowyerWatsonTriangulationNamespace.BowyerWatsonTriangulation bowyerWatsonTriangulation)
-        {
-            if (bowyerWatsonTriangulation == null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < bowyerWatsonTriangulation.points.Count; i++)
-            {
-                Gizmos.color = Color.red;
-                Vector3 point = new Vector3(bowyerWatsonTriangulation.points[i].x, 0.0f, bowyerWatsonTriangulation.points[i].y);
-                Gizmos.DrawCube(point, Vector3.one * 0.5f);
-            }
-
-            Gizmos.color = Color.red;
-            Gizmos.DrawLine(new Vector3(bowyerWatsonTriangulation.minX, 0.0f, bowyerWatsonTriangulation.minY), new Vector3(bowyerWatsonTriangulation.maxX, 0.0f, bowyerWatsonTriangulation.minY));
-            Gizmos.DrawLine(new Vector3(bowyerWatsonTriangulation.minX, 0.0f, bowyerWatsonTriangulation.minY), new Vector3(bowyerWatsonTriangulation.minX, 0.0f, bowyerWatsonTriangulation.maxY));
-            Gizmos.DrawLine(new Vector3(bowyerWatsonTriangulation.maxX, 0.0f, bowyerWatsonTriangulation.minY), new Vector3(bowyerWatsonTriangulation.maxX, 0.0f, bowyerWatsonTriangulation.maxY));
-            Gizmos.DrawLine(new Vector3(bowyerWatsonTriangulation.minX, 0.0f, bowyerWatsonTriangulation.maxY), new Vector3(bowyerWatsonTriangulation.maxX, 0.0f, bowyerWatsonTriangulation.maxY));
-
-            Gizmos.color = Color.blue;
-            DrawGizmosLine(bowyerWatsonTriangulation.tri1, bowyerWatsonTriangulation.tri2);
-            DrawGizmosLine(bowyerWatsonTriangulation.tri2, bowyerWatsonTriangulation.tri3);
-            DrawGizmosLine(bowyerWatsonTriangulation.tri3, bowyerWatsonTriangulation.tri1);
-
-            for (int i = 0; i < bowyerWatsonTriangulation.triangulation.Count; i++)
-            {
-                BowyerWatsonTriangulationNamespace.Triangle t = bowyerWatsonTriangulation.triangulation[i];
-                Gizmos.color = Color.red;
-                DrawGizmosLine(t.points[0], t.points[1]);
-                DrawGizmosLine(t.points[1], t.points[2]);
-                DrawGizmosLine(t.points[2], t.points[0]);
-            }
-        }
-
-        public void DrawDelaunator(List<Float2> allPoints, List<DelaunatorSharp.Triangle> triangles)
+        public void DrawDelaunator(List<Float2> allPoints, List<DelaunatorSharp.DelaunatorTriangle> triangles)
         {
             for (int i = 0; i < allPoints.Count; i++)
             {
@@ -52,7 +17,7 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < triangles.Count; i++)
             {
-                DelaunatorSharp.Triangle triangle = triangles[i];
+                DelaunatorSharp.DelaunatorTriangle triangle = triangles[i];
                 DrawGizmosLine(allPoints[triangle.p0], allPoints[triangle.p1]);
                 DrawGizmosLine(allPoints[triangle.p1], allPoints[triangle.p2]);
                 DrawGizmosLine(allPoints[triangle.p2], allPoints[triangle.p0]);
@@ -106,11 +71,6 @@ namespace TriangulationNavigation
         public static void DrawGizmosLine(Float2 start, Float2 end)
         {
             Gizmos.DrawLine(ToVector3(start), ToVector3(end));
-        }
-
-        void DrawGizmosLine(BowyerWatsonTriangulationNamespace.Point start, BowyerWatsonTriangulationNamespace.Point end)
-        {
-            Gizmos.DrawLine(new Vector3(start.x, 0.0f, start.y), new Vector3(end.x, 0.0f, end.y));
         }
     }
 }

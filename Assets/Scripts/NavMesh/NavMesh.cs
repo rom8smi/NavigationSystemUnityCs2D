@@ -10,10 +10,10 @@ namespace TriangulationNavigation
         public Constrainautor constrainautor;
 
         public List<Float2> allPoints;
-        public List<Triangle> allTriangles;
+        public List<DelaunatorTriangle> allTriangles;
         public List<AABB> allTriangleBounds;
         public List<Float2> allTriangleCentroids;
-        public List<Edge> allEdges;
+        public List<DelaunatorEdge> allEdges;
 
         int centroidGridResolution;
         float centroidGridMinimumX;
@@ -107,9 +107,9 @@ namespace TriangulationNavigation
             constrainautor = new Constrainautor();
 
             allPoints = new List<Float2>();
-            allTriangles = new List<Triangle>();
+            allTriangles = new List<DelaunatorTriangle>();
             allTriangleBounds = new List<AABB>();
-            allEdges = new List<Edge>();
+            allEdges = new List<DelaunatorEdge>();
             obstacleWalkabilityIndices = new List<int>();
             isObstacleCornerIntersectingWithWorldBounds = new List<bool>();
 

@@ -6,8 +6,7 @@
         "NavigationSystem.Demo",
         "NavigationSystem.Math",
         "NavigationSystem.Debug",
-        "NavigationSystem.File",
-        "NavigationSystem.BowyerWatson"
+        "NavigationSystem.File"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -40,12 +40,15 @@
     <Analyzer Include="/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Tools/Unity.SourceGenerators/Unity.Properties.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
+     <Compile Include="Assets/Scripts/NavMesh/Tests/TriangulationSearch.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/LineSegmentIntersectionThreeTests.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/LineSegmentIntersectionTests.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/TriangleSearchTests.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/Tests/RandomUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/UnionPolygonFinderTests.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/KdTreeSearchBallTests.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/ConstrainautorTests.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/Tests/LineSegmentUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/LineSegmentIntersectionTwoTests.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Tests/UnionPolygonFinder.cs" />
      <None Include="Assets/Scripts/NavMesh/Tests/NavigationSystem.Tests.asmdef" />
@@ -670,10 +673,6 @@
     <ProjectReference Include="NavigationSystem.File.csproj">
       <Project>{9d92d98f-f713-0031-e97d-6425551e08e4}</Project>
       <Name>NavigationSystem.File</Name>
-    </ProjectReference>
-    <ProjectReference Include="NavigationSystem.BowyerWatson.csproj">
-      <Project>{ddaa2c6b-1846-4184-b790-2c4b6dda0e7a}</Project>
-      <Name>NavigationSystem.BowyerWatson</Name>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

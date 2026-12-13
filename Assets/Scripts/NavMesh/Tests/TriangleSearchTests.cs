@@ -10,7 +10,7 @@ namespace TriangulationNavigation
     {
         Delaunator delaunator;
         List<Float2> delaunatorPoints;
-        List<DelaunatorSharp.Triangle> triangles;
+        List<DelaunatorSharp.DelaunatorTriangle> triangles;
         List<AABB> triangleBounds;
         List<Float2> triangleCentroids;
         TriangulationSearch triangulationSearch;
@@ -35,7 +35,7 @@ namespace TriangulationNavigation
                     minY = float.MaxValue,
                     maxY = float.MinValue,
                 };
-                DelaunatorSharp.Triangle tri = triangles[i];
+                DelaunatorSharp.DelaunatorTriangle tri = triangles[i];
                 Float2 pt0 = delaunatorPoints[tri.p0];
                 aabb.minX = MathUtils.Min(aabb.minX, pt0.x);
                 aabb.maxX = MathUtils.Max(aabb.maxX, pt0.x);
@@ -60,7 +60,7 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < triangles.Count; i++)
             {
-                DelaunatorSharp.Triangle tri = triangles[i];
+                DelaunatorSharp.DelaunatorTriangle tri = triangles[i];
 
                 Float2 p1 = delaunatorPoints[tri.p0];
                 Float2 p2 = delaunatorPoints[tri.p1];
@@ -225,7 +225,7 @@ namespace TriangulationNavigation
             {
                 nVisitsFindTriangleForPoint++;
 
-                DelaunatorSharp.Triangle tri = triangles[i];
+                DelaunatorSharp.DelaunatorTriangle tri = triangles[i];
                 Float2 p1 = delaunatorPoints[tri.p0];
                 Float2 p2 = delaunatorPoints[tri.p1];
                 Float2 p3 = delaunatorPoints[tri.p2];
@@ -248,7 +248,7 @@ namespace TriangulationNavigation
 
                 if (triangleBounds[i].IsInsideOrOnTheBoundary(position))
                 {
-                    DelaunatorSharp.Triangle tri = triangles[i];
+                    DelaunatorSharp.DelaunatorTriangle tri = triangles[i];
                     Float2 p1 = delaunatorPoints[tri.p0];
                     Float2 p2 = delaunatorPoints[tri.p1];
                     Float2 p3 = delaunatorPoints[tri.p2];

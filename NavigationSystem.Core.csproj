@@ -40,24 +40,20 @@
     <Analyzer Include="/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Tools/Unity.SourceGenerators/Unity.Properties.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
-     <Compile Include="Assets/Scripts/NavMesh/Constrainautor/ConstraintEdge.cs" />
      <Compile Include="Assets/Scripts/NavMesh/GetNearestWalkablePositionResult.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/Constrainautor/ConstraintEdge.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/Delaunator/DelaunatorTriangle.cs" />
      <Compile Include="Assets/Scripts/NavMesh/AgentType.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Constrainautor/Constrainautor.cs" />
      <Compile Include="Assets/Scripts/NavMesh/PathUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugAgentsMover.cs" />
      <Compile Include="Assets/Scripts/NavMesh/NavigationSystem.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Delaunator/DelaunatorDebugger.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/TriangulationSearch.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Pathfinding.cs" />
      <Compile Include="Assets/Scripts/NavMesh/NavigationFileExport.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/RectangularObstacle.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Delaunator/Delaunator.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Delaunator/DelaunatorStatistics.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Constrainautor/ConstrainautorEdgeValidator.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/ObstaclesKdTree.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Obstacle.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/PointsGenerator.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/ObstaclesKdTree.cs" />
      <Compile Include="Assets/Scripts/NavMesh/NavMesh.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Path.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Agent.cs" />
@@ -65,12 +61,11 @@
      <Compile Include="Assets/Scripts/NavMesh/AgentsMover.cs" />
      <Compile Include="Assets/Scripts/NavMesh/TriangulationGridSearch.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Heap.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Delaunator/Triangle.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Constrainautor/BoolSet.cs" />
      <Compile Include="Assets/Scripts/NavMesh/AABB.cs" />
      <Compile Include="Assets/Scripts/NavMesh/ObstacleUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugNavMesh.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/Delaunator/Edge.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/Delaunator/DelaunatorEdge.cs" />
      <None Include="Assets/Scripts/NavMesh/NavigationSystem.Core.asmdef" />
     <Reference Include="UnityEditor.iOS.Extensions.Xcode">
         <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/PlaybackEngines/MacStandaloneSupport/UnityEditor.iOS.Extensions.Xcode.dll</HintPath>

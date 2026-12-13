@@ -21,7 +21,7 @@ namespace TriangulationNavigation
                 navMeshSurface = null;
             }
 
-            List<Triangle> triangles = navMesh.delaunator.GetTriangles();
+            List<DelaunatorTriangle> triangles = navMesh.delaunator.GetTriangles();
 
             List<Vector3> meshVertices = new List<Vector3>();
             List<int> meshTriangles = new List<int>();
@@ -32,7 +32,7 @@ namespace TriangulationNavigation
             {
                 if (navMesh.trianglesWalkability[i] == -1)
                 {
-                    Triangle triangle = triangles[i];
+                    DelaunatorTriangle triangle = triangles[i];
 
                     meshVertices.Add(ToVector3(navMesh.allPoints[triangle.p0]));
                     meshTriangles.Add(meshVertices.Count - 1);
@@ -80,7 +80,7 @@ namespace TriangulationNavigation
                     Gizmos.DrawCube(point, Vector3.one * 0.5f * cubeSizeMultiplier);
                 }
 
-                List<Edge> edges = navMesh.delaunator.GetEdges();
+                List<DelaunatorEdge> edges = navMesh.delaunator.GetEdges();
                 int edgesCount = edges.Count;
                 for (int i = 0; i < edgesCount; i++)
                 {

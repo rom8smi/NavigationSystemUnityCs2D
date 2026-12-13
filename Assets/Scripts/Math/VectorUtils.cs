@@ -367,15 +367,15 @@ namespace GenericCode
         // Based on https://stackoverflow.com/questions/49678042/get-random-point-on-a-unit-circle-circle-at-0-0
         public static Float2 RandomOnUnitCircle(ManualRandom random)
         {
-            float theta = random.next_float() * 2.0f * MathUtils.PI;
+            float theta = random.NextFloat() * 2.0f * MathUtils.PI;
             return new Float2(MathUtils.Cos(theta), MathUtils.Sin(theta));
         }
 
         // Based on https://stackoverflow.com/questions/5837572/generate-a-random-point-within-a-circle-uniformly
         public static Float2 RandomInsideUnitCircle(ManualRandom random)
         {
-            float r = MathUtils.Sqrt(random.next_float(0.0f, 1.0f));
-            float theta = random.next_float(0.0f, 1.0f) * 2.0f * MathUtils.PI;
+            float r = MathUtils.Sqrt(random.NextFloat(0.0f, 1.0f));
+            float theta = random.NextFloat(0.0f, 1.0f) * 2.0f * MathUtils.PI;
 
             float x = r * MathUtils.Cos(theta);
             float y = r * MathUtils.Sin(theta);

@@ -144,8 +144,14 @@ else
     BUILD_CONFIG="Release"
 fi
 
-if [ -z "$HOME" ] && [ -z "$DOTNET_CLI_HOME" ]; then
-    export DOTNET_CLI_HOME="/tmp/dotnet_home"
+export DOTNET_CLI_TELEMETRY_OPTOUT="${DOTNET_CLI_TELEMETRY_OPTOUT:-1}"
+export DOTNET_NOLOGO="${DOTNET_NOLOGO:-1}"
+if [ -z "$HOME" ] || [ ! -w "$HOME" ]; then
+    FALLBACK_HOME="${DOTNET_CLI_HOME:-/tmp/dotnet_home}"
+    export HOME="$FALLBACK_HOME"
+    export DOTNET_CLI_HOME="$FALLBACK_HOME"
+    export XDG_DATA_HOME="${XDG_DATA_HOME:-$FALLBACK_HOME/.local/share}"
+    mkdir -p "$HOME" "$XDG_DATA_HOME"
 fi
 
 DLL_PATH="$SCRIPT_DIR/bin/$BUILD_CONFIG/net10.0/NavigationHeadless.dll"

@@ -534,32 +534,32 @@ namespace DelaunatorSharp
             return dx * dx + dy * dy;
         }
 
-        public List<Triangle> GetTriangles()
+        public List<DelaunatorTriangle> GetTriangles()
         {
-            List<Triangle> resultTriangles = new List<Triangle>();
+            List<DelaunatorTriangle> resultTriangles = new List<DelaunatorTriangle>();
             GetTriangles(resultTriangles);
             return resultTriangles;
         }
 
-        public void GetTriangles(List<Triangle> outTriangles)
+        public void GetTriangles(List<DelaunatorTriangle> outTriangles)
         {
             int trianglesCount = trianglesLen / 3;
             outTriangles.Resize(trianglesCount);
             for (int t = 0; t < trianglesCount; t++)
             {
                 int e0 = 3 * t;
-                outTriangles[t] = new Triangle(t, triangles[e0], triangles[e0 + 1], triangles[e0 + 2]);
+                outTriangles[t] = new DelaunatorTriangle(t, triangles[e0], triangles[e0 + 1], triangles[e0 + 2]);
             }
         }
 
-        public List<Edge> GetEdges()
+        public List<DelaunatorEdge> GetEdges()
         {
-            List<Edge> resultEdges = new List<Edge>();
+            List<DelaunatorEdge> resultEdges = new List<DelaunatorEdge>();
             GetEdges(resultEdges);
             return resultEdges;
         }
 
-        public void GetEdges(List<Edge> outEdges)
+        public void GetEdges(List<DelaunatorEdge> outEdges)
         {
             outEdges.Clear();
             for (int e = 0; e < trianglesLen; e++)
@@ -568,7 +568,7 @@ namespace DelaunatorSharp
                 {
                     int p = triangles[e];
                     int q = triangles[NextHalfedge(e)];
-                    outEdges.Add(new Edge(e, p, q));
+                    outEdges.Add(new DelaunatorEdge(e, p, q));
                 }
             }
         }

@@ -21,47 +21,47 @@ namespace GenericCode
             random_max = 32767.0f;
         }
 
-        public int next_int()
+        public int NextInt()
         {
             seed = seed * 1103515245 + 12345;
             return (int)((uint)(seed / 65536) % 32768);
         }
 
         // min and max - inclusive
-        public int next_int(int min, int max)
+        public int NextInt(int min, int max)
         {
             uint range = (uint)max - (uint)min + 1u;
-            int result = min + (int)((uint)next_int() % range);
+            int result = min + (int)((uint)NextInt() % range);
 
             if (result < min || result > max)
             {
-                Debug.Log("Random::next_int " + result.ToString() + " " + min.ToString() + " " + max.ToString());
+                Debug.Log("Random::NextInt " + result.ToString() + " " + min.ToString() + " " + max.ToString());
             }
 
             return result;
         }
 
-        public float next_float()
+        public float NextFloat()
         {
-            return (float)(next_int()) / random_max;
+            return (float)(NextInt()) / random_max;
         }
 
-        public float next_float(float min, float max)
+        public float NextFloat(float min, float max)
         {
-            return (max - min) * next_float() + min;
+            return (max - min) * NextFloat() + min;
         }
 
-        public ulong get_seed()
+        public ulong GetSeed()
         {
             return seed;
         }
 
-        public void set_seed(ulong p_seed)
+        public void SetSeed(ulong p_seed)
         {
             seed = p_seed;
         }
 
-        public void set_seed_to_current_time(ulong p_seed_offset)
+        public void SetSeedToCurrentTime(ulong p_seed_offset)
         {
             if (use_fixed_time_seed)
             {
@@ -72,7 +72,7 @@ namespace GenericCode
             seed = (ulong)DateTime.UtcNow.Ticks + p_seed_offset;
         }
 
-        public static void set_fixed_time_seed(bool enabled, ulong seed_value)
+        public static void SetFixedTimeSeed(bool enabled, ulong seed_value)
         {
             use_fixed_time_seed = enabled;
             fixed_time_seed_value = seed_value;

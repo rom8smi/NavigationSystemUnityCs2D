@@ -1,6 +1,6 @@
 # 2D Navigation System (Unity C#)
 
-This project contains implementation of the 2D navigation system which can be used for games or other visual 2D simulations. The system includes pathfinding, agents movement along their paths, agents local avoidance and obstacles of any shapes. The navigation system comes in two parts - grid and navigation mesh. The navigation mesh is more advanced and faster. The navigation mesh based system also benefits from fast constrained triangulation calculations when using derived and adapted Delaunator and Constrainautor libraries (see ThirdPartyNotices.md).
+This project contains implementation of the 2D navigation system which can be used for games or other visual 2D simulations. The system includes pathfinding, agents movement along their paths, agents local avoidance and obstacles of any shapes. The navigation system is navigation mesh based and benefits from fast constrained triangulation calculations when using derived and adapted Delaunator and Constrainautor libraries (see ThirdPartyNotices.md).
 
 There is also a C++ version of this project which uses Godot GDExtension. It can be found in https://github.com/rom8smi/NavigationSystemCpp2D.
 
@@ -75,6 +75,32 @@ There are various example scenes set in the project to cover different kind of s
     <img src="Gifs/RandomRotatedObstacles.gif" alt="RandomRotatedObstacles" width="100%">
   </p>
 </details>
+
+## Demo Scene & Menu
+
+Open `Assets/Scenes/Main.unity` to run the interactive demo. The scene is constructed dynamically at runtime by `MainComponent` (`Assets/Scripts/NavMesh/DemoComponents/MainComponent.cs`) with a right-hand menu containing:
+
+- 14 simulation scenes (`BlockedDestination` through `Spiral`, plus `ManualAgentController` and `PathsRendering`)
+- `Pause` / `Resume` simulation toggle
+- `Show Paths` / `Hide Paths` toggle
+- `FileSave` / `FileLoad` scene serialization
+
+## Interactive Controls
+
+- **Select agents**: Left-click or left-drag a selection box
+- **Move selected agents**: Right-click (multiple selected agents arrange into a spread formation)
+- **Camera pan**: Right-drag, middle-drag, or `WASD` (outside `ManualAgentController`)
+- **Camera zoom**: Mouse scroll wheel (anchored to the cursor)
+- **`ManualAgentController` scene**: Arrow keys move the selected/first agent; `Shift+Arrows` or `WASD` move the manual target (commands and pathfinding also update while paused)
+
+## Headless Simulation
+
+Build and run the cross-engine headless benchmark:
+
+```bash
+dotnet build HeadlessSimulation/NavigationHeadless.csproj -c Release
+./HeadlessSimulation/run_headless_simulation.sh --config HeadlessSimulation/configs/all_scenes.json
+```
 
 ## AI Assistance
 

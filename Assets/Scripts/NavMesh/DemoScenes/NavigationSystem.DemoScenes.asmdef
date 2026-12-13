@@ -1,0 +1,19 @@
+{
+    "name": "NavigationSystem.DemoScenes",
+    "rootNamespace": "TriangulationNavigation",
+    "references": [
+        "NavigationSystem.Core",
+        "NavigationSystem.Math",
+        "NavigationSystem.Debug",
+        "NavigationSystem.File"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

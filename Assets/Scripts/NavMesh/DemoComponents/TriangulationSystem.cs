@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using BowyerWatsonTriangulationNamespace;
 using DelaunatorSharp;
 using UnityEngine;
 using GenericCode;
@@ -8,9 +7,8 @@ namespace TriangulationNavigation
 {
     public class TriangulationSystem : MonoBehaviour
     {
-        BowyerWatsonTriangulation bowyerWatsonTriangulation;
         List<Float2> delaunatorPoints;
-        List<DelaunatorSharp.Triangle> delaunatorTriangles;
+        List<DelaunatorSharp.DelaunatorTriangle> delaunatorTriangles;
 
         GizmoDrawer gizmoDrawer;
 
@@ -18,14 +16,7 @@ namespace TriangulationNavigation
         {
             gizmoDrawer = new GizmoDrawer();
 
-            // BowyerWatson();
             Delaunator();
-        }
-
-        void BowyerWatson()
-        {
-            bowyerWatsonTriangulation = new BowyerWatsonTriangulation();
-            bowyerWatsonTriangulation.Triangulate(PointsGenerator.GetRandomPointsInsideCircle(300, 2, 40.0f));
         }
 
         void Delaunator()
@@ -50,7 +41,6 @@ namespace TriangulationNavigation
 
             if (gizmoDrawer != null)
             {
-                gizmoDrawer.DrawBowyerWatson(bowyerWatsonTriangulation);
                 gizmoDrawer.DrawDelaunator(delaunatorPoints, delaunatorTriangles);
             }
         }
