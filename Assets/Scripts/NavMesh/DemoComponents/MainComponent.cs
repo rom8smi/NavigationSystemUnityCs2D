@@ -105,9 +105,12 @@ namespace TriangulationNavigation
         RectTransform speedSliderPanelRect;
         RectTransform speedSliderTrackBgRect;
         RectTransform speedSliderFillAreaRect;
+        RectTransform speedSliderHandleAreaRect;
         RectTransform speedSliderHandleRect;
         Text speedSliderLabel;
         Slider gameSpeedSlider;
+        Texture2D circleKnobTexture;
+        Sprite circleKnobSprite;
         int lastHighlightedSceneIndex;
         bool lastHighlightedPaused;
         bool lastHighlightedControlAgents;
@@ -165,6 +168,17 @@ namespace TriangulationNavigation
             DestroyMeshIfAlive(ref selectionMarksMesh);
             DestroyMeshIfAlive(ref pathLinesMesh);
             DestroyMeshIfAlive(ref pathWaypointsMesh);
+
+            if (circleKnobSprite != null)
+            {
+                Destroy(circleKnobSprite);
+                circleKnobSprite = null;
+            }
+            if (circleKnobTexture != null)
+            {
+                Destroy(circleKnobTexture);
+                circleKnobTexture = null;
+            }
 
             int matCount = createdMaterials.Count;
             for (int i = 0; i < matCount; i++)
@@ -558,11 +572,12 @@ namespace TriangulationNavigation
 
             GameObject handleAreaGo = new GameObject("Handle Slide Area");
             handleAreaGo.transform.SetParent(sliderGo.transform, false);
-            RectTransform handleAreaRect = handleAreaGo.AddComponent<RectTransform>();
-            handleAreaRect.anchorMin = Vector2.zero;
-            handleAreaRect.anchorMax = Vector2.one;
-            handleAreaRect.offsetMin = Vector2.zero;
-            handleAreaRect.offsetMax = Vector2.zero;
+            speedSliderHandleAreaRect = handleAreaGo.AddComponent<RectTransform>();
+            speedSliderHandleAreaRect.anchorMin = new Vector2(0.0f, 0.5f);
+            speedSliderHandleAreaRect.anchorMax = new Vector2(1.0f, 0.5f);
+            speedSliderHandleAreaRect.pivot = new Vector2(0.5f, 0.5f);
+            speedSliderHandleAreaRect.anchoredPosition = Vector2.zero;
+            speedSliderHandleAreaRect.sizeDelta = new Vector2(0.0f, 12.0f);
 
             GameObject handleGo = new GameObject("Handle");
             handleGo.transform.SetParent(handleAreaGo.transform, false);
@@ -571,8 +586,11 @@ namespace TriangulationNavigation
             speedSliderHandleRect.anchorMax = new Vector2(0.5f, 0.5f);
             speedSliderHandleRect.pivot = new Vector2(0.5f, 0.5f);
             speedSliderHandleRect.anchoredPosition = Vector2.zero;
-            speedSliderHandleRect.sizeDelta = new Vector2(12.0f, 12.0f);
+            speedSliderHandleRect.sizeDelta = new Vector2(12.0f, 0.0f);
             Image handleImg = handleGo.AddComponent<Image>();
+            circleKnobSprite = CreateCircleSprite(64);
+            handleImg.sprite = circleKnobSprite;
+            handleImg.preserveAspect = true;
             handleImg.color = new Color(0.2f, 0.35f, 0.55f, 1.0f);
 
             gameSpeedSlider = sliderGo.AddComponent<Slider>();
@@ -588,6 +606,37 @@ namespace TriangulationNavigation
             {
                 SetGameSpeedStep(MathUtils.RoundToInt(val));
             });
+        }
+
+        Sprite CreateCircleSprite(int resolution)
+        {
+            circleKnobTexture = new Texture2D(resolution, resolution, TextureFormat.RGBA32, false);
+            circleKnobTexture.wrapMode = TextureWrapMode.Clamp;
+            circleKnobTexture.filterMode = FilterMode.Bilinear;
+
+            Color[] pixels = new Color[resolution * resolution];
+            float center = 0.5f * (resolution - 1);
+            float radius = 0.5f * resolution - 1.5f;
+
+            for (int y = 0; y < resolution; y++)
+            {
+                float dy = y - center;
+                for (int x = 0; x < resolution; x++)
+                {
+                    float dx = x - center;
+                    float dist = MathUtils.Sqrt(dx * dx + dy * dy);
+                    float alpha = MathUtils.Clamp01((radius - dist) / 1.5f + 0.5f);
+                    pixels[y * resolution + x] = new Color(1.0f, 1.0f, 1.0f, alpha);
+                }
+            }
+
+            circleKnobTexture.SetPixels(pixels);
+            circleKnobTexture.Apply(false, true);
+
+            return Sprite.Create(
+                circleKnobTexture,
+                new Rect(0.0f, 0.0f, resolution, resolution),
+                new Vector2(0.5f, 0.5f));
         }
 
         static float ComputeGameSpeedFromStep(int step)
@@ -768,9 +817,13 @@ namespace TriangulationNavigation
                     {
                         speedSliderFillAreaRect.sizeDelta = new Vector2(0.0f, trackHeight);
                     }
+                    if (speedSliderHandleAreaRect != null)
+                    {
+                        speedSliderHandleAreaRect.sizeDelta = new Vector2(0.0f, knobSize);
+                    }
                     if (speedSliderHandleRect != null)
                     {
-                        speedSliderHandleRect.sizeDelta = new Vector2(knobSize, knobSize);
+                        speedSliderHandleRect.sizeDelta = new Vector2(knobSize, 0.0f);
                     }
                     cursorYTopDown += sliderHeight + gap;
                 }
