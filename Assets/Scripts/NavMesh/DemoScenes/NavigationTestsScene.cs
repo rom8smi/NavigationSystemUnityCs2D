@@ -632,53 +632,53 @@ namespace TriangulationNavigation
             startsPaused = true;
             defaultShowPaths = true;
             hasManualTarget = true;
-            manualTargetPosition = new Float2(-34.0f, -44.2f);
+            manualTargetPosition = new Float2(-34.0f, 44.2f);
 
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(25.9f, 26.8f),
+                center = new Float2(25.9f, -26.8f),
                 size = new Float3Data(16.7f, 2.0f, 13.3f),
                 isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(1.4f, 0.1f),
+                center = new Float2(1.4f, -0.1f),
                 size = new Float3Data(23.3f, 2.0f, 6.7f),
                 isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(-11.8f, -20.0f),
+                center = new Float2(-11.8f, 20.0f),
                 size = new Float3Data(10.0f, 2.0f, 23.3f),
                 isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(28.3f, -19.2f),
+                center = new Float2(28.3f, 19.2f),
                 size = new Float3Data(10.0f, 2.0f, 10.0f),
                 isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(1.2f, 24.1f),
+                center = new Float2(1.2f, -24.1f),
                 size = new Float3Data(10.0f, 2.0f, 23.3f),
                 isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(-25.4f, 23.1f),
+                center = new Float2(-25.4f, -23.1f),
                 size = new Float3Data(10.0f, 2.0f, 10.0f),
                 isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(-28.13f, 12.39f),
+                center = new Float2(-28.13f, -12.39f),
                 size = new Float3Data(10.0f, 2.0f, 10.0f),
                 isVisible = true,
                 isWalkable = false
@@ -687,8 +687,8 @@ namespace TriangulationNavigation
             manualAgentSpawners.Add(new ManualAgentSpawner
             {
                 color = new Float3Data(0.0f, 0.0f, 1.0f),
-                position = new Float2(37.7f, 42.2f),
-                destination = new Float2(-34.0f, -44.2f),
+                position = new Float2(37.7f, -42.2f),
+                destination = new Float2(-34.0f, 44.2f),
                 agentType = 0
             });
         }
@@ -698,46 +698,46 @@ namespace TriangulationNavigation
             startsPaused = true;
             defaultShowPaths = true;
             hasManualTarget = true;
-            manualTargetPosition = new Float2(-34.0f, -44.2f);
+            manualTargetPosition = new Float2(-34.0f, 44.2f);
 
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(25.9f, 26.8f),
+                center = new Float2(25.9f, -26.8f),
                 size = new Float3Data(16.7f, 2.0f, 13.3f),
                 isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(1.4f, 0.1f),
+                center = new Float2(1.4f, -0.1f),
                 size = new Float3Data(23.3f, 2.0f, 6.7f),
                 isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(-11.8f, -20.0f),
+                center = new Float2(-11.8f, 20.0f),
                 size = new Float3Data(10.0f, 2.0f, 23.3f),
                 isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(28.3f, -19.2f),
+                center = new Float2(28.3f, 19.2f),
                 size = new Float3Data(10.0f, 2.0f, 10.0f),
                 isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(1.2f, 24.1f),
+                center = new Float2(1.2f, -24.1f),
                 size = new Float3Data(10.0f, 2.0f, 23.3f),
                 isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
-                center = new Float2(-25.4f, 23.1f),
+                center = new Float2(-25.4f, -23.1f),
                 size = new Float3Data(10.0f, 2.0f, 10.0f),
                 isVisible = true,
                 isWalkable = false
@@ -746,36 +746,36 @@ namespace TriangulationNavigation
             manualAgentSpawners.Add(new ManualAgentSpawner
             {
                 color = new Float3Data(0.0f, 0.0f, 1.0f),
-                position = new Float2(37.7f, 42.2f),
-                destination = new Float2(-34.0f, -44.2f),
+                position = new Float2(37.7f, -42.2f),
+                destination = new Float2(-34.0f, 44.2f),
                 agentType = 0
             });
             manualAgentSpawners.Add(new ManualAgentSpawner
             {
                 color = new Float3Data(0.0f, 0.0f, 1.0f),
-                position = new Float2(-24.4f, 42.2f),
-                destination = new Float2(-34.0f, -44.2f),
+                position = new Float2(-24.4f, -42.2f),
+                destination = new Float2(-34.0f, 44.2f),
                 agentType = 0
             });
             manualAgentSpawners.Add(new ManualAgentSpawner
             {
                 color = new Float3Data(0.0f, 0.0f, 1.0f),
-                position = new Float2(-8.9f, 10.0f),
-                destination = new Float2(-34.0f, -44.2f),
+                position = new Float2(-8.9f, -10.0f),
+                destination = new Float2(-34.0f, 44.2f),
                 agentType = 0
             });
             manualAgentSpawners.Add(new ManualAgentSpawner
             {
                 color = new Float3Data(0.0f, 0.0f, 1.0f),
-                position = new Float2(39.0f, -17.6f),
-                destination = new Float2(-34.0f, -44.2f),
+                position = new Float2(39.0f, 17.6f),
+                destination = new Float2(-34.0f, 44.2f),
                 agentType = 0
             });
             manualAgentSpawners.Add(new ManualAgentSpawner
             {
                 color = new Float3Data(0.0f, 0.0f, 1.0f),
-                position = new Float2(17.4f, 17.6f),
-                destination = new Float2(-34.0f, -44.2f),
+                position = new Float2(17.4f, -17.6f),
+                destination = new Float2(-34.0f, 44.2f),
                 agentType = 0
             });
         }

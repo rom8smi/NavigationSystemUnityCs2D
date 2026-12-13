@@ -11,9 +11,12 @@ namespace TriangulationNavigation
 {
     public class MainComponent : MonoBehaviour
     {
-        const int MENU_BUTTON_COUNT = 18;
+        const int SCENE_BUTTONS_COUNT = 14;
+        const int MENU_BUTTON_COUNT = 20;
         const int BUTTON_PAUSE_TOGGLE = -10;
         const int BUTTON_PATHS_TOGGLE = -11;
+        const int BUTTON_CONTROL_MODE_TOGGLE = -12;
+        const int BUTTON_NAVMESH_TOGGLE = -13;
 
         NavigationSystem navigationSystem;
         NavigationTestsSystem navigationTestsSystem;
@@ -26,7 +29,6 @@ namespace TriangulationNavigation
         Mesh boxMesh;
         Mesh xzQuadMesh;
 
-        Mesh navMeshSurfaceMesh;
         Mesh navMeshWalkableEdgesMesh;
         Mesh navMeshUnwalkableEdgesMesh;
         Mesh selectionMarksMesh;
@@ -34,7 +36,6 @@ namespace TriangulationNavigation
         Mesh pathWaypointsMesh;
 
         Material groundMaterial;
-        Material navMeshSurfaceMaterial;
         Material walkableEdgesMaterial;
         Material unwalkableEdgesMaterial;
         Material selectionMarksMaterial;
@@ -73,7 +74,9 @@ namespace TriangulationNavigation
         bool isBoxSelecting;
         Vector3 selectDragStartScreen;
         bool isPaused;
+        bool controlSelectedAgents;
         bool showPaths;
+        bool showNavMesh;
         bool hasManualTarget;
         Float2 manualTargetPosition;
         float manualControlSpeed;
@@ -94,7 +97,9 @@ namespace TriangulationNavigation
         readonly List<string> buttonDefaultNames = new List<string>();
         int lastHighlightedSceneIndex;
         bool lastHighlightedPaused;
+        bool lastHighlightedControlAgents;
         bool lastHighlightedShowPaths;
+        bool lastHighlightedShowNavMesh;
         bool highlightsInitialized;
 
         void Awake()
@@ -107,7 +112,13 @@ namespace TriangulationNavigation
             maxOrthographicSize = 150.0f;
             panDragThresholdPx = 6.0f;
             manualControlSpeed = 10.0f;
+            controlSelectedAgents = false;
+            showNavMesh = true;
             lastHighlightedSceneIndex = -1;
+            lastHighlightedPaused = false;
+            lastHighlightedControlAgents = false;
+            lastHighlightedShowPaths = false;
+            lastHighlightedShowNavMesh = true;
             highlightsInitialized = false;
 
             colorInstancedMaterials = new Dictionary<int, Material>();
@@ -134,7 +145,6 @@ namespace TriangulationNavigation
                 Destroy(manualTargetObject);
             }
             DestroyMeshIfAlive(ref xzQuadMesh);
-            DestroyMeshIfAlive(ref navMeshSurfaceMesh);
             DestroyMeshIfAlive(ref navMeshWalkableEdgesMesh);
             DestroyMeshIfAlive(ref navMeshUnwalkableEdgesMesh);
             DestroyMeshIfAlive(ref selectionMarksMesh);
@@ -179,17 +189,21 @@ namespace TriangulationNavigation
             mainCamera.transform.position = new Vector3(0.0f, 100.0f, 0.0f);
             mainCamera.transform.rotation = Quaternion.Euler(90.0f, 0.0f, 0.0f);
 
-            Light existingLight = FindAnyObjectByType<Light>();
-            if (existingLight == null)
+            Light dirLight = FindAnyObjectByType<Light>();
+            if (dirLight == null)
             {
                 GameObject lightGo = new GameObject("Directional Light");
-                Light dirLight = lightGo.AddComponent<Light>();
-                dirLight.type = LightType.Directional;
-                dirLight.intensity = 1.0f;
-                dirLight.color = new Color(1.0f, 0.95686275f, 0.8392157f, 1.0f);
-                lightGo.transform.position = new Vector3(-100.0f, 3.0f, 0.0f);
-                lightGo.transform.rotation = Quaternion.Euler(50.0f, -30.0f, 0.0f);
+                dirLight = lightGo.AddComponent<Light>();
             }
+            dirLight.type = LightType.Directional;
+            dirLight.shadows = LightShadows.None;
+            dirLight.intensity = 1.0f;
+            dirLight.color = Color.white;
+            dirLight.transform.position = new Vector3(-100.0f, 3.0f, 0.0f);
+            dirLight.transform.rotation = Quaternion.Euler(45.0f, 0.0f, 0.0f);
+
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.45f, 0.45f, 0.45f, 1.0f);
         }
 
         void SetupMeshesAndMaterials()
@@ -204,7 +218,6 @@ namespace TriangulationNavigation
 
             xzQuadMesh = CreateXzUnitQuadMesh();
 
-            navMeshSurfaceMesh = CreateDynamicMesh("NavMeshSurfaceMesh");
             navMeshWalkableEdgesMesh = CreateDynamicMesh("NavMeshWalkableEdgesMesh");
             navMeshUnwalkableEdgesMesh = CreateDynamicMesh("NavMeshUnwalkableEdgesMesh");
             selectionMarksMesh = CreateDynamicMesh("SelectionMarksMesh");
@@ -212,7 +225,6 @@ namespace TriangulationNavigation
             pathWaypointsMesh = CreateDynamicMesh("PathWaypointsMesh");
 
             groundMaterial = CreateLitMaterial(new Color(0.5f, 0.6f, 0.2f, 1.0f), false);
-            navMeshSurfaceMaterial = CreateTranslucentUnlitMaterial(new Color(0.0f, 0.9f, 1.0f, 0.2f));
             walkableEdgesMaterial = CreateUnlitMaterial(new Color(0.0f, 0.4f, 0.8f, 1.0f));
             unwalkableEdgesMaterial = CreateUnlitMaterial(new Color(0.8f, 0.4f, 0.0f, 1.0f));
             selectionMarksMaterial = CreateUnlitMaterial(new Color(1.0f, 0.95f, 0.1f, 1.0f));
@@ -226,6 +238,8 @@ namespace TriangulationNavigation
             groundFilter.sharedMesh = xzQuadMesh;
             MeshRenderer groundRenderer = groundPlaneObject.AddComponent<MeshRenderer>();
             groundRenderer.sharedMaterial = groundMaterial;
+            groundRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            groundRenderer.receiveShadows = false;
             groundPlaneObject.transform.position = Vector3.zero;
             groundPlaneObject.transform.localScale = new Vector3(100.0f, 1.0f, 100.0f);
 
@@ -234,6 +248,8 @@ namespace TriangulationNavigation
             targetFilter.sharedMesh = capsuleMesh;
             MeshRenderer targetRenderer = manualTargetObject.AddComponent<MeshRenderer>();
             targetRenderer.sharedMaterial = manualTargetMaterial;
+            targetRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            targetRenderer.receiveShadows = false;
             manualTargetObject.transform.localScale = new Vector3(1.2f, 1.0f, 1.2f);
             manualTargetObject.SetActive(false);
         }
@@ -273,6 +289,12 @@ namespace TriangulationNavigation
             Material mat = new Material(shader);
             mat.color = color;
             mat.enableInstancing = instanced;
+            mat.SetFloat("_Glossiness", 0.0f);
+            mat.SetFloat("_Metallic", 0.0f);
+            mat.SetFloat("_SpecularHighlights", 0.0f);
+            mat.SetFloat("_GlossyReflections", 0.0f);
+            mat.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            mat.EnableKeyword("_GLOSSYREFLECTIONS_OFF");
             createdMaterials.Add(mat);
             return mat;
         }
@@ -283,19 +305,6 @@ namespace TriangulationNavigation
             if (shader == null)
             {
                 shader = Shader.Find("Sprites/Default");
-            }
-            Material mat = new Material(shader);
-            mat.color = color;
-            createdMaterials.Add(mat);
-            return mat;
-        }
-
-        Material CreateTranslucentUnlitMaterial(Color color)
-        {
-            Shader shader = Shader.Find("Sprites/Default");
-            if (shader == null)
-            {
-                shader = Shader.Find("Unlit/Color");
             }
             Material mat = new Material(shader);
             mat.color = color;
@@ -414,7 +423,9 @@ namespace TriangulationNavigation
             AddMenuButtonDefinition("ManualAgentController", NavigationTestsSceneIndices.MANUAL_AGENT_CONTROLLER);
             AddMenuButtonDefinition("PathsRendering", NavigationTestsSceneIndices.PATHS_RENDERING);
             AddMenuButtonDefinition("Pause", BUTTON_PAUSE_TOGGLE);
+            AddMenuButtonDefinition("Control: Camera", BUTTON_CONTROL_MODE_TOGGLE);
             AddMenuButtonDefinition("Show Paths", BUTTON_PATHS_TOGGLE);
+            AddMenuButtonDefinition("Hide NavMesh", BUTTON_NAVMESH_TOGGLE);
             AddMenuButtonDefinition("FileSave", NavigationTestsSceneIndices.FILE_SAVE);
             AddMenuButtonDefinition("FileLoad", NavigationTestsSceneIndices.FILE_LOAD);
 
@@ -478,9 +489,19 @@ namespace TriangulationNavigation
                 isPaused = !isPaused;
                 UpdateMenuVisuals();
             }
+            else if (actionId == BUTTON_CONTROL_MODE_TOGGLE)
+            {
+                controlSelectedAgents = !controlSelectedAgents;
+                UpdateMenuVisuals();
+            }
             else if (actionId == BUTTON_PATHS_TOGGLE)
             {
                 showPaths = !showPaths;
+                UpdateMenuVisuals();
+            }
+            else if (actionId == BUTTON_NAVMESH_TOGGLE)
+            {
+                showNavMesh = !showNavMesh;
                 UpdateMenuVisuals();
             }
             else
@@ -509,6 +530,8 @@ namespace TriangulationNavigation
             }
 
             isPaused = navigationTestsSystem.navigationTestsScene.startsPaused;
+            controlSelectedAgents =
+                sceneIndex == NavigationTestsSceneIndices.MANUAL_AGENT_CONTROLLER;
             showPaths = navigationTestsSystem.navigationTestsScene.defaultShowPaths;
             hasManualTarget = navigationTestsSystem.navigationTestsScene.hasManualTarget;
             manualTargetPosition = navigationTestsSystem.navigationTestsScene.manualTargetPosition;
@@ -518,7 +541,7 @@ namespace TriangulationNavigation
                 manualTargetObject.SetActive(hasManualTarget);
                 if (hasManualTarget)
                 {
-                    manualTargetObject.transform.position = new Vector3(manualTargetPosition.x, 1.0f, manualTargetPosition.y);
+                    manualTargetObject.transform.position = SimToWorld(manualTargetPosition, 1.0f);
                 }
             }
 
@@ -533,19 +556,22 @@ namespace TriangulationNavigation
             lastScreenHeight = Screen.height;
 
             float width = lastScreenWidth * 0.2f;
-            float height = lastScreenHeight * 0.036f;
+            float height = lastScreenHeight * 0.034f;
             float gap = lastScreenHeight * 0.004f;
+            float sectionGap = lastScreenHeight * 0.024f;
             float step = height + gap;
 
             int count = buttonRectTransforms.Count;
+            float totalHeight = count * height + (count - 1) * gap + sectionGap;
             float beginX = lastScreenWidth - width;
-            float beginYTopDown = 0.5f * lastScreenHeight - 0.5f * step * count;
+            float beginYTopDown = 0.5f * lastScreenHeight - 0.5f * totalHeight;
             int fontSize = MathUtils.Max(10, MathUtils.RoundToInt(height * 0.5f));
 
             for (int i = 0; i < count; i++)
             {
+                float extraY = i >= SCENE_BUTTONS_COUNT ? sectionGap : 0.0f;
                 RectTransform rect = buttonRectTransforms[i];
-                rect.anchoredPosition = new Vector2(beginX, -(beginYTopDown + i * step));
+                rect.anchoredPosition = new Vector2(beginX, -(beginYTopDown + i * step + extraY));
                 rect.sizeDelta = new Vector2(width, height);
                 buttonTexts[i].fontSize = fontSize;
             }
@@ -557,7 +583,9 @@ namespace TriangulationNavigation
             if (highlightsInitialized &&
                 lastHighlightedSceneIndex == currentScene &&
                 lastHighlightedPaused == isPaused &&
-                lastHighlightedShowPaths == showPaths)
+                lastHighlightedControlAgents == controlSelectedAgents &&
+                lastHighlightedShowPaths == showPaths &&
+                lastHighlightedShowNavMesh == showNavMesh)
             {
                 return;
             }
@@ -565,7 +593,9 @@ namespace TriangulationNavigation
             Color defaultColor = new Color(0.8f, 0.8f, 0.8f, 1.0f);
             Color activeSceneColor = new Color(0.65f, 0.82f, 1.0f, 1.0f);
             Color pausedColor = new Color(0.95f, 0.72f, 0.4f, 1.0f);
+            Color controlAgentsColor = new Color(0.82f, 0.72f, 0.98f, 1.0f);
             Color pathsOnColor = new Color(0.62f, 0.9f, 0.72f, 1.0f);
+            Color navMeshOnColor = new Color(0.62f, 0.88f, 0.92f, 1.0f);
 
             int count = buttonSceneIds.Count;
             for (int i = 0; i < count; i++)
@@ -576,10 +606,20 @@ namespace TriangulationNavigation
                     buttonImages[i].color = isPaused ? pausedColor : defaultColor;
                     buttonTexts[i].text = isPaused ? "Resume" : "Pause";
                 }
+                else if (id == BUTTON_CONTROL_MODE_TOGGLE)
+                {
+                    buttonImages[i].color = controlSelectedAgents ? controlAgentsColor : defaultColor;
+                    buttonTexts[i].text = controlSelectedAgents ? "Control: Agents" : "Control: Camera";
+                }
                 else if (id == BUTTON_PATHS_TOGGLE)
                 {
                     buttonImages[i].color = showPaths ? pathsOnColor : defaultColor;
                     buttonTexts[i].text = showPaths ? "Hide Paths" : "Show Paths";
+                }
+                else if (id == BUTTON_NAVMESH_TOGGLE)
+                {
+                    buttonImages[i].color = showNavMesh ? navMeshOnColor : defaultColor;
+                    buttonTexts[i].text = showNavMesh ? "Hide NavMesh" : "Show NavMesh";
                 }
                 else if (id == currentScene)
                 {
@@ -593,7 +633,9 @@ namespace TriangulationNavigation
 
             lastHighlightedSceneIndex = currentScene;
             lastHighlightedPaused = isPaused;
+            lastHighlightedControlAgents = controlSelectedAgents;
             lastHighlightedShowPaths = showPaths;
+            lastHighlightedShowNavMesh = showNavMesh;
             highlightsInitialized = true;
         }
 
@@ -610,11 +652,26 @@ namespace TriangulationNavigation
             return false;
         }
 
-        Float2 ScreenToWorldXz(Vector3 screenPos)
+        Vector3 SimToWorld(Float2 simPos, float y)
+        {
+            return new Vector3(simPos.x, y, -simPos.y);
+        }
+
+        Float2 WorldToSim(Vector3 worldPos)
+        {
+            return new Float2(worldPos.x, -worldPos.z);
+        }
+
+        Vector3 ScreenToUnityWorldXz(Vector3 screenPos)
         {
             float distanceToPlane = mainCamera.transform.position.y;
             Vector3 world = mainCamera.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, distanceToPlane));
-            return new Float2(world.x, world.z);
+            return new Vector3(world.x, 0.0f, world.z);
+        }
+
+        Float2 ScreenToSimXz(Vector3 screenPos)
+        {
+            return WorldToSim(ScreenToUnityWorldXz(screenPos));
         }
 
         void Update()
@@ -627,10 +684,8 @@ namespace TriangulationNavigation
             UpdateFps(Time.unscaledDeltaTime);
 
             bool pointerOverUI = IsPointerOverMenuUI(Input.mousePosition);
-            bool isManualAgentScene =
-                navigationTestsSystem.currentSceneIndex == NavigationTestsSceneIndices.MANUAL_AGENT_CONTROLLER;
 
-            UpdateCameraControls(pointerOverUI, isManualAgentScene, Time.deltaTime);
+            UpdateCameraControls(pointerOverUI, Time.deltaTime);
 
             if (!isPaused)
             {
@@ -648,7 +703,7 @@ namespace TriangulationNavigation
                 navigationSystem.navMeshUpdated = false;
             }
 
-            UpdateInteractionControls(pointerOverUI, isManualAgentScene, Time.deltaTime);
+            UpdateInteractionControls(pointerOverUI, Time.deltaTime);
             RenderWorldObjects();
         }
 
@@ -665,22 +720,22 @@ namespace TriangulationNavigation
             }
         }
 
-        void UpdateCameraControls(bool pointerOverUI, bool isManualAgentScene, float dt)
+        void UpdateCameraControls(bool pointerOverUI, float dt)
         {
             float scrollDelta = Input.mouseScrollDelta.y;
             if (!pointerOverUI && (scrollDelta > 0.001f || scrollDelta < -0.001f))
             {
-                Float2 worldBefore = ScreenToWorldXz(Input.mousePosition);
+                Vector3 worldBefore = ScreenToUnityWorldXz(Input.mousePosition);
                 float factor = 1.0f - scrollDelta * 0.12f;
                 float newSize = MathUtils.Clamp(mainCamera.orthographicSize * factor, minOrthographicSize, maxOrthographicSize);
                 if (MathUtils.Abs(newSize - mainCamera.orthographicSize) > 0.0001f)
                 {
                     mainCamera.orthographicSize = newSize;
-                    Float2 worldAfter = ScreenToWorldXz(Input.mousePosition);
-                    Float2 shift = worldBefore - worldAfter;
+                    Vector3 worldAfter = ScreenToUnityWorldXz(Input.mousePosition);
+                    Vector3 shift = worldBefore - worldAfter;
                     Vector3 pos = mainCamera.transform.position;
                     pos.x += shift.x;
-                    pos.z += shift.y;
+                    pos.z += shift.z;
                     mainCamera.transform.position = pos;
                 }
             }
@@ -695,12 +750,12 @@ namespace TriangulationNavigation
             }
             if (Input.GetMouseButton(2) && isMiddlePanning)
             {
-                Float2 prevWorld = ScreenToWorldXz(lastPanScreen);
-                Float2 curWorld = ScreenToWorldXz(Input.mousePosition);
-                Float2 diff = prevWorld - curWorld;
+                Vector3 prevWorld = ScreenToUnityWorldXz(lastPanScreen);
+                Vector3 curWorld = ScreenToUnityWorldXz(Input.mousePosition);
+                Vector3 diff = prevWorld - curWorld;
                 Vector3 pos = mainCamera.transform.position;
                 pos.x += diff.x;
-                pos.z += diff.y;
+                pos.z += diff.z;
                 mainCamera.transform.position = pos;
                 lastPanScreen = Input.mousePosition;
             }
@@ -734,12 +789,12 @@ namespace TriangulationNavigation
                 }
                 else
                 {
-                    Float2 prevWorld = ScreenToWorldXz(lastPanScreen);
-                    Float2 curWorld = ScreenToWorldXz(Input.mousePosition);
-                    Float2 diff = prevWorld - curWorld;
+                    Vector3 prevWorld = ScreenToUnityWorldXz(lastPanScreen);
+                    Vector3 curWorld = ScreenToUnityWorldXz(Input.mousePosition);
+                    Vector3 diff = prevWorld - curWorld;
                     Vector3 pos = mainCamera.transform.position;
                     pos.x += diff.x;
-                    pos.z += diff.y;
+                    pos.z += diff.z;
                     mainCamera.transform.position = pos;
                     lastPanScreen = Input.mousePosition;
                 }
@@ -749,24 +804,24 @@ namespace TriangulationNavigation
                 isRightPanning = false;
             }
 
-            // WASD camera pan outside ManualAgentController scene
-            if (!isManualAgentScene)
+            // WASD / Arrow keyboard pan when controlling camera
+            if (!controlSelectedAgents)
             {
                 float panX = 0.0f;
                 float panZ = 0.0f;
-                if (Input.GetKey(KeyCode.A))
+                if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow))
                 {
                     panX -= 1.0f;
                 }
-                if (Input.GetKey(KeyCode.D))
+                if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow))
                 {
                     panX += 1.0f;
                 }
-                if (Input.GetKey(KeyCode.W))
+                if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow))
                 {
                     panZ += 1.0f;
                 }
-                if (Input.GetKey(KeyCode.S))
+                if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow))
                 {
                     panZ -= 1.0f;
                 }
@@ -782,7 +837,7 @@ namespace TriangulationNavigation
             }
         }
 
-        void UpdateInteractionControls(bool pointerOverUI, bool isManualAgentScene, float dt)
+        void UpdateInteractionControls(bool pointerOverUI, float dt)
         {
             if (Input.GetMouseButtonDown(0))
             {
@@ -833,12 +888,12 @@ namespace TriangulationNavigation
             {
                 if (!rightStartedOverUI && !pointerOverUI && !rmbDraggedThisPress && selectedAgents.Count > 0)
                 {
-                    Float2 worldDest = ScreenToWorldXz(Input.mousePosition);
+                    Float2 worldDest = ScreenToSimXz(Input.mousePosition);
                     MoveSelectedAgents(worldDest);
                 }
             }
 
-            if (isManualAgentScene)
+            if (controlSelectedAgents)
             {
                 UpdateManualAgentControls(dt);
             }
@@ -847,7 +902,7 @@ namespace TriangulationNavigation
         void SelectAgentByClick(Vector3 screenPos)
         {
             selectedAgents.Clear();
-            Float2 worldClick = ScreenToWorldXz(screenPos);
+            Float2 worldClick = ScreenToSimXz(screenPos);
 
             int agentsCount = navigationSystem.agents.Count;
             int bestAgent = -1;
@@ -892,7 +947,7 @@ namespace TriangulationNavigation
                 if (!navigationSystem.agentTypes[typeIdx].isStatic)
                 {
                     Float2 pos = navigationSystem.agentPositions[i];
-                    Vector3 screenPos = mainCamera.WorldToScreenPoint(new Vector3(pos.x, 0.0f, pos.y));
+                    Vector3 screenPos = mainCamera.WorldToScreenPoint(SimToWorld(pos, 0.0f));
                     if (screenPos.x >= minX && screenPos.x <= maxX &&
                         screenPos.y >= minY && screenPos.y <= maxY)
                     {
@@ -984,11 +1039,25 @@ namespace TriangulationNavigation
             }
             else
             {
-                tempTargetIndices.Add(0);
+                int firstDynamic = -1;
+                for (int i = 0; i < agentsCount; i++)
+                {
+                    int typeIdx = navigationSystem.agents[i].agentTypeIndex;
+                    if (!navigationSystem.agentTypes[typeIdx].isStatic)
+                    {
+                        firstDynamic = i;
+                        break;
+                    }
+                }
+                if (firstDynamic == -1)
+                {
+                    return;
+                }
+                tempTargetIndices.Add(firstDynamic);
             }
 
             float arrowX = 0.0f;
-            float arrowZ = 0.0f;
+            float arrowY = 0.0f;
             if (Input.GetKey(KeyCode.LeftArrow))
             {
                 arrowX -= 1.0f;
@@ -999,15 +1068,15 @@ namespace TriangulationNavigation
             }
             if (Input.GetKey(KeyCode.UpArrow))
             {
-                arrowZ += 1.0f;
+                arrowY -= 1.0f;
             }
             if (Input.GetKey(KeyCode.DownArrow))
             {
-                arrowZ -= 1.0f;
+                arrowY += 1.0f;
             }
 
             float wasdX = 0.0f;
-            float wasdZ = 0.0f;
+            float wasdY = 0.0f;
             if (Input.GetKey(KeyCode.A))
             {
                 wasdX -= 1.0f;
@@ -1018,19 +1087,19 @@ namespace TriangulationNavigation
             }
             if (Input.GetKey(KeyCode.W))
             {
-                wasdZ += 1.0f;
+                wasdY -= 1.0f;
             }
             if (Input.GetKey(KeyCode.S))
             {
-                wasdZ -= 1.0f;
+                wasdY += 1.0f;
             }
 
             bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             int targetCount = tempTargetIndices.Count;
 
-            if (!shiftHeld && (arrowX != 0.0f || arrowZ != 0.0f))
+            if (!shiftHeld && (arrowX != 0.0f || arrowY != 0.0f))
             {
-                Float2 moveDelta = new Float2(arrowX, arrowZ) * (manualControlSpeed * dt);
+                Float2 moveDelta = new Float2(arrowX, arrowY) * (manualControlSpeed * dt);
                 for (int i = 0; i < targetCount; i++)
                 {
                     int idx = tempTargetIndices[i];
@@ -1047,25 +1116,45 @@ namespace TriangulationNavigation
             }
 
             float targetX = wasdX;
-            float targetZ = wasdZ;
+            float targetY = wasdY;
             if (shiftHeld)
             {
                 targetX += arrowX;
-                targetZ += arrowZ;
+                targetY += arrowY;
             }
 
-            if (hasManualTarget && (targetX != 0.0f || targetZ != 0.0f))
+            if (targetX != 0.0f || targetY != 0.0f)
             {
-                manualTargetPosition += new Float2(targetX, targetZ) * (manualControlSpeed * dt);
-                for (int i = 0; i < targetCount; i++)
+                Float2 targetDelta = new Float2(targetX, targetY) * (manualControlSpeed * dt);
+                if (hasManualTarget)
                 {
-                    int idx = tempTargetIndices[i];
-                    if (idx >= 0 && idx < agentsCount)
+                    manualTargetPosition += targetDelta;
+                    for (int i = 0; i < targetCount; i++)
                     {
-                        int typeIdx = navigationSystem.agents[idx].agentTypeIndex;
-                        if (!navigationSystem.agentTypes[typeIdx].isStatic)
+                        int idx = tempTargetIndices[i];
+                        if (idx >= 0 && idx < agentsCount)
                         {
-                            navigationSystem.SetDestinationInstant(idx, manualTargetPosition);
+                            int typeIdx = navigationSystem.agents[idx].agentTypeIndex;
+                            if (!navigationSystem.agentTypes[typeIdx].isStatic)
+                            {
+                                navigationSystem.SetDestinationInstant(idx, manualTargetPosition);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < targetCount; i++)
+                    {
+                        int idx = tempTargetIndices[i];
+                        if (idx >= 0 && idx < agentsCount)
+                        {
+                            int typeIdx = navigationSystem.agents[idx].agentTypeIndex;
+                            if (!navigationSystem.agentTypes[typeIdx].isStatic)
+                            {
+                                Float2 newDest = navigationSystem.agents[idx].destination + targetDelta;
+                                navigationSystem.SetDestinationInstant(idx, newDest);
+                            }
                         }
                     }
                 }
@@ -1103,44 +1192,8 @@ namespace TriangulationNavigation
         {
             NavMesh navMesh = navigationSystem.navMesh;
 
-            // 1. Walkable surface triangles
-            tempVertices.Clear();
-            tempTriangles.Clear();
-            tempNormals.Clear();
-
-            int allTrianglesCount = navMesh.allTriangles.Count;
-            for (int i = 0; i < allTrianglesCount; i++)
-            {
-                if (navMesh.trianglesWalkability[i] == -1)
-                {
-                    DelaunatorTriangle tri = navMesh.allTriangles[i];
-                    Float2 p0 = navMesh.allPoints[tri.p0];
-                    Float2 p1 = navMesh.allPoints[tri.p1];
-                    Float2 p2 = navMesh.allPoints[tri.p2];
-
-                    int vBase = tempVertices.Count;
-                    tempVertices.Add(new Vector3(p0.x, 0.02f, p0.y));
-                    tempVertices.Add(new Vector3(p1.x, 0.02f, p1.y));
-                    tempVertices.Add(new Vector3(p2.x, 0.02f, p2.y));
-                    tempTriangles.Add(vBase);
-                    tempTriangles.Add(vBase + 1);
-                    tempTriangles.Add(vBase + 2);
-                    tempNormals.Add(Vector3.up);
-                    tempNormals.Add(Vector3.up);
-                    tempNormals.Add(Vector3.up);
-                }
-            }
-
-            navMeshSurfaceMesh.Clear();
-            navMeshSurfaceMesh.SetVertices(tempVertices);
-            navMeshSurfaceMesh.SetTriangles(tempTriangles, 0);
-            navMeshSurfaceMesh.SetNormals(tempNormals);
-
-            // 2. Walkable edges ribbon mesh
-            BuildEdgeRibbonMesh(navMesh, true, 0.05f, 0.16f, navMeshWalkableEdgesMesh);
-
-            // 3. Unwalkable edges ribbon mesh
-            BuildEdgeRibbonMesh(navMesh, false, 0.10f, 0.18f, navMeshUnwalkableEdgesMesh);
+            BuildEdgeRibbonMesh(navMesh, true, 0.05f, 0.2f, navMeshWalkableEdgesMesh);
+            BuildEdgeRibbonMesh(navMesh, false, 0.10f, 0.2f, navMeshUnwalkableEdgesMesh);
         }
 
         void BuildEdgeRibbonMesh(NavMesh navMesh, bool wantWalkable, float yOffset, float width, Mesh targetMesh)
@@ -1155,7 +1208,10 @@ namespace TriangulationNavigation
                 DelaunatorEdge edge = navMesh.allEdges[i];
                 if (navMesh.edgesWalkability[edge.index] == wantWalkable)
                 {
-                    AppendRibbonQuad(navMesh.allPoints[edge.p], navMesh.allPoints[edge.q], yOffset, width);
+                    AppendRibbonQuad(
+                        SimToWorld(navMesh.allPoints[edge.p], yOffset),
+                        SimToWorld(navMesh.allPoints[edge.q], yOffset),
+                        width);
                 }
             }
 
@@ -1165,22 +1221,23 @@ namespace TriangulationNavigation
             targetMesh.SetNormals(tempNormals);
         }
 
-        void AppendRibbonQuad(Float2 a, Float2 b, float yOffset, float width)
+        void AppendRibbonQuad(Vector3 a, Vector3 b, float width)
         {
-            Float2 diff = b - a;
-            float len = diff.Length();
+            float dx = b.x - a.x;
+            float dz = b.z - a.z;
+            float len = MathUtils.Sqrt(dx * dx + dz * dz);
             if (len < 0.0001f)
             {
                 return;
             }
 
-            Float2 perp = new Float2(-diff.y, diff.x) * (0.5f * width / len);
+            Vector3 perp = new Vector3(-dz, 0.0f, dx) * (0.5f * width / len);
             int vBase = tempVertices.Count;
 
-            tempVertices.Add(new Vector3(a.x - perp.x, yOffset, a.y - perp.y));
-            tempVertices.Add(new Vector3(a.x + perp.x, yOffset, a.y + perp.y));
-            tempVertices.Add(new Vector3(b.x + perp.x, yOffset, b.y + perp.y));
-            tempVertices.Add(new Vector3(b.x - perp.x, yOffset, b.y - perp.y));
+            tempVertices.Add(a - perp);
+            tempVertices.Add(a + perp);
+            tempVertices.Add(b + perp);
+            tempVertices.Add(b - perp);
 
             tempTriangles.Add(vBase);
             tempTriangles.Add(vBase + 1);
@@ -1195,15 +1252,15 @@ namespace TriangulationNavigation
             tempNormals.Add(Vector3.up);
         }
 
-        void AppendSquareQuad(Float2 center, float yOffset, float size)
+        void AppendSquareQuad(Vector3 center, float size)
         {
             float half = 0.5f * size;
             int vBase = tempVertices.Count;
 
-            tempVertices.Add(new Vector3(center.x - half, yOffset, center.y - half));
-            tempVertices.Add(new Vector3(center.x - half, yOffset, center.y + half));
-            tempVertices.Add(new Vector3(center.x + half, yOffset, center.y + half));
-            tempVertices.Add(new Vector3(center.x + half, yOffset, center.y - half));
+            tempVertices.Add(new Vector3(center.x - half, center.y, center.z - half));
+            tempVertices.Add(new Vector3(center.x - half, center.y, center.z + half));
+            tempVertices.Add(new Vector3(center.x + half, center.y, center.z + half));
+            tempVertices.Add(new Vector3(center.x + half, center.y, center.z - half));
 
             tempTriangles.Add(vBase);
             tempTriangles.Add(vBase + 1);
@@ -1222,21 +1279,20 @@ namespace TriangulationNavigation
         {
             if (manualTargetObject != null && hasManualTarget)
             {
-                manualTargetObject.transform.position = new Vector3(manualTargetPosition.x, 1.0f, manualTargetPosition.y);
+                manualTargetObject.transform.position = SimToWorld(manualTargetPosition, 1.0f);
             }
 
-            // Draw NavMesh surface & edges
-            if (navMeshSurfaceMesh.vertexCount > 0)
+            // Draw NavMesh edges
+            if (showNavMesh)
             {
-                Graphics.DrawMesh(navMeshSurfaceMesh, Matrix4x4.identity, navMeshSurfaceMaterial, 0);
-            }
-            if (navMeshWalkableEdgesMesh.vertexCount > 0)
-            {
-                Graphics.DrawMesh(navMeshWalkableEdgesMesh, Matrix4x4.identity, walkableEdgesMaterial, 0);
-            }
-            if (navMeshUnwalkableEdgesMesh.vertexCount > 0)
-            {
-                Graphics.DrawMesh(navMeshUnwalkableEdgesMesh, Matrix4x4.identity, unwalkableEdgesMaterial, 0);
+                if (navMeshWalkableEdgesMesh.vertexCount > 0)
+                {
+                    Graphics.DrawMesh(navMeshWalkableEdgesMesh, Matrix4x4.identity, walkableEdgesMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
+                }
+                if (navMeshUnwalkableEdgesMesh.vertexCount > 0)
+                {
+                    Graphics.DrawMesh(navMeshUnwalkableEdgesMesh, Matrix4x4.identity, unwalkableEdgesMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
+                }
             }
 
             // Draw Obstacles (GPU-instanced batches)
@@ -1248,16 +1304,16 @@ namespace TriangulationNavigation
                 for (int i = 0; i < obstaclesCount; i++)
                 {
                     VisibleObstacleData obs = visibleObstacles[i];
-                    Quaternion rot = Quaternion.Euler(0.0f, obs.rotation * MathUtils.Rad2Deg(), 0.0f);
+                    Quaternion rot = Quaternion.Euler(0.0f, -obs.rotation * MathUtils.Rad2Deg(), 0.0f);
                     instancedMatrixBuffer[batchCount] = Matrix4x4.TRS(
-                        new Vector3(obs.center.x, 1.0f, obs.center.y),
+                        SimToWorld(obs.center, 1.0f),
                         rot,
                         new Vector3(obs.size.x, obs.size.y, obs.size.z));
                     batchCount++;
 
                     if (batchCount == 1023 || i == obstaclesCount - 1)
                     {
-                        Graphics.DrawMeshInstanced(boxMesh, 0, defaultObstacleMaterial, instancedMatrixBuffer, batchCount);
+                        Graphics.DrawMeshInstanced(boxMesh, 0, defaultObstacleMaterial, instancedMatrixBuffer, batchCount, null, ShadowCastingMode.Off, false);
                         batchCount = 0;
                     }
                 }
@@ -1293,7 +1349,7 @@ namespace TriangulationNavigation
                     : new Vector3(diameter, 1.0f, diameter);
 
                 Float2 pos = navigationSystem.agentPositions[i];
-                list.Add(Matrix4x4.TRS(new Vector3(pos.x, 1.0f, pos.y), Quaternion.identity, scale));
+                list.Add(Matrix4x4.TRS(SimToWorld(pos, 1.0f), Quaternion.identity, scale));
             }
 
             activeKeyCount = activeColorKeys.Count;
@@ -1317,7 +1373,7 @@ namespace TriangulationNavigation
                         {
                             instancedMatrixBuffer[j] = list[offset + j];
                         }
-                        Graphics.DrawMeshInstanced(capsuleMesh, 0, mat, instancedMatrixBuffer, chunk);
+                        Graphics.DrawMeshInstanced(capsuleMesh, 0, mat, instancedMatrixBuffer, chunk, null, ShadowCastingMode.Off, false);
                         offset += chunk;
                     }
                 }
@@ -1335,7 +1391,7 @@ namespace TriangulationNavigation
                 {
                     int typeIdx = navigationSystem.agents[idx].agentTypeIndex;
                     float diameter = navigationSystem.agentTypes[typeIdx].radius * 2.8f;
-                    AppendSquareQuad(navigationSystem.agentPositions[idx], 0.25f, diameter);
+                    AppendSquareQuad(SimToWorld(navigationSystem.agentPositions[idx], 0.25f), diameter);
                 }
             }
             selectionMarksMesh.Clear();
@@ -1344,7 +1400,7 @@ namespace TriangulationNavigation
                 selectionMarksMesh.SetVertices(tempVertices);
                 selectionMarksMesh.SetTriangles(tempTriangles, 0);
                 selectionMarksMesh.SetNormals(tempNormals);
-                Graphics.DrawMesh(selectionMarksMesh, Matrix4x4.identity, selectionMarksMaterial, 0);
+                Graphics.DrawMesh(selectionMarksMesh, Matrix4x4.identity, selectionMarksMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
             }
 
             // Draw agent paths + waypoints
@@ -1384,11 +1440,11 @@ namespace TriangulationNavigation
                     int idx = tempPathAgentIndices[i];
                     Agent agent = navigationSystem.agents[idx];
                     int wpCount = agent.waypoints.Count;
-                    Float2 prev = navigationSystem.agentPositions[idx];
+                    Vector3 prev = SimToWorld(navigationSystem.agentPositions[idx], 0.30f);
                     for (int w = agent.currentWaypointIndex; w < wpCount; w++)
                     {
-                        Float2 cur = agent.waypoints[w];
-                        AppendRibbonQuad(prev, cur, 0.30f, 0.25f);
+                        Vector3 cur = SimToWorld(agent.waypoints[w], 0.30f);
+                        AppendRibbonQuad(prev, cur, 0.25f);
                         prev = cur;
                     }
                 }
@@ -1397,7 +1453,7 @@ namespace TriangulationNavigation
                     pathLinesMesh.SetVertices(tempVertices);
                     pathLinesMesh.SetTriangles(tempTriangles, 0);
                     pathLinesMesh.SetNormals(tempNormals);
-                    Graphics.DrawMesh(pathLinesMesh, Matrix4x4.identity, pathLinesMaterial, 0);
+                    Graphics.DrawMesh(pathLinesMesh, Matrix4x4.identity, pathLinesMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
                 }
 
                 tempVertices.Clear();
@@ -1410,7 +1466,7 @@ namespace TriangulationNavigation
                     int wpCount = agent.waypoints.Count;
                     for (int w = agent.currentWaypointIndex; w < wpCount; w++)
                     {
-                        AppendSquareQuad(agent.waypoints[w], 0.32f, 0.65f);
+                        AppendSquareQuad(SimToWorld(agent.waypoints[w], 0.32f), 0.65f);
                     }
                 }
                 if (tempVertices.Count > 0)
@@ -1418,7 +1474,7 @@ namespace TriangulationNavigation
                     pathWaypointsMesh.SetVertices(tempVertices);
                     pathWaypointsMesh.SetTriangles(tempTriangles, 0);
                     pathWaypointsMesh.SetNormals(tempNormals);
-                    Graphics.DrawMesh(pathWaypointsMesh, Matrix4x4.identity, pathWaypointsMaterial, 0);
+                    Graphics.DrawMesh(pathWaypointsMesh, Matrix4x4.identity, pathWaypointsMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
                 }
             }
         }
