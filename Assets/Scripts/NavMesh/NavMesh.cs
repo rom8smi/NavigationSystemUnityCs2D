@@ -1472,7 +1472,7 @@ namespace Rts
                 int constraintEdgesCount = constraintEdges.Count;
                 anyEdgesAdded = false;
                 anyEdgesAddedCount++;
-                PositionsKd constrainedEdgeCenters = new PositionsKd(2);
+                List<Float2> constrainedEdgeCenters = new List<Float2>();
                 List<float> constrainedEdgeRadii = new List<float>();
                 List<bool> affectedSegments = new List<bool>();
                 constrainedEdgeCenters.Resize(constraintEdgesCount);
@@ -1493,7 +1493,7 @@ namespace Rts
                     Float2 center = (newPoints[p] + newPoints[q]) * 0.5f;
                     float radius = (center - newPoints[p]).Length();
 
-                    constrainedEdgeCenters.SetFloat2(i, center);
+                    constrainedEdgeCenters[i] = center;
                     constrainedEdgeRadii[i] = radius;
                     affectedSegments[i] = false;
 
@@ -1504,7 +1504,7 @@ namespace Rts
                 }
 
                 KdTree constrainedEdgeCentersKdTree = new KdTree();
-                constrainedEdgeCentersKdTree.MakeFromPositions(constrainedEdgeCenters);
+                constrainedEdgeCentersKdTree.MakeFromPoints2D(constrainedEdgeCenters);
 
                 List<int> neighbours = new List<int>();
 
@@ -1515,7 +1515,7 @@ namespace Rts
                         float searchDistance = constrainedEdgeMaxRadius + constrainedEdgeRadii[i] + 6.0f * epsilon;
 
                         neighbours.Clear();
-                        constrainedEdgeCentersKdTree.FindNearestsBall(constrainedEdgeCenters.GetFloat2(i), searchDistance, neighbours);
+                        constrainedEdgeCentersKdTree.FindNearestsBall(constrainedEdgeCenters[i], searchDistance, neighbours);
                         int neighboursCount = neighbours.Count;
 
                         for (int j = 0; j < neighboursCount; j++)

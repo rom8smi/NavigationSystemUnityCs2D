@@ -41,11 +41,6 @@ namespace Rts
             queryBuffer2.Add(0.0f);
         }
 
-        public void MakeFromPositions(PositionsKd positions)
-        {
-            MakeFromCoordinates(positions.coordinates, positions.dimensions);
-        }
-
         public void MakeFromPoints2D(List<Float2> points)
         {
             int pointsCount = points.Count;

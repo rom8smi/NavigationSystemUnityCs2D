@@ -5,14 +5,14 @@ namespace Rts
     public class ObstaclesKdTree
     {
         public KdTree kdTree;
-        public PositionsKd centers;
+        public List<Float2> centers;
         public List<int> centerNeighbours;
         float largestCornersDistance;
 
         public ObstaclesKdTree()
         {
             kdTree = new KdTree();
-            centers = new PositionsKd(2);
+            centers = new List<Float2>();
             centerNeighbours = new List<int>();
         }
 
@@ -26,11 +26,11 @@ namespace Rts
             for (int i = 0; i < obstaclesCount; i++)
             {
                 Float2 center = obstacles[i].center;
-                centers.SetFloat2(i, center);
+                centers[i] = center;
                 largestCornersDistance = MathUtils.Max(largestCornersDistance, obstacles[i].largestCornerDistance);
             }
 
-            kdTree.MakeFromPositions(centers);
+            kdTree.MakeFromPoints2D(centers);
         }
 
         public bool Intersects(Obstacle obstacle, List<Obstacle> obstacles)
