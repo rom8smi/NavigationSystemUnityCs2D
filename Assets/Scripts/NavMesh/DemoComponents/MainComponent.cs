@@ -13,6 +13,11 @@ namespace TriangulationNavigation
     {
         const int SCENE_BUTTONS_COUNT = 14;
         const int MENU_BUTTON_COUNT = 20;
+        const int SLIDER_AFTER_BUTTON_INDEX = 14;
+        const int GAME_SPEED_MIN_STEP = 0;
+        const int GAME_SPEED_MAX_STEP = 14;
+        const int GAME_SPEED_DEFAULT_STEP = 7;
+        const float GAME_SPEED_MIN_VALUE = 0.1f;
         const int BUTTON_PAUSE_TOGGLE = -10;
         const int BUTTON_PATHS_TOGGLE = -11;
         const int BUTTON_CONTROL_MODE_TOGGLE = -12;
@@ -77,6 +82,8 @@ namespace TriangulationNavigation
         bool controlSelectedAgents;
         bool showPaths;
         bool showNavMesh;
+        int gameSpeedStep;
+        float gameSpeed;
         bool hasManualTarget;
         Float2 manualTargetPosition;
         float manualControlSpeed;
@@ -95,6 +102,12 @@ namespace TriangulationNavigation
         readonly List<Text> buttonTexts = new List<Text>();
         readonly List<int> buttonSceneIds = new List<int>();
         readonly List<string> buttonDefaultNames = new List<string>();
+        RectTransform speedSliderPanelRect;
+        RectTransform speedSliderTrackBgRect;
+        RectTransform speedSliderFillAreaRect;
+        RectTransform speedSliderHandleRect;
+        Text speedSliderLabel;
+        Slider gameSpeedSlider;
         int lastHighlightedSceneIndex;
         bool lastHighlightedPaused;
         bool lastHighlightedControlAgents;
@@ -114,6 +127,8 @@ namespace TriangulationNavigation
             manualControlSpeed = 10.0f;
             controlSelectedAgents = false;
             showNavMesh = true;
+            gameSpeedStep = GAME_SPEED_DEFAULT_STEP;
+            gameSpeed = ComputeGameSpeedFromStep(gameSpeedStep);
             lastHighlightedSceneIndex = -1;
             lastHighlightedPaused = false;
             lastHighlightedControlAgents = false;
@@ -472,7 +487,158 @@ namespace TriangulationNavigation
                 buttonTexts.Add(txt);
             }
 
+            CreateGameSpeedSliderUI(canvasGo.transform, uiFont);
+
             UpdateMenuLayout();
+        }
+
+        void CreateGameSpeedSliderUI(Transform parent, Font uiFont)
+        {
+            GameObject panelGo = new GameObject("GameSpeedSliderPanel");
+            panelGo.transform.SetParent(parent, false);
+            speedSliderPanelRect = panelGo.AddComponent<RectTransform>();
+            speedSliderPanelRect.anchorMin = new Vector2(0.0f, 1.0f);
+            speedSliderPanelRect.anchorMax = new Vector2(0.0f, 1.0f);
+            speedSliderPanelRect.pivot = new Vector2(0.0f, 1.0f);
+
+            Image panelBg = panelGo.AddComponent<Image>();
+            panelBg.color = new Color(0.8f, 0.8f, 0.8f, 1.0f);
+
+            GameObject labelGo = new GameObject("SpeedLabel");
+            labelGo.transform.SetParent(panelGo.transform, false);
+            RectTransform labelRect = labelGo.AddComponent<RectTransform>();
+            labelRect.anchorMin = new Vector2(0.0f, 0.5f);
+            labelRect.anchorMax = new Vector2(1.0f, 1.0f);
+            labelRect.offsetMin = Vector2.zero;
+            labelRect.offsetMax = Vector2.zero;
+
+            speedSliderLabel = labelGo.AddComponent<Text>();
+            speedSliderLabel.font = uiFont;
+            speedSliderLabel.color = Color.black;
+            speedSliderLabel.alignment = TextAnchor.MiddleCenter;
+            speedSliderLabel.raycastTarget = false;
+            speedSliderLabel.text = FormatGameSpeedLabel(gameSpeedStep, gameSpeed);
+
+            GameObject sliderGo = new GameObject("SpeedSlider");
+            sliderGo.transform.SetParent(panelGo.transform, false);
+            RectTransform sliderRect = sliderGo.AddComponent<RectTransform>();
+            sliderRect.anchorMin = new Vector2(0.06f, 0.0f);
+            sliderRect.anchorMax = new Vector2(0.94f, 0.5f);
+            sliderRect.offsetMin = Vector2.zero;
+            sliderRect.offsetMax = Vector2.zero;
+
+            GameObject trackBgGo = new GameObject("Background");
+            trackBgGo.transform.SetParent(sliderGo.transform, false);
+            speedSliderTrackBgRect = trackBgGo.AddComponent<RectTransform>();
+            speedSliderTrackBgRect.anchorMin = new Vector2(0.0f, 0.5f);
+            speedSliderTrackBgRect.anchorMax = new Vector2(1.0f, 0.5f);
+            speedSliderTrackBgRect.pivot = new Vector2(0.5f, 0.5f);
+            speedSliderTrackBgRect.anchoredPosition = Vector2.zero;
+            speedSliderTrackBgRect.sizeDelta = new Vector2(0.0f, 4.0f);
+            Image trackBgImg = trackBgGo.AddComponent<Image>();
+            trackBgImg.color = new Color(0.45f, 0.45f, 0.45f, 1.0f);
+
+            GameObject fillAreaGo = new GameObject("Fill Area");
+            fillAreaGo.transform.SetParent(sliderGo.transform, false);
+            speedSliderFillAreaRect = fillAreaGo.AddComponent<RectTransform>();
+            speedSliderFillAreaRect.anchorMin = new Vector2(0.0f, 0.5f);
+            speedSliderFillAreaRect.anchorMax = new Vector2(1.0f, 0.5f);
+            speedSliderFillAreaRect.pivot = new Vector2(0.5f, 0.5f);
+            speedSliderFillAreaRect.anchoredPosition = Vector2.zero;
+            speedSliderFillAreaRect.sizeDelta = new Vector2(0.0f, 4.0f);
+
+            GameObject fillGo = new GameObject("Fill");
+            fillGo.transform.SetParent(fillAreaGo.transform, false);
+            RectTransform fillRect = fillGo.AddComponent<RectTransform>();
+            fillRect.anchorMin = Vector2.zero;
+            fillRect.anchorMax = new Vector2(0.0f, 1.0f);
+            fillRect.sizeDelta = Vector2.zero;
+            Image fillImg = fillGo.AddComponent<Image>();
+            fillImg.color = new Color(0.35f, 0.62f, 0.92f, 1.0f);
+
+            GameObject handleAreaGo = new GameObject("Handle Slide Area");
+            handleAreaGo.transform.SetParent(sliderGo.transform, false);
+            RectTransform handleAreaRect = handleAreaGo.AddComponent<RectTransform>();
+            handleAreaRect.anchorMin = Vector2.zero;
+            handleAreaRect.anchorMax = Vector2.one;
+            handleAreaRect.offsetMin = Vector2.zero;
+            handleAreaRect.offsetMax = Vector2.zero;
+
+            GameObject handleGo = new GameObject("Handle");
+            handleGo.transform.SetParent(handleAreaGo.transform, false);
+            speedSliderHandleRect = handleGo.AddComponent<RectTransform>();
+            speedSliderHandleRect.anchorMin = new Vector2(0.5f, 0.5f);
+            speedSliderHandleRect.anchorMax = new Vector2(0.5f, 0.5f);
+            speedSliderHandleRect.pivot = new Vector2(0.5f, 0.5f);
+            speedSliderHandleRect.anchoredPosition = Vector2.zero;
+            speedSliderHandleRect.sizeDelta = new Vector2(12.0f, 12.0f);
+            Image handleImg = handleGo.AddComponent<Image>();
+            handleImg.color = new Color(0.2f, 0.35f, 0.55f, 1.0f);
+
+            gameSpeedSlider = sliderGo.AddComponent<Slider>();
+            gameSpeedSlider.fillRect = fillRect;
+            gameSpeedSlider.handleRect = speedSliderHandleRect;
+            gameSpeedSlider.targetGraphic = handleImg;
+            gameSpeedSlider.direction = Slider.Direction.LeftToRight;
+            gameSpeedSlider.minValue = GAME_SPEED_MIN_STEP;
+            gameSpeedSlider.maxValue = GAME_SPEED_MAX_STEP;
+            gameSpeedSlider.wholeNumbers = true;
+            gameSpeedSlider.SetValueWithoutNotify(gameSpeedStep);
+            gameSpeedSlider.onValueChanged.AddListener(delegate(float val)
+            {
+                SetGameSpeedStep(MathUtils.RoundToInt(val));
+            });
+        }
+
+        static float ComputeGameSpeedFromStep(int step)
+        {
+            float[] speeds = new float[]
+            {
+                0.1f, 0.15f, 0.2f, 0.25f, 0.35f, 0.5f, 0.75f,
+                1.0f,
+                1.5f, 2.0f, 3.0f, 4.0f, 5.0f, 7.5f, 10.0f
+            };
+            int clamped = MathUtils.Clamp(step, GAME_SPEED_MIN_STEP, GAME_SPEED_MAX_STEP);
+            return speeds[clamped];
+        }
+
+        static string FormatGameSpeedLabel(int step, float speed)
+        {
+            string[] labels = new string[]
+            {
+                "Speed: 0.1x",
+                "Speed: 0.15x",
+                "Speed: 0.2x",
+                "Speed: 0.25x",
+                "Speed: 0.35x",
+                "Speed: 0.5x",
+                "Speed: 0.75x",
+                "Speed: 1.0x",
+                "Speed: 1.5x",
+                "Speed: 2.0x",
+                "Speed: 3.0x",
+                "Speed: 4.0x",
+                "Speed: 5.0x",
+                "Speed: 7.5x",
+                "Speed: 10.0x"
+            };
+            int clamped = MathUtils.Clamp(step, GAME_SPEED_MIN_STEP, GAME_SPEED_MAX_STEP);
+            return labels[clamped];
+        }
+
+        void SetGameSpeedStep(int step)
+        {
+            int clamped = MathUtils.Clamp(step, GAME_SPEED_MIN_STEP, GAME_SPEED_MAX_STEP);
+            gameSpeedStep = clamped;
+            gameSpeed = ComputeGameSpeedFromStep(clamped);
+            if (speedSliderLabel != null)
+            {
+                speedSliderLabel.text = FormatGameSpeedLabel(gameSpeedStep, gameSpeed);
+            }
+            if (gameSpeedSlider != null && MathUtils.RoundToInt(gameSpeedSlider.value) != gameSpeedStep)
+            {
+                gameSpeedSlider.SetValueWithoutNotify(gameSpeedStep);
+            }
         }
 
         void AddMenuButtonDefinition(string label, int actionId)
@@ -559,24 +725,55 @@ namespace TriangulationNavigation
             lastScreenHeight = Screen.height;
 
             float width = lastScreenWidth * 0.2f;
-            float height = lastScreenHeight * 0.034f;
+            float height = lastScreenHeight * 0.032f;
             float gap = lastScreenHeight * 0.004f;
-            float sectionGap = lastScreenHeight * 0.024f;
-            float step = height + gap;
+            float sectionGap = lastScreenHeight * 0.020f;
+            float sliderHeight = lastScreenHeight * 0.052f;
 
             int count = buttonRectTransforms.Count;
-            float totalHeight = count * height + (count - 1) * gap + sectionGap;
+            float totalHeight = count * height + count * gap + sectionGap + sliderHeight;
             float beginX = lastScreenWidth - width;
-            float beginYTopDown = 0.5f * lastScreenHeight - 0.5f * totalHeight;
+            float cursorYTopDown = 0.5f * lastScreenHeight - 0.5f * totalHeight;
             int fontSize = MathUtils.Max(10, MathUtils.RoundToInt(height * 0.5f));
 
             for (int i = 0; i < count; i++)
             {
-                float extraY = i >= SCENE_BUTTONS_COUNT ? sectionGap : 0.0f;
+                if (i == SCENE_BUTTONS_COUNT)
+                {
+                    cursorYTopDown += sectionGap;
+                }
+
                 RectTransform rect = buttonRectTransforms[i];
-                rect.anchoredPosition = new Vector2(beginX, -(beginYTopDown + i * step + extraY));
+                rect.anchoredPosition = new Vector2(beginX, -cursorYTopDown);
                 rect.sizeDelta = new Vector2(width, height);
                 buttonTexts[i].fontSize = fontSize;
+
+                cursorYTopDown += height + gap;
+
+                if (i == SLIDER_AFTER_BUTTON_INDEX && speedSliderPanelRect != null)
+                {
+                    speedSliderPanelRect.anchoredPosition = new Vector2(beginX, -cursorYTopDown);
+                    speedSliderPanelRect.sizeDelta = new Vector2(width, sliderHeight);
+                    if (speedSliderLabel != null)
+                    {
+                        speedSliderLabel.fontSize = fontSize;
+                    }
+                    float trackHeight = MathUtils.Max(4.0f, 0.14f * sliderHeight);
+                    float knobSize = MathUtils.Max(12.0f, 0.36f * sliderHeight);
+                    if (speedSliderTrackBgRect != null)
+                    {
+                        speedSliderTrackBgRect.sizeDelta = new Vector2(0.0f, trackHeight);
+                    }
+                    if (speedSliderFillAreaRect != null)
+                    {
+                        speedSliderFillAreaRect.sizeDelta = new Vector2(0.0f, trackHeight);
+                    }
+                    if (speedSliderHandleRect != null)
+                    {
+                        speedSliderHandleRect.sizeDelta = new Vector2(knobSize, knobSize);
+                    }
+                    cursorYTopDown += sliderHeight + gap;
+                }
             }
         }
 
@@ -652,6 +849,11 @@ namespace TriangulationNavigation
                     return true;
                 }
             }
+            if (speedSliderPanelRect != null &&
+                RectTransformUtility.RectangleContainsScreenPoint(speedSliderPanelRect, screenPos, mainCamera))
+            {
+                return true;
+            }
             return false;
         }
 
@@ -688,15 +890,44 @@ namespace TriangulationNavigation
 
             bool pointerOverUI = IsPointerOverMenuUI(Input.mousePosition);
 
+            if (speedSliderPanelRect != null &&
+                RectTransformUtility.RectangleContainsScreenPoint(speedSliderPanelRect, Input.mousePosition, mainCamera))
+            {
+                float wheelDelta = Input.mouseScrollDelta.y;
+                if (wheelDelta > 0.001f || wheelDelta < -0.001f)
+                {
+                    int deltaStep = wheelDelta > 0.0f ? 1 : -1;
+                    SetGameSpeedStep(gameSpeedStep + deltaStep);
+                }
+            }
+
             UpdateCameraControls(pointerOverUI, Time.deltaTime);
 
             if (!isPaused)
             {
-                navigationSystem.Update(Time.deltaTime);
-                navigationTestsSystem.Process(navigationSystem, Time.deltaTime);
-                if (navigationTestsSystem.hadAgentRemovals)
+                float effectiveSpeed = MathUtils.Max(GAME_SPEED_MIN_VALUE, gameSpeed);
+                int substeps = 1;
+                if (effectiveSpeed > 1.0f)
                 {
-                    RemapSelectedAgents(navigationTestsSystem.lastAgentRemovalsNewIndices);
+                    substeps = MathUtils.Floor(effectiveSpeed);
+                    if (effectiveSpeed > (float)substeps)
+                    {
+                        substeps++;
+                    }
+                    if (substeps > 16)
+                    {
+                        substeps = 16;
+                    }
+                }
+                float stepDelta = (Time.deltaTime * effectiveSpeed) / (float)substeps;
+                for (int s = 0; s < substeps; s++)
+                {
+                    navigationSystem.Update(stepDelta);
+                    navigationTestsSystem.Process(navigationSystem, stepDelta);
+                    if (navigationTestsSystem.hadAgentRemovals)
+                    {
+                        RemapSelectedAgents(navigationTestsSystem.lastAgentRemovalsNewIndices);
+                    }
                 }
             }
 
@@ -1279,6 +1510,33 @@ namespace TriangulationNavigation
             tempNormals.Add(Vector3.up);
         }
 
+        void AppendCircleDisc(Vector3 center, float diameter, int segments)
+        {
+            float radius = 0.5f * diameter;
+            int vCenter = tempVertices.Count;
+
+            tempVertices.Add(center);
+            tempNormals.Add(Vector3.up);
+
+            for (int i = 0; i < segments; i++)
+            {
+                float angle = 2.0f * MathUtils.PI * (float)i / (float)segments;
+                tempVertices.Add(new Vector3(
+                    center.x + radius * MathUtils.Cos(angle),
+                    center.y,
+                    center.z + radius * MathUtils.Sin(angle)));
+                tempNormals.Add(Vector3.up);
+            }
+
+            for (int i = 0; i < segments; i++)
+            {
+                int next = (i + 1) % segments;
+                tempTriangles.Add(vCenter);
+                tempTriangles.Add(vCenter + 1 + next);
+                tempTriangles.Add(vCenter + 1 + i);
+            }
+        }
+
         void RenderWorldObjects()
         {
             if (manualTargetObject != null && hasManualTarget)
@@ -1395,7 +1653,7 @@ namespace TriangulationNavigation
                 {
                     int typeIdx = navigationSystem.agents[idx].agentTypeIndex;
                     float diameter = navigationSystem.agentTypes[typeIdx].radius * 2.8f;
-                    AppendSquareQuad(SimToWorld(navigationSystem.agentPositions[idx], 0.25f), diameter);
+                    AppendCircleDisc(SimToWorld(navigationSystem.agentPositions[idx], 0.25f), diameter, 24);
                 }
             }
             selectionMarksMesh.Clear();
