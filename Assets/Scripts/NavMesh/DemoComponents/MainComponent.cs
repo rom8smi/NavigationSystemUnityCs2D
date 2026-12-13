@@ -373,10 +373,13 @@ namespace TriangulationNavigation
 
             GameObject canvasGo = new GameObject("MainCanvas");
             uiCanvas = canvasGo.AddComponent<Canvas>();
-            uiCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            uiCanvas.renderMode = RenderMode.ScreenSpaceCamera;
+            uiCanvas.worldCamera = mainCamera;
+            uiCanvas.planeDistance = 1.0f;
             uiCanvas.sortingOrder = 10;
             CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            scaler.scaleFactor = 1.0f;
             canvasGo.AddComponent<GraphicRaycaster>();
 
             // FPS Counter (top-left)
@@ -644,7 +647,7 @@ namespace TriangulationNavigation
             int count = buttonRectTransforms.Count;
             for (int i = 0; i < count; i++)
             {
-                if (RectTransformUtility.RectangleContainsScreenPoint(buttonRectTransforms[i], screenPos))
+                if (RectTransformUtility.RectangleContainsScreenPoint(buttonRectTransforms[i], screenPos, mainCamera))
                 {
                     return true;
                 }
@@ -863,8 +866,9 @@ namespace TriangulationNavigation
                     float maxX = MathUtils.Max(selectDragStartScreen.x, Input.mousePosition.x);
                     float minY = MathUtils.Min(selectDragStartScreen.y, Input.mousePosition.y);
                     float maxY = MathUtils.Max(selectDragStartScreen.y, Input.mousePosition.y);
-                    selectionRectTransform.anchoredPosition = new Vector2(minX, minY);
-                    selectionRectTransform.sizeDelta = new Vector2(maxX - minX, maxY - minY);
+                    float invScale = uiCanvas.scaleFactor > 0.0001f ? (1.0f / uiCanvas.scaleFactor) : 1.0f;
+                    selectionRectTransform.anchoredPosition = new Vector2(minX * invScale, minY * invScale);
+                    selectionRectTransform.sizeDelta = new Vector2((maxX - minX) * invScale, (maxY - minY) * invScale);
                     selectionRectImage.gameObject.SetActive(true);
                 }
             }
