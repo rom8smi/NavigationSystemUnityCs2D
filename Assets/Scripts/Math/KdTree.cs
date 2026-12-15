@@ -115,7 +115,7 @@ namespace Rts
                 nodes.Capacity = requiredNodesCapacity;
             }
 
-            BuildNode(coordinates, 0, size - 1);
+            BuildNode(coordinates, 0, size - 1, 0);
         }
 
         public int FindWidestAxis(List<float> coordinates, int startIndex, int endIndex)
@@ -259,11 +259,11 @@ namespace Rts
             }
         }
 
-        public int BuildNode(List<float> coordinates, int startIndex, int endIndex)
+        public int BuildNode(List<float> coordinates, int startIndex, int endIndex, int depth)
         {
             int count = endIndex - startIndex + 1;
 
-            if (count <= leafSize)
+            if (count <= leafSize || depth >= 63)
             {
                 int leafStart = leafIndices.Count;
 
@@ -329,8 +329,8 @@ namespace Rts
                 count = 0
             });
 
-            BuildNode(coordinates, startIndex, mid);
-            int rightChildIndex = BuildNode(coordinates, mid + 1, endIndex);
+            BuildNode(coordinates, startIndex, mid, depth + 1);
+            int rightChildIndex = BuildNode(coordinates, mid + 1, endIndex, depth + 1);
             KdTreeNode node = nodes[nodeIndex];
             node.startOrRightChild = rightChildIndex;
             nodes[nodeIndex] = node;
@@ -376,9 +376,19 @@ namespace Rts
             int nodeIndex = 0;
             float currentMinimumSquaredDistance = 0.0f;
             bool hasNode = true;
+            int nodesCount = nodes.Count;
+            int maxIterations = nodesCount * 2 + 16;
+            int iterations = 0;
 
             while (hasNode)
             {
+                if (iterations >= maxIterations || nodeIndex < 0 || nodeIndex >= nodesCount)
+                {
+                    Debug.Log("KdTree.FindNearestWithMaxIndex traversal loop limit reached");
+                    break;
+                }
+                iterations++;
+
                 if (currentMinimumSquaredDistance >= bestSquaredDistance)
                 {
                     if (stackSize > 0)
@@ -499,9 +509,16 @@ namespace Rts
 
                         if (squaredPlaneDistance < bestSquaredDistance)
                         {
-                            stackNodes[stackSize] = farChild;
-                            stackSquaredPlaneDistances[stackSize] = squaredPlaneDistance;
-                            stackSize++;
+                            if (stackSize < stackNodes.Length)
+                            {
+                                stackNodes[stackSize] = farChild;
+                                stackSquaredPlaneDistances[stackSize] = squaredPlaneDistance;
+                                stackSize++;
+                            }
+                            else
+                            {
+                                Debug.Log("KdTree.FindNearestWithMaxIndex traversal stack limit reached");
+                            }
                         }
 
                         nodeIndex = nearChild;
@@ -551,9 +568,19 @@ namespace Rts
             int nodeIndex = 0;
             float currentMinimumSquaredDistance = 0.0f;
             bool hasNode = true;
+            int nodesCount = nodes.Count;
+            int maxIterations = nodesCount * 2 + 16;
+            int iterations = 0;
 
             while (hasNode)
             {
+                if (iterations >= maxIterations || nodeIndex < 0 || nodeIndex >= nodesCount)
+                {
+                    Debug.Log("KdTree.FindNearestsK traversal loop limit reached");
+                    break;
+                }
+                iterations++;
+
                 int currentBestCount = bestSquaredDistances.Count;
                 if (currentBestCount == k && currentMinimumSquaredDistance >= bestSquaredDistances[k - 1])
                 {
@@ -660,9 +687,16 @@ namespace Rts
                         int updatedCount = bestSquaredDistances.Count;
                         if (updatedCount < k || squaredPlaneDistance < bestSquaredDistances[k - 1])
                         {
-                            stackNodes[stackSize] = farChild;
-                            stackSquaredPlaneDistances[stackSize] = squaredPlaneDistance;
-                            stackSize++;
+                            if (stackSize < stackNodes.Length)
+                            {
+                                stackNodes[stackSize] = farChild;
+                                stackSquaredPlaneDistances[stackSize] = squaredPlaneDistance;
+                                stackSize++;
+                            }
+                            else
+                            {
+                                Debug.Log("KdTree.FindNearestsK traversal stack limit reached");
+                            }
                         }
 
                         nodeIndex = nearChild;
@@ -738,9 +772,19 @@ namespace Rts
             int stackSize = 0;
             int nodeIndex = 0;
             bool hasNode = true;
+            int nodesCount = nodes.Count;
+            int maxIterations = nodesCount * 2 + 16;
+            int iterations = 0;
 
             while (hasNode)
             {
+                if (iterations >= maxIterations || nodeIndex < 0 || nodeIndex >= nodesCount)
+                {
+                    Debug.Log("KdTree.FindNearestsBallInner traversal loop limit reached");
+                    break;
+                }
+                iterations++;
+
                 KdTreeNode node = nodes[nodeIndex];
                 if (node.count > 0)
                 {
@@ -842,8 +886,15 @@ namespace Rts
 
                     if (squaredPlaneDistance <= radiusSquared)
                     {
-                        stackNodes[stackSize] = farChild;
-                        stackSize++;
+                        if (stackSize < stackNodes.Length)
+                        {
+                            stackNodes[stackSize] = farChild;
+                            stackSize++;
+                        }
+                        else
+                        {
+                            Debug.Log("KdTree.FindNearestsBallInner traversal stack limit reached");
+                        }
                     }
 
                     nodeIndex = nearChild;

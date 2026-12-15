@@ -1935,9 +1935,17 @@ namespace Rts
             int triangleToVisit = FindTriangleForPoint(a1);
 
             Float2 lastIntersection = a1;
+            int maxSteps = trianglesWalkability.Count + 1;
+            int steps = 0;
 
             while (triangleToVisit != -1)
             {
+                if (steps >= maxSteps)
+                {
+                    Debug.Log("NavMesh CanPointsBeReachedInStraightLine loop limit reached");
+                    break;
+                }
+                steps++;
                 int triangle = triangleToVisit;
                 visitedTriangles[triangle] = true;
                 reusableCurrentlyVisitedTriangles.Add(triangle);

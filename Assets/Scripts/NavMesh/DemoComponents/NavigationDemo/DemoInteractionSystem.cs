@@ -233,7 +233,7 @@ namespace Rts
 
             float spacing = maxRadius * 2.4f;
             int gridCols = 1;
-            while (gridCols * gridCols < selectedCount)
+            while (gridCols < selectedCount && (long)gridCols * (long)gridCols < (long)selectedCount)
             {
                 gridCols++;
             }

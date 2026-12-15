@@ -13,6 +13,13 @@
 - Route math functions (`Sqrt`, `Pow`, `Sin`, `Cos`, `Atan2`, `Fmod`, `Abs`, `Floor`, `RoundToInt`) through `MathUtils` instead of calling `System.Math` or `UnityEngine.Mathf` directly outside `MathUtils`.
 - Avoid mutating caller `List<T>` parameters in-place unless explicitly documented; copy into a new `List<T>(source)` before in-place modification (e.g., `ObstacleUtils.Create`).
 
+## Infinite-Loop Prevention
+
+- Never introduce unbounded `while`, `do ... while`, or `while (true)` loops unless termination is trivially guaranteed by a single monotonic index strictly advancing toward a fixed bound every iteration.
+- Every `while` or `do ... while` loop traversing graphs, heaps, trees, linked lists, spatial hash chains, mesh/geometry structures, or convergence/search steps must track an explicit iteration counter capped by a relaxed, problem-size-derived upper bound (e.g., `agentsCount`, `nodesCount * 4 + 64`, `halfedgesCount * 4 + 64`) and break/return early with a `Debug.Log` warning if exceeded.
+- Never double or square signed `int` values in loop conditions (e.g., `targetBuckets *= 2` or `gridCols * gridCols < count`) without an explicit upper cap to prevent signed integer overflow from causing an infinite loop.
+- Explicitly bound fixed-size traversal stacks and recursion depth (e.g., cap tree build depth to match stack capacity and check `stackSize < capacity` before pushing).
+
 ## Copy-Paste Portability & Engine Isolation
 
 - Maintain 1-to-1 file, method, parameter order, and control-flow structure with `NavigationSystemCpp2D` so code can be ported between C# and C++ with minimal mechanical edits.

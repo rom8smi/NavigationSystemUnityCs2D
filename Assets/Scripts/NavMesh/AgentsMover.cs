@@ -103,8 +103,10 @@ namespace Rts
                 return;
             }
 
+            const int maxBuckets = 1 << 24;
+            int targetMinimumBuckets = agentsCount > (maxBuckets / 2) ? maxBuckets : agentsCount * 2;
             int targetBuckets = 256;
-            while (targetBuckets < agentsCount * 2)
+            while (targetBuckets < targetMinimumBuckets && targetBuckets < maxBuckets)
             {
                 targetBuckets = targetBuckets * 2;
             }
@@ -287,9 +289,16 @@ namespace Rts
                             int targetCellY = cellY + dy;
                             int bucket = HashGridCell(targetCellX, targetCellY, gridBucketMask);
                             int neighbour = gridCellHeads[bucket];
+                            int chainSteps = 0;
 
                             while (neighbour != -1)
                             {
+                                if (chainSteps >= agentsCount || neighbour < 0 || neighbour >= agentsCount)
+                                {
+                                    Debug.Log("AgentsMover spatial grid chain limit reached");
+                                    break;
+                                }
+                                chainSteps++;
                                 if (neighbour != i &&
                                     gridAgentCellX[neighbour] == targetCellX &&
                                     gridAgentCellY[neighbour] == targetCellY)

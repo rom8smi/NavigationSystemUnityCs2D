@@ -469,9 +469,17 @@ namespace Rts
             int v = del.triangles[start];
             int inc = PrevEdge(start);
             int adj = del.halfedges[inc];
+            int maxSteps = del.halfedges.Count + 1;
+            int steps = 0;
 
             while (adj != -1 && adj != start)
             {
+                if (steps >= maxSteps)
+                {
+                    Debug.Log("Constrainautor UpdateVert loop limit reached");
+                    break;
+                }
+                steps++;
                 inc = PrevEdge(adj);
                 adj = del.halfedges[inc];
             }

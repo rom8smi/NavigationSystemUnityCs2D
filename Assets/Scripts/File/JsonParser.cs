@@ -133,6 +133,7 @@ namespace Rts
 
             while (pos < text.Length)
             {
+                int previousPos = pos;
                 int elemIndex = -1;
                 if (!ParseValue(text, ref pos, doc, out elemIndex, out outError))
                 {
@@ -155,6 +156,12 @@ namespace Rts
                 else
                 {
                     outError = "Expected ',' or ']' in array at position " + pos.ToString();
+                    return false;
+                }
+
+                if (pos <= previousPos)
+                {
+                    outError = "JSON parser made no progress";
                     return false;
                 }
             }
@@ -190,6 +197,7 @@ namespace Rts
 
             while (pos < text.Length)
             {
+                int previousPos = pos;
                 SkipWhitespace(text, ref pos);
                 string key = "";
                 if (!ParseStringLiteral(text, ref pos, out key, out outError))
@@ -229,6 +237,12 @@ namespace Rts
                 else
                 {
                     outError = "Expected ',' or '}' in object at position " + pos.ToString();
+                    return false;
+                }
+
+                if (pos <= previousPos)
+                {
+                    outError = "JSON parser made no progress";
                     return false;
                 }
             }

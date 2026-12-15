@@ -271,8 +271,18 @@ namespace Rts
                 int e = start;
                 int q = hullNext[e];
 
+                int hullSteps = 0;
+                int maxHullSteps = n + 1;
+
                 while (!Orient(x, y, coords[2 * e], coords[2 * e + 1], coords[2 * q], coords[2 * q + 1]))
                 {
+                    if (hullSteps >= maxHullSteps)
+                    {
+                        Debug.Log("Delaunator hull search loop limit reached");
+                        e = int.MaxValue;
+                        break;
+                    }
+                    hullSteps++;
                     e = q;
                     if (e == start)
                     {
@@ -296,9 +306,20 @@ namespace Rts
                 // walk forward through the hull, adding more triangles and flipping recursively
                 int next = hullNext[e];
                 q = hullNext[next];
+                int forwardSteps = 0;
+                int maxForwardSteps = n + 1;
 
                 while (Orient(x, y, coords[2 * next], coords[2 * next + 1], coords[2 * q], coords[2 * q + 1]))
                 {
+                    if (forwardSteps >= maxForwardSteps || q == next)
+                    {
+                        if (forwardSteps >= maxForwardSteps)
+                        {
+                            Debug.Log("Delaunator forward hull walk loop limit reached");
+                        }
+                        break;
+                    }
+                    forwardSteps++;
                     t = AddTriangle(next, i, q, hullTri[i], -1, hullTri[next]);
                     hullTri[i] = Legalize(t + 2);
                     hullNext[next] = next; // mark as removed
@@ -312,9 +333,20 @@ namespace Rts
                 if (e == start)
                 {
                     q = hullPrev[e];
+                    int backwardSteps = 0;
+                    int maxBackwardSteps = n + 1;
 
                     while (Orient(x, y, coords[2 * q], coords[2 * q + 1], coords[2 * e], coords[2 * e + 1]))
                     {
+                        if (backwardSteps >= maxBackwardSteps || q == e)
+                        {
+                            if (backwardSteps >= maxBackwardSteps)
+                            {
+                                Debug.Log("Delaunator backward hull walk loop limit reached");
+                            }
+                            break;
+                        }
+                        backwardSteps++;
                         t = AddTriangle(q, i, e, -1, hullTri[e], hullTri[q]);
                         Legalize(t + 2);
                         hullTri[q] = t;
@@ -353,11 +385,20 @@ namespace Rts
         int Legalize(int a)
         {
             int i = 0;
-            int ar;
+            int ar = a - a % 3 + (a + 2) % 3;
+            int legalizeSteps = 0;
+            int maxLegalizeSteps = halfedges.Count * 4 + 64;
 
             // recursion eliminated with a fixed-size stack
             while (true)
             {
+                if (legalizeSteps >= maxLegalizeSteps)
+                {
+                    Debug.Log("Delaunator Legalize loop limit reached");
+                    break;
+                }
+                legalizeSteps++;
+
                 int b = halfedges[a];
 
                 /* if the pair of triangles doesn't satisfy the Delaunay condition
@@ -411,8 +452,16 @@ namespace Rts
                     if (hbl == -1)
                     {
                         int e = hullStart;
+                        int hullFixSteps = 0;
+                        int maxHullFixSteps = hullPrev.Count + 1;
                         do
                         {
+                            if (hullFixSteps >= maxHullFixSteps)
+                            {
+                                Debug.Log("Delaunator Legalize hull fix loop limit reached");
+                                break;
+                            }
+                            hullFixSteps++;
                             if (hullTri[e] == bl)
                             {
                                 hullTri[e] = a;

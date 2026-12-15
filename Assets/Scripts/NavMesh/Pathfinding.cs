@@ -431,8 +431,18 @@ namespace Rts
 
                 openSet.Add(startNode, nodes);
 
+                int maxAstarIterations = nodes.Count * 4 + 64;
+                int astarIterations = 0;
+
                 while (openSet.count > 0)
                 {
+                    if (astarIterations >= maxAstarIterations)
+                    {
+                        Debug.Log("Pathfinding A* loop limit reached");
+                        break;
+                    }
+                    astarIterations++;
+
                     int currentNode = openSet.RemoveFirst(nodes);
 
                     node = nodes[currentNode];
@@ -591,9 +601,18 @@ namespace Rts
         {
             int currentNode = endNode;
             Float2 waypointPosition;
+            int nodesCount = nodes.Count;
+            int maxSteps = nodesCount + 1;
+            int steps = 0;
 
             while (currentNode != startNode)
             {
+                if (currentNode < 0 || currentNode >= nodesCount || steps >= maxSteps)
+                {
+                    Debug.Log("Pathfinding RetracePath loop limit or invalid parent reached");
+                    break;
+                }
+                steps++;
                 waypointPosition = nodePositions[currentNode];
                 waypoints.Add(waypointPosition);
                 waypointIndices.Add(currentNode);
@@ -829,9 +848,17 @@ namespace Rts
             }
 
             bool mergeFound = true;
+            int maxMergeIterations = waypoints.Count * 8 + 64;
+            int mergeIterations = 0;
 
             while (mergeFound)
             {
+                if (mergeIterations >= maxMergeIterations)
+                {
+                    Debug.Log("Pathfinding SimplifyPathCorners loop limit reached");
+                    break;
+                }
+                mergeIterations++;
                 mergeFound = false;
                 float largestDistanceSqr = 0.0f;
                 int largestDistanceSqrIndex = -1;
