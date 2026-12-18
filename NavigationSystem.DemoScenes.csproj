@@ -46,9 +46,11 @@
      <Compile Include="Assets/Scripts/NavMesh/DemoScenes/RandomDynamicObstacleData.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoScenes/NavigationTestsScene.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoScenes/ManualObstacleSpawner.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoScenes/DynamicGateState.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoScenes/RandomDynamicAgentsSpawnerData.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoScenes/RandomDynamicAgentData.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoScenes/ManualAgentCircularSpawner.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoScenes/DynamicGateSpawner.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoScenes/RandomDynamicObstaclesSpawnerData.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoScenes/VisibleObstacleData.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoScenes/NavigationTestsSceneIndices.cs" />
