@@ -4,6 +4,7 @@
 
 - One `struct` or `class` per `.cs` file. Do not define multiple types in one file.
 - Keep types flat and linear in core assemblies: no inheritance, no interfaces, no LINQ (`System.Linq`), and no lambdas/delegates in hot loops.
+- Do not use raw pointers (`unsafe` / `T*`); pass values, `ref`/`out` parameters, or managed arrays/lists instead.
 - Use `Definition` instead of `Def` and use full names instead of abbreviations.
 - Do not use default arguments in methods (use explicit parameters or matching overloads).
 - Compare list sizes directly (`values.Count == 0` or `values.Count > 0`).
