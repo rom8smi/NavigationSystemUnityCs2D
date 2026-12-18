@@ -63,6 +63,8 @@ namespace Rts
                 obstacle.center = original[i].center;
                 obstacle.largestCornerDistance = original[i].largestCornerDistance;
                 obstacle.isWalkable = original[i].isWalkable;
+                obstacle.isWalkabilityEnabled = original[i].isWalkabilityEnabled;
+                obstacle.isDynamicWalkability = original[i].isDynamicWalkability;
 
                 int cornersCount = original[i].obstacleCorners.Count;
                 obstacle.obstacleCorners = new List<Float2>(cornersCount);
@@ -196,6 +198,8 @@ namespace Rts
                 obstacle.largestCornerDistance = float.Parse(tokens[tokenIndex++], CultureInfo.InvariantCulture);
                 int walkableInt = int.Parse(tokens[tokenIndex++], CultureInfo.InvariantCulture);
                 obstacle.isWalkable = (walkableInt != 0);
+                obstacle.isWalkabilityEnabled = true;
+                obstacle.isDynamicWalkability = false;
 
                 int cornersCount = int.Parse(tokens[tokenIndex++], CultureInfo.InvariantCulture);
                 obstacle.obstacleCorners = new List<Float2>(cornersCount);

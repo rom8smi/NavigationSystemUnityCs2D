@@ -7,6 +7,15 @@ namespace Rts
     {
         public readonly List<int> selectedAgents = new List<int>();
         readonly List<int> tempTargetIndices = new List<int>();
+        public readonly List<Float2> renderPathPoints = new List<Float2>();
+        public readonly List<int> renderPathStarts = new List<int>();
+        public readonly List<int> renderPathCounts = new List<int>();
+        public readonly List<Float2> traceWaypointBuffer = new List<Float2>();
+        public readonly List<Float2> cachedPathPoints = new List<Float2>();
+        public readonly List<int> cachedPathStarts = new List<int>();
+        public readonly List<int> cachedPathCounts = new List<int>();
+        public readonly List<Float2> cachedPathDestinations = new List<Float2>();
+        public int cachedPathSolverMode;
 
         bool isSelecting;
         bool isBoxSelecting;
@@ -16,6 +25,7 @@ namespace Rts
         public bool controlSelectedAgents;
         public bool showPaths;
         public bool showNavMesh;
+        public bool showObstacles;
         public bool hasManualTarget;
         public Float2 manualTargetPosition;
         float manualControlSpeed;
@@ -25,8 +35,10 @@ namespace Rts
             manualControlSpeed = 10.0f;
             isPaused = false;
             controlSelectedAgents = false;
+            cachedPathSolverMode = -1;
             showPaths = false;
             showNavMesh = true;
+            showObstacles = true;
             hasManualTarget = false;
             manualTargetPosition = new Float2(0.0f, 0.0f);
             isSelecting = false;
@@ -37,6 +49,14 @@ namespace Rts
         public void OnSceneLoaded(int sceneIndex, NavigationTestsScene scene, UISystem uiSystem)
         {
             selectedAgents.Clear();
+            renderPathPoints.Clear();
+            renderPathStarts.Clear();
+            renderPathCounts.Clear();
+            traceWaypointBuffer.Clear();
+            cachedPathPoints.Clear();
+            cachedPathStarts.Clear();
+            cachedPathCounts.Clear();
+            cachedPathDestinations.Clear();
             isSelecting = false;
             isBoxSelecting = false;
             uiSystem.SetSelectionBox(Vector3.zero, Vector3.zero, false);
@@ -44,6 +64,7 @@ namespace Rts
             isPaused = scene.startsPaused;
             controlSelectedAgents = sceneIndex == NavigationTestsSceneIndices.MANUAL_AGENT_CONTROLLER;
             showPaths = scene.defaultShowPaths;
+            showObstacles = scene.defaultShowObstacles;
             hasManualTarget = scene.hasManualTarget;
             manualTargetPosition = scene.manualTargetPosition;
         }
@@ -137,6 +158,49 @@ namespace Rts
             for (int i = 0; i < remappedCount; i++)
             {
                 selectedAgents.Add(remapped[i]);
+            }
+
+            int maxNewIdx = -1;
+            for (int i = 0; i < newIndicesCount; i++)
+            {
+                if (newIndices[i] > maxNewIdx)
+                {
+                    maxNewIdx = newIndices[i];
+                }
+            }
+            int prevCachedCount = cachedPathStarts.Count;
+            if (maxNewIdx < 0 || prevCachedCount == 0)
+            {
+                cachedPathPoints.Clear();
+                cachedPathStarts.Clear();
+                cachedPathCounts.Clear();
+                cachedPathDestinations.Clear();
+            }
+            else
+            {
+                int newSize = maxNewIdx + 1;
+                List<int> newCachedStarts = new List<int>(newSize);
+                List<int> newCachedCounts = new List<int>(newSize);
+                List<Float2> newCachedDestinations = new List<Float2>(newSize);
+                for (int i = 0; i < newSize; i++)
+                {
+                    newCachedStarts.Add(-1);
+                    newCachedCounts.Add(0);
+                    newCachedDestinations.Add(Float2.Zero());
+                }
+                for (int i = 0; i < newIndicesCount; i++)
+                {
+                    int mapped = newIndices[i];
+                    if (mapped >= 0 && i < prevCachedCount)
+                    {
+                        newCachedStarts[mapped] = cachedPathStarts[i];
+                        newCachedCounts[mapped] = cachedPathCounts[i];
+                        newCachedDestinations[mapped] = cachedPathDestinations[i];
+                    }
+                }
+                CollectionsUtils.CopyFrom(cachedPathStarts, newCachedStarts);
+                CollectionsUtils.CopyFrom(cachedPathCounts, newCachedCounts);
+                CollectionsUtils.CopyFrom(cachedPathDestinations, newCachedDestinations);
             }
         }
 

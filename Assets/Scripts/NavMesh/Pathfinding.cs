@@ -4,16 +4,19 @@ namespace Rts
 {
     public class Pathfinding
     {
-        Heap openSet;
-        List<int> closedSet;
-        List<PathfindingNode> nodes;
+        public Heap openSet;
+        public List<int> closedSet;
+        public List<PathfindingNode> nodes;
         public List<Float2> nodePositions;
         public List<List<int>> nodeNeighbours;
         public int edgeNodeNeighbourStride;
         public List<int> edgeNodeNeighbours;
         public List<int> edgeNodeNeighbourCounts;
-        List<int> nodeEdgeRefs;
+        public List<int> nodeEdgeRefs;
         List<int> nodeEdgeRefsInverted;
+        List<Float2> edgeNodePointA;
+        List<Float2> edgeNodePointB;
+        List<Float2> nodeEntryPoints;
         List<float> additionalCosts;
         List<bool> additionalCostsModified;
         List<int> addedAdditionalCosts;
@@ -24,7 +27,7 @@ namespace Rts
         List<int> reusableLeftPortals;
         List<int> reusableRightPortals;
         List<Float2> reusableSimplifiedWaypoints;
-        int nodesCount;
+        public int nodesCount;
         bool useIterations;
         float costIncrement;
         public bool triangleEdgesMode;
@@ -41,6 +44,9 @@ namespace Rts
             edgeNodeNeighbourCounts = new List<int>();
             nodeEdgeRefs = new List<int>();
             nodeEdgeRefsInverted = new List<int>();
+            edgeNodePointA = new List<Float2>();
+            edgeNodePointB = new List<Float2>();
+            nodeEntryPoints = new List<Float2>();
             additionalCosts = new List<float>();
             additionalCostsModified = new List<bool>();
             addedAdditionalCosts = new List<int>();
@@ -81,6 +87,9 @@ namespace Rts
             additionalCostsModified.Clear();
             nodeEdgeRefsInverted.Clear();
             nodeEdgeRefs.Clear();
+            edgeNodePointA.Clear();
+            edgeNodePointB.Clear();
+            nodeEntryPoints.Clear();
 
             for (int i = 0; i < navMesh.allPoints.Count; i++)
             {
@@ -138,6 +147,9 @@ namespace Rts
             additionalCosts.Clear();
             additionalCostsModified.Clear();
             nodeEdgeRefsInverted.Clear();
+            edgeNodePointA.Clear();
+            edgeNodePointB.Clear();
+            nodeEntryPoints.Clear();
 
             nodeEdgeRefs.Resize(navMesh.delaunator.trianglesLen);
 
@@ -196,7 +208,9 @@ namespace Rts
                         int p = navMesh.delaunator.triangles[e];
                         int q = navMesh.delaunator.triangles[Delaunator.NextHalfedge(e)];
 
-                        Float2 center = (navMesh.allPoints[p] + navMesh.allPoints[q]) * 0.5f;
+                        Float2 pointP = navMesh.allPoints[p];
+                        Float2 pointQ = navMesh.allPoints[q];
+                        Float2 center = (pointP + pointQ) * 0.5f;
 
                         int currentNodesCount = nodes.Count;
                         reusableNodeIndicesInTriangle[i] = currentNodesCount;
@@ -210,6 +224,9 @@ namespace Rts
                             isInClosedSet = false
                         });
                         nodePositions.Add(center);
+                        edgeNodePointA.Add(pointP);
+                        edgeNodePointB.Add(pointQ);
+                        nodeEntryPoints.Add(center);
                         edgeNodeNeighbourCounts.Add(0);
                         for (int s = 0; s < edgeNodeNeighbourStride; s++)
                         {
@@ -241,6 +258,9 @@ namespace Rts
             {
                 nodes.Add(new PathfindingNode());
                 nodePositions.Add(Float2.Zero());
+                edgeNodePointA.Add(Float2.Zero());
+                edgeNodePointB.Add(Float2.Zero());
+                nodeEntryPoints.Add(Float2.Zero());
                 edgeNodeNeighbourCounts.Add(0);
                 for (int s = 0; s < edgeNodeNeighbourStride; s++)
                 {
@@ -299,6 +319,17 @@ namespace Rts
                 }
 
                 newTargetPos = navMesh.FindNearestObstacleHullEdgePointToTarget(lowestCostNode, newTargetPos, targetPos);
+                if (navMesh.FindWalkableTriangleForPoint(newTargetPos) == -1)
+                {
+                    Float2 inwardReference = nodePositions[path.lowestHCostNode];
+                    Float2 toInward = inwardReference - newTargetPos;
+                    float toInwardLength = toInward.Length();
+                    if (toInwardLength > 1e-5f)
+                    {
+                        float nudge = MathUtils.Min(0.05f, toInwardLength * 0.5f);
+                        newTargetPos = newTargetPos + toInward * (nudge / toInwardLength);
+                    }
+                }
                 path = FindPathWithOrWithoutIterations(startPos, newTargetPos, navMesh);
             }
 
@@ -316,6 +347,10 @@ namespace Rts
 
         Path FindPathWithIterations(Float2 startPos, Float2 targetPos, NavMesh navMesh)
         {
+            if (navMesh.FindWalkableTriangleForPoint(startPos) == -1)
+            {
+                startPos = navMesh.TryMoveToWalkableArea(startPos).position;
+            }
             for (int i = 0; i < 2; i++)
             {
                 targetPos = navMesh.TryMoveToWalkableArea(targetPos).position;
@@ -375,6 +410,10 @@ namespace Rts
 
         Path FindPathWithoutIterations(Float2 startPos, Float2 targetPos, NavMesh navMesh)
         {
+            if (navMesh.FindWalkableTriangleForPoint(startPos) == -1)
+            {
+                startPos = navMesh.TryMoveToWalkableArea(startPos).position;
+            }
             for (int i = 0; i < 2; i++)
             {
                 targetPos = navMesh.TryMoveToWalkableArea(targetPos).position;
@@ -401,6 +440,8 @@ namespace Rts
             {
                 startTriangle = UpdatePositionNodeEdges(startPos, navMesh, startNode);
                 targetTriangle = UpdatePositionNodeEdges(targetPos, navMesh, targetNode);
+                nodeEntryPoints[startNode] = startPos;
+                nodeEntryPoints[targetNode] = targetPos;
             }
             else
             {
@@ -416,7 +457,7 @@ namespace Rts
 
             if (startTriangle != -1 && targetTriangle != -1)
             {
-                if (startTriangle == targetTriangle)
+                if (startTriangle == targetTriangle || navMesh.CanPointsBeReachedInStraightLine(startPos, targetPos))
                 {
                     openSet.Clear(nodes);
                     closedSet.Clear();
@@ -457,6 +498,7 @@ namespace Rts
                         break;
                     }
 
+                    Float2 currentEntry = triangleEdgesMode ? nodeEntryPoints[currentNode] : nodePositions[currentNode];
                     int neighboursCount = triangleEdgesMode ? edgeNodeNeighbourCounts[currentNode] : nodeNeighbours[currentNode].Count;
                     int edgeNeighboursOffset = currentNode * edgeNodeNeighbourStride;
 
@@ -466,14 +508,57 @@ namespace Rts
 
                         if (!nodes[neighbour].isInClosedSet)
                         {
-                            float newMovementCostToNeighbour = nodes[currentNode].gCost + GetDistance(currentNode, neighbour);
+                            Float2 candidateEntry = Float2.Zero();
+                            float stepCost = 0.0f;
+                            if (triangleEdgesMode)
+                            {
+                                if (neighbour == targetNode)
+                                {
+                                    candidateEntry = targetPos;
+                                    stepCost = (targetPos - currentEntry).Length();
+                                }
+                                else
+                                {
+                                    candidateEntry = ComputePortalCrossingPoint(
+                                        currentEntry,
+                                        edgeNodePointA[neighbour],
+                                        edgeNodePointB[neighbour],
+                                        targetPos);
+                                    stepCost = (candidateEntry - currentEntry).Length() + 1e-4f;
+                                }
+                            }
+                            else
+                            {
+                                stepCost = GetDistance(currentNode, neighbour);
+                            }
+
+                            float newMovementCostToNeighbour = nodes[currentNode].gCost + stepCost;
                             if (newMovementCostToNeighbour + additionalCosts[currentNode] < nodes[neighbour].gCost || nodes[neighbour].heapIndex == -1)
                             {
                                 node = nodes[neighbour];
                                 node.gCost = newMovementCostToNeighbour;
                                 nodes[neighbour] = node;
 
-                                float hCost = GetDistance(neighbour, targetNode);
+                                if (triangleEdgesMode)
+                                {
+                                    nodeEntryPoints[neighbour] = candidateEntry;
+                                }
+
+                                float hCost = 0.0f;
+                                if (triangleEdgesMode)
+                                {
+                                    if (neighbour != targetNode)
+                                    {
+                                        hCost = DistancePointToSegment(
+                                            targetPos,
+                                            edgeNodePointA[neighbour],
+                                            edgeNodePointB[neighbour]);
+                                    }
+                                }
+                                else
+                                {
+                                    hCost = GetDistance(neighbour, targetNode);
+                                }
                                 if (hCost < lowestHCost)
                                 {
                                     lowestHCostNode = neighbour;
@@ -508,7 +593,7 @@ namespace Rts
 
                 if (triangleEdgesMode)
                 {
-                    SimplifyPathEdges(waypoints, reusableWaypointIndices, navMesh);
+                    SimplifyPathEdges(waypoints, reusableWaypointIndices, targetTriangle, navMesh);
                 }
                 else
                 {
@@ -527,7 +612,7 @@ namespace Rts
             };
         }
 
-        void ClearPathSearch()
+        public void ClearPathSearch()
         {
             PathfindingNode node;
             int closedSetCount = closedSet.Count;
@@ -593,7 +678,7 @@ namespace Rts
             addedAdditionalCosts.Clear();
         }
 
-        void RetracePath(
+        public void RetracePath(
             List<Float2> waypoints,
             List<int> waypointIndices,
             int startNode,
@@ -627,6 +712,7 @@ namespace Rts
         void SimplifyPathEdges(
             List<Float2> waypoints,
             List<int> waypointIndices,
+            int targetTriangle,
             NavMesh navMesh)
         {
             int waypointIndicesCount = waypointIndices.Count;
@@ -644,6 +730,8 @@ namespace Rts
             reusableLeftPortals[waypointIndicesCount - 1] = -1;
             reusableRightPortals[waypointIndicesCount - 1] = -1;
 
+            int currentTriangle = targetTriangle;
+
             for (int i = 0; i < waypointIndicesCount - 2; i++)
             {
                 int previousWaypointIndex = waypointIndices[i];
@@ -651,26 +739,70 @@ namespace Rts
                 int nextWaypointIndex = waypointIndices[i + 2];
 
                 int edgeIndex = nodeEdgeRefsInverted[currentWaypointIndex];
+                int oppositeIndex = navMesh.delaunator.halfedges[edgeIndex];
+                int triEdge = Delaunator.TriangleOfEdge(edgeIndex);
+                int triOpp = oppositeIndex >= 0 ? Delaunator.TriangleOfEdge(oppositeIndex) : -1;
 
-                Float2 pathDirectionA = (nodePositions[currentWaypointIndex] - nodePositions[previousWaypointIndex]).Normalized();
-                Float2 pathDirectionB = (nodePositions[nextWaypointIndex] - nodePositions[currentWaypointIndex]).Normalized();
-
-                Float2 pathDirection = (pathDirectionA + pathDirectionB) * 0.5f;
-
-                int p = navMesh.delaunator.triangles[edgeIndex];
-                int q = navMesh.delaunator.triangles[Delaunator.NextHalfedge(edgeIndex)];
-
-                Float2 perpendicularDirection = navMesh.allPoints[p] - nodePositions[currentWaypointIndex];
-
-                if (pathDirection.Cross(perpendicularDirection) < 0.0f)
+                int exitHalfedge = -1;
+                if (triEdge == currentTriangle)
                 {
-                    reusableLeftPortals[i + 1] = p;
-                    reusableRightPortals[i + 1] = q;
+                    exitHalfedge = edgeIndex;
+                }
+                else if (triOpp == currentTriangle)
+                {
+                    exitHalfedge = oppositeIndex;
+                }
+
+                if (exitHalfedge != -1)
+                {
+                    int nextHalf = Delaunator.NextHalfedge(exitHalfedge);
+                    int thirdHalf = Delaunator.NextHalfedge(nextHalf);
+                    int p = navMesh.delaunator.triangles[exitHalfedge];
+                    int q = navMesh.delaunator.triangles[nextHalf];
+                    int third = navMesh.delaunator.triangles[thirdHalf];
+
+                    Float2 pointP = navMesh.allPoints[p];
+                    Float2 pointQ = navMesh.allPoints[q];
+                    Float2 pointThird = navMesh.allPoints[third];
+
+                    if ((pointP - pointThird).Cross(pointQ - pointThird) > 0.0f)
+                    {
+                        reusableLeftPortals[i + 1] = p;
+                        reusableRightPortals[i + 1] = q;
+                    }
+                    else
+                    {
+                        reusableLeftPortals[i + 1] = q;
+                        reusableRightPortals[i + 1] = p;
+                    }
+
+                    int nextOppositeHalf = navMesh.delaunator.halfedges[exitHalfedge];
+                    currentTriangle = nextOppositeHalf >= 0 ? Delaunator.TriangleOfEdge(nextOppositeHalf) : -1;
                 }
                 else
                 {
-                    reusableLeftPortals[i + 1] = q;
-                    reusableRightPortals[i + 1] = p;
+                    Float2 pathDirectionA = (nodePositions[currentWaypointIndex] - nodePositions[previousWaypointIndex]).Normalized();
+                    Float2 pathDirectionB = (nodePositions[nextWaypointIndex] - nodePositions[currentWaypointIndex]).Normalized();
+
+                    Float2 pathDirection = (pathDirectionA + pathDirectionB) * 0.5f;
+
+                    int p = navMesh.delaunator.triangles[edgeIndex];
+                    int q = navMesh.delaunator.triangles[Delaunator.NextHalfedge(edgeIndex)];
+
+                    Float2 perpendicularDirection = navMesh.allPoints[p] - nodePositions[currentWaypointIndex];
+
+                    if (pathDirection.Cross(perpendicularDirection) < 0.0f)
+                    {
+                        reusableLeftPortals[i + 1] = p;
+                        reusableRightPortals[i + 1] = q;
+                    }
+                    else
+                    {
+                        reusableLeftPortals[i + 1] = q;
+                        reusableRightPortals[i + 1] = p;
+                    }
+
+                    currentTriangle = -1;
                 }
             }
 
@@ -952,7 +1084,7 @@ namespace Rts
             }
         }
 
-        int UpdatePositionNodeEdges(Float2 position, NavMesh navMesh, int nodeIndex)
+        public int UpdatePositionNodeEdges(Float2 position, NavMesh navMesh, int nodeIndex)
         {
             int triangle = navMesh.FindWalkableTriangleForPoint(position);
 
@@ -1034,12 +1166,56 @@ namespace Rts
             return triangle;
         }
 
-        float GetDistance(int nodeA, int nodeB)
+        public float GetDistance(int nodeA, int nodeB)
         {
             Float2 centerA = nodePositions[nodeA];
             Float2 centerB = nodePositions[nodeB];
 
             return (centerA - centerB).Length();
+        }
+
+        public static Float2 ComputePortalCrossingPoint(
+            Float2 fromPoint,
+            Float2 segmentA,
+            Float2 segmentB,
+            Float2 targetPoint)
+        {
+            if ((targetPoint - fromPoint).LengthSquared() > 1e-8f)
+            {
+                LineSegmentsIntersectionResult intersectionResult = VectorUtils.LineSegmentsIntersection(
+                    fromPoint,
+                    targetPoint,
+                    segmentA,
+                    segmentB);
+                if (intersectionResult.intersects)
+                {
+                    return intersectionResult.intersection;
+                }
+            }
+
+            float distA = (segmentA - fromPoint).Length() + (targetPoint - segmentA).Length();
+            float distB = (segmentB - fromPoint).Length() + (targetPoint - segmentB).Length();
+            if (distA <= distB)
+            {
+                return segmentA;
+            }
+            return segmentB;
+        }
+
+        public static float DistancePointToSegment(
+            Float2 point,
+            Float2 segmentA,
+            Float2 segmentB)
+        {
+            Float2 ab = segmentB - segmentA;
+            float abLenSqr = ab.LengthSquared();
+            if (abLenSqr <= 1e-12f)
+            {
+                return (point - segmentA).Length();
+            }
+            float t = MathUtils.Clamp(Float2.Dot(point - segmentA, ab) / abLenSqr, 0.0f, 1.0f);
+            Float2 projection = segmentA + ab * t;
+            return (point - projection).Length();
         }
     }
 }

@@ -19,7 +19,11 @@ namespace Rts
         public Float2 finalVelocity;
         public float remainingPathDistance;
         public int pathMovementFailuresCount;
+        public int wallContactSteps;
+        public int cornerRepathCooldown;
+        public int waypointLookaheadCooldown;
         public float density;
         public bool externalSpeedFlag;
+        public int currentTriangle;
     }
 }

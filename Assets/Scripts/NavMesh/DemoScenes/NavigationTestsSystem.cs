@@ -13,6 +13,9 @@ namespace Rts
         public List<int> lastAgentRemovalsNewIndices;
         public int currentSceneIndex;
         public int numberOfAgents;
+        public int staticObstaclesOffset;
+        public int staticObstacleMeshesOffset;
+        public Float2 streamingCameraCenter;
 
         public NavigationTestsSystem()
         {
@@ -25,6 +28,9 @@ namespace Rts
             lastAgentRemovalsNewIndices = new List<int>();
             currentSceneIndex = -1;
             numberOfAgents = 0;
+            staticObstaclesOffset = 0;
+            staticObstacleMeshesOffset = 0;
+            streamingCameraCenter = Float2.Zero();
         }
 
         public void Start()
@@ -32,6 +38,9 @@ namespace Rts
             runNavigationTests = false;
             currentSceneIndex = -1;
             numberOfAgents = 0;
+            staticObstaclesOffset = 0;
+            staticObstacleMeshesOffset = 0;
+            streamingCameraCenter = Float2.Zero();
             hadAgentRemovals = false;
         }
 
@@ -45,6 +54,15 @@ namespace Rts
 
             UpdateRandomDynamicObstacles(navigationSystem, delta);
             UpdateRandomDynamicAgents(navigationSystem, delta);
+
+            if (navigationTestsScene.streamingEnabled)
+            {
+                streamingCameraCenter += navigationTestsScene.streamingPanVelocity * delta;
+                if (navigationSystem.UpdateStreamingWorldBounds(streamingCameraCenter))
+                {
+                    RefreshNavMesh(navigationSystem);
+                }
+            }
         }
 
         public void UpdateRandomDynamicObstacles(NavigationSystem navigationSystem, float delta)
@@ -109,6 +127,21 @@ namespace Rts
 
                 if (removalsNeeded)
                 {
+                    int totalMeshCount = visibleObstacles.Count;
+                    for (int i = 0; i < randomDynamicObstaclesCount; i++)
+                    {
+                        int newIndex = newIndices[i];
+                        if (newIndex != -1 && (staticObstacleMeshesOffset + i) < totalMeshCount)
+                        {
+                            visibleObstacles[staticObstacleMeshesOffset + newIndex] = visibleObstacles[staticObstacleMeshesOffset + i];
+                        }
+                    }
+                    int targetMeshCount = staticObstacleMeshesOffset + iNew;
+                    if (targetMeshCount < visibleObstacles.Count)
+                    {
+                        visibleObstacles.RemoveRange(targetMeshCount, visibleObstacles.Count - targetMeshCount);
+                    }
+
                     int remainingObstaclesCount = navigationTestsScene.randomDynamicObstacles.Count;
                     for (int i = 0; i < remainingObstaclesCount; i++)
                     {
@@ -116,8 +149,8 @@ namespace Rts
                         if (newIndex != -1)
                         {
                             navigationTestsScene.randomDynamicObstacles[newIndex] = navigationTestsScene.randomDynamicObstacles[i];
-                            navigationSystem.obstacles[newIndex] = navigationSystem.obstacles[i];
-                            navigationSystem.unextendedObstacles[newIndex] = navigationSystem.unextendedObstacles[i];
+                            navigationSystem.obstacles[staticObstaclesOffset + newIndex] = navigationSystem.obstacles[staticObstaclesOffset + i];
+                            navigationSystem.unextendedObstacles[staticObstaclesOffset + newIndex] = navigationSystem.unextendedObstacles[staticObstaclesOffset + i];
                         }
                     }
 
@@ -126,32 +159,12 @@ namespace Rts
                         navigationTestsScene.randomDynamicObstacles.Count - iNew);
 
                     navigationSystem.obstacles.RemoveRange(
-                        iNew,
-                        navigationSystem.obstacles.Count - iNew);
+                        staticObstaclesOffset + iNew,
+                        navigationSystem.obstacles.Count - (staticObstaclesOffset + iNew));
 
                     navigationSystem.unextendedObstacles.RemoveRange(
-                        iNew,
-                        navigationSystem.unextendedObstacles.Count - iNew);
-
-                    if (navigationTestsScene.randomDynamicObstaclesVisible)
-                    {
-                        int remainingVisibleCount = visibleObstacles.Count;
-                        for (int i = 0; i < remainingVisibleCount; i++)
-                        {
-                            if (i < newIndices.Count)
-                            {
-                                int newIndex = newIndices[i];
-                                if (newIndex != -1)
-                                {
-                                    visibleObstacles[newIndex] = visibleObstacles[i];
-                                }
-                            }
-                        }
-                        if (iNew < visibleObstacles.Count)
-                        {
-                            visibleObstacles.RemoveRange(iNew, visibleObstacles.Count - iNew);
-                        }
-                    }
+                        staticObstaclesOffset + iNew,
+                        navigationSystem.unextendedObstacles.Count - (staticObstaclesOffset + iNew));
 
                     RefreshNavMesh(navigationSystem);
                 }
@@ -191,15 +204,12 @@ namespace Rts
                     considerIntersection,
                     navigationSystem))
             {
-                if (navigationTestsScene.randomDynamicObstaclesVisible)
+                visibleObstacles.Add(new VisibleObstacleData
                 {
-                    visibleObstacles.Add(new VisibleObstacleData
-                    {
-                        center = center,
-                        size = scale,
-                        rotation = rotation
-                    });
-                }
+                    center = center,
+                    size = scale,
+                    rotation = rotation
+                });
 
                 RefreshNavMesh(navigationSystem);
                 return true;
@@ -332,9 +342,27 @@ namespace Rts
         public void CreateAll(NavigationSystem navigationSystem)
         {
             navigationTestsScene.CreateSceneProperties(currentSceneIndex);
+            if (navigationTestsScene.streamingEnabled)
+            {
+                streamingCameraCenter = navigationTestsScene.streamingInitialCenter;
+                navigationSystem.ConfigureStreamingTileGrid(
+                    navigationTestsScene.streamingTileSize,
+                    navigationTestsScene.streamingTileCols,
+                    navigationTestsScene.streamingTileRows,
+                    streamingCameraCenter);
+                navigationTestsScene.hasManualWorldBounds = true;
+                navigationTestsScene.manualWorldBounds = navigationSystem.worldBounds;
+            }
+            else
+            {
+                navigationSystem.DisableStreamingTileGrid();
+            }
             CreateVisibleObstacles();
             CreateNavMeshObstacles(navigationSystem);
             CreateRandomObstacles(navigationSystem);
+            staticObstaclesOffset = navigationSystem.obstacles.Count;
+            staticObstacleMeshesOffset = visibleObstacles.Count;
+            navigationSystem.SetStaticObstaclesCount(staticObstaclesOffset);
             RefreshNavMesh(navigationSystem);
             CreateAllAgents(navigationSystem);
         }
@@ -346,55 +374,36 @@ namespace Rts
             int manualObstacleSpawnersCount = navigationTestsScene.manualObstacleSpawners.Count;
             for (int i = 0; i < manualObstacleSpawnersCount; i++)
             {
-                if (navigationTestsScene.manualObstacleSpawners[i].isVisible)
+                visibleObstacles.Add(new VisibleObstacleData
                 {
-                    visibleObstacles.Add(new VisibleObstacleData
-                    {
-                        center = navigationTestsScene.manualObstacleSpawners[i].center,
-                        size = navigationTestsScene.manualObstacleSpawners[i].size,
-                        rotation = 0.0f
-                    });
-                }
+                    center = navigationTestsScene.manualObstacleSpawners[i].center,
+                    size = navigationTestsScene.manualObstacleSpawners[i].size,
+                    rotation = 0.0f
+                });
             }
 
             int chainedObstacleSpawnersCount = navigationTestsScene.chainedObstacleSpawners.Count;
             for (int i = 0; i < chainedObstacleSpawnersCount; i++)
             {
-                if (navigationTestsScene.chainedObstacleSpawners[i].isVisible)
+                float obstacleSize = navigationTestsScene.chainedObstacleSpawners[i].obstacleSize;
+                float margin = 0.1f * obstacleSize;
+                float obstacleSeparation = obstacleSize - margin;
+                Float3Data scale = new Float3Data(obstacleSize, obstacleSize, obstacleSize);
+
+                Float2 chainDirection = navigationTestsScene.chainedObstacleSpawners[i].chainDirection.Normalized();
+
+                int chainedCount = navigationTestsScene.chainedObstacleSpawners[i].numberToSpawn;
+                for (int j = 0; j < chainedCount; j++)
                 {
-                    float obstacleSize = navigationTestsScene.chainedObstacleSpawners[i].obstacleSize;
-                    float margin = 0.1f * obstacleSize;
-                    float obstacleSeparation = obstacleSize - margin;
-                    Float3Data scale = new Float3Data(obstacleSize, obstacleSize, obstacleSize);
+                    Float2 center = navigationTestsScene.chainedObstacleSpawners[i].start +
+                                    chainDirection * j * obstacleSeparation;
 
-                    float additionalOffsetEpsilon = 0.01f;
-                    Float2 chainDirection = navigationTestsScene.chainedObstacleSpawners[i].chainDirection.Normalized();
-                    Float2 chainDirectionPerpendicularScaled = VectorUtils.PerpendicularCounterClockwise(chainDirection) * additionalOffsetEpsilon;
-
-                    int chainedCount = navigationTestsScene.chainedObstacleSpawners[i].numberToSpawn;
-                    for (int j = 0; j < chainedCount; j++)
+                    visibleObstacles.Add(new VisibleObstacleData
                     {
-                        Float2 center = navigationTestsScene.chainedObstacleSpawners[i].start +
-                                        chainDirection * j * obstacleSeparation;
-
-                        if (navigationTestsScene.chainedObstacleSpawners[i].useAdditionalOffset)
-                        {
-                            Float2 additionalOffset = chainDirectionPerpendicularScaled;
-                            if (j % 2 == 0)
-                            {
-                                additionalOffset = -additionalOffset;
-                            }
-
-                            center += additionalOffset;
-                        }
-
-                        visibleObstacles.Add(new VisibleObstacleData
-                        {
-                            center = center,
-                            size = scale,
-                            rotation = 0.0f
-                        });
-                    }
+                        center = center,
+                        size = scale,
+                        rotation = 0.0f
+                    });
                 }
             }
         }
@@ -422,6 +431,19 @@ namespace Rts
             navigationSystem.obstacles.Clear();
             navigationSystem.unextendedObstacles.Clear();
 
+            if (navigationTestsScene.hasManualWorldBounds)
+            {
+                navigationSystem.worldBounds = navigationTestsScene.manualWorldBounds;
+
+                navigationSystem.paddedWorldBounds = new AABB
+                {
+                    minX = navigationTestsScene.manualWorldBounds.minX + epsilon,
+                    maxX = navigationTestsScene.manualWorldBounds.maxX - epsilon,
+                    minY = navigationTestsScene.manualWorldBounds.minY + epsilon,
+                    maxY = navigationTestsScene.manualWorldBounds.maxY - epsilon
+                };
+            }
+
             int manualObstacleSpawnersCount = navigationTestsScene.manualObstacleSpawners.Count;
 
             for (int i = 0; i < manualObstacleSpawnersCount; i++)
@@ -437,18 +459,6 @@ namespace Rts
             }
 
             int manualObstaclesCount = navigationTestsScene.manualObstacles.Count;
-            if (navigationTestsScene.hasManualWorldBounds)
-            {
-                navigationSystem.worldBounds = navigationTestsScene.manualWorldBounds;
-
-                navigationSystem.paddedWorldBounds = new AABB
-                {
-                    minX = navigationTestsScene.manualWorldBounds.minX + epsilon,
-                    maxX = navigationTestsScene.manualWorldBounds.maxX - epsilon,
-                    minY = navigationTestsScene.manualWorldBounds.minY + epsilon,
-                    maxY = navigationTestsScene.manualWorldBounds.maxY - epsilon
-                };
-            }
 
             for (int i = 0; i < manualObstaclesCount; i++)
             {
@@ -467,26 +477,13 @@ namespace Rts
                 float obstacleSeparation = obstacleSize - margin;
                 Float3Data scale = new Float3Data(obstacleSize, obstacleSize, obstacleSize);
 
-                float additionalOffsetEpsilon = 0.01f;
                 Float2 chainDirection = navigationTestsScene.chainedObstacleSpawners[i].chainDirection.Normalized();
-                Float2 chainDirectionPerpendicularScaled = VectorUtils.PerpendicularCounterClockwise(chainDirection) * additionalOffsetEpsilon;
 
                 int chainedCount = navigationTestsScene.chainedObstacleSpawners[i].numberToSpawn;
                 for (int j = 0; j < chainedCount; j++)
                 {
                     Float2 center = navigationTestsScene.chainedObstacleSpawners[i].start +
                                     chainDirection * j * obstacleSeparation;
-
-                    if (navigationTestsScene.chainedObstacleSpawners[i].useAdditionalOffset)
-                    {
-                        Float2 additionalOffset = chainDirectionPerpendicularScaled;
-                        if (j % 2 == 0)
-                        {
-                            additionalOffset = -additionalOffset;
-                        }
-
-                        center += additionalOffset;
-                    }
 
                     TryAddObstacle(
                         center,
@@ -544,11 +541,13 @@ namespace Rts
                 rotation,
                 corners);
 
-            Obstacle obstacle = ObstacleUtils.Create(
-                corners,
-                navigationSystem.worldBounds,
-                2.0f * 100.0f,
-                isWalkable);
+            Obstacle obstacle = navigationTestsScene.streamingEnabled
+                ? ObstacleUtils.Create(corners, isWalkable)
+                : ObstacleUtils.Create(
+                    corners,
+                    navigationSystem.worldBounds,
+                    2.0f * 100.0f,
+                    isWalkable);
 
             if (considerIntersection && navigationSystem.obstacles.Count > 0)
             {
@@ -563,11 +562,13 @@ namespace Rts
 
             navigationSystem.obstacles.Add(obstacle);
 
-            Obstacle unextendedObstacle = ObstacleUtils.Create(
-                corners,
-                navigationSystem.worldBounds,
-                2.0f * 100.0f,
-                isWalkable);
+            Obstacle unextendedObstacle = navigationTestsScene.streamingEnabled
+                ? ObstacleUtils.Create(corners, isWalkable)
+                : ObstacleUtils.Create(
+                    corners,
+                    navigationSystem.worldBounds,
+                    2.0f * 100.0f,
+                    isWalkable);
             navigationSystem.unextendedObstacles.Add(unextendedObstacle);
 
             return true;
@@ -584,8 +585,12 @@ namespace Rts
 
         public void RefreshNavMesh(NavigationSystem navigationSystem)
         {
+            int prevBuildVersion = navigationSystem.navMesh.buildVersion;
             navigationSystem.CreateNavMesh(navigationSystem.obstacles, navigationSystem.paddedWorldBounds, "navigation_tests_system");
-            navigationSystem.pathfinding.CreateNodes(navigationSystem.navMesh);
+            if (navigationSystem.navMesh.buildVersion != prevBuildVersion)
+            {
+                navigationSystem.pathfinding.CreateNodes(navigationSystem.navMesh);
+            }
         }
 
         public void CreateAllAgents(NavigationSystem navigationSystem)
@@ -745,6 +750,9 @@ namespace Rts
                 hadAgentRemovals = false;
                 currentSceneIndex = -1;
                 numberOfAgents = 0;
+                staticObstaclesOffset = 0;
+                staticObstacleMeshesOffset = 0;
+                streamingCameraCenter = Float2.Zero();
             }
         }
     }

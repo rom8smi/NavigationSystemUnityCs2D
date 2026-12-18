@@ -11,6 +11,8 @@ namespace Rts
             Obstacle obstacle = new Obstacle();
             obstacle.obstacleCorners = new List<Float2>(p_obstacleCorners);
             obstacle.isWalkable = p_isWalkable;
+            obstacle.isWalkabilityEnabled = true;
+            obstacle.isDynamicWalkability = false;
             int minSplits = 0;
 
             obstacle.isCornerIntersectingWithWorldBounds = new List<bool>();
@@ -53,6 +55,8 @@ namespace Rts
             Obstacle obstacle = new Obstacle();
             obstacle.obstacleCorners = new List<Float2>(p_obstacleCorners);
             obstacle.isWalkable = p_isWalkable;
+            obstacle.isWalkabilityEnabled = true;
+            obstacle.isDynamicWalkability = false;
             int minSplits = 0;
 
             obstacle.isCornerIntersectingWithWorldBounds = new List<bool>();

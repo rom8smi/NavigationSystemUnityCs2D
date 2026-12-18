@@ -27,7 +27,15 @@ namespace Rts
             "random_rotated_obstacles",
             "spiral",
             "manual_agent_controller",
-            "paths_rendering"
+            "paths_rendering",
+            "head_on_pair",
+            "opposing_corridor",
+            "building_detour",
+            "dense_crowd_crossing",
+            "large_scale_10k",
+            "large_scale_20k",
+            "large_scale_dynamic_obstacles",
+            "streaming_terrain"
         };
 
         static readonly int[] sceneEntryIndices = new int[]
@@ -45,8 +53,25 @@ namespace Rts
             NavigationTestsSceneIndices.RANDOM_ROTATED_OBSTACLES,
             NavigationTestsSceneIndices.SPIRAL,
             NavigationTestsSceneIndices.MANUAL_AGENT_CONTROLLER,
-            NavigationTestsSceneIndices.PATHS_RENDERING
+            NavigationTestsSceneIndices.PATHS_RENDERING,
+            NavigationTestsSceneIndices.HEAD_ON_PAIR,
+            NavigationTestsSceneIndices.OPPOSING_CORRIDOR,
+            NavigationTestsSceneIndices.BUILDING_DETOUR,
+            NavigationTestsSceneIndices.DENSE_CROWD_CROSSING,
+            NavigationTestsSceneIndices.LARGE_SCALE_10K,
+            NavigationTestsSceneIndices.LARGE_SCALE_20K,
+            NavigationTestsSceneIndices.LARGE_SCALE_DYNAMIC_OBSTACLES,
+            NavigationTestsSceneIndices.STREAMING_TERRAIN
         };
+
+        public static double GetPeakRssMegabytes()
+        {
+            using (Process proc = Process.GetCurrentProcess())
+            {
+                long bytes = proc.PeakWorkingSet64 > 0 ? proc.PeakWorkingSet64 : proc.WorkingSet64;
+                return (double)bytes / (1024.0 * 1024.0);
+            }
+        }
 
         public static bool TryResolveSceneIndices(
             string sceneName,
@@ -58,9 +83,46 @@ namespace Rts
 
             int entryCount = sceneEntryNames.Length;
             int benchmarkCount = 12;
+            int diagnosticsStart = 14;
+            int diagnosticsEnd = 18;
+            int stressStart = 18;
+            int stressEnd = 20;
+
             if (sceneName == "all")
             {
                 for (int i = 0; i < benchmarkCount; i++)
+                {
+                    outSceneIndices.Add(sceneEntryIndices[i]);
+                    outSceneNames.Add(sceneEntryNames[i]);
+                }
+                return true;
+            }
+            if (sceneName == "diagnostics")
+            {
+                for (int i = diagnosticsStart; i < diagnosticsEnd; i++)
+                {
+                    outSceneIndices.Add(sceneEntryIndices[i]);
+                    outSceneNames.Add(sceneEntryNames[i]);
+                }
+                return true;
+            }
+            if (sceneName == "all_with_diagnostics")
+            {
+                for (int i = 0; i < benchmarkCount; i++)
+                {
+                    outSceneIndices.Add(sceneEntryIndices[i]);
+                    outSceneNames.Add(sceneEntryNames[i]);
+                }
+                for (int i = diagnosticsStart; i < diagnosticsEnd; i++)
+                {
+                    outSceneIndices.Add(sceneEntryIndices[i]);
+                    outSceneNames.Add(sceneEntryNames[i]);
+                }
+                return true;
+            }
+            if (sceneName == "stress")
+            {
+                for (int i = stressStart; i < stressEnd; i++)
                 {
                     outSceneIndices.Add(sceneEntryIndices[i]);
                     outSceneNames.Add(sceneEntryNames[i]);
@@ -117,12 +179,18 @@ namespace Rts
             }
             Rts.Debug.Clear();
 
+            bool isPerformanceMode = (config.measurementMode == "performance");
+            bool isCorrectnessMode = (config.measurementMode == "correctness");
+
             Console.WriteLine("=== NavigationSystemUnityCs2D Headless Simulation ===");
             if (config.configFilePath.Length > 0)
             {
                 Console.WriteLine($"Config          : {config.configFilePath}");
             }
             Console.WriteLine($"Output dir      : {absoluteOutputDirectory}");
+            Console.WriteLine($"Mode            : {config.measurementMode}");
+            Console.WriteLine($"Crowd solver    : {config.crowdSolver}");
+            Console.WriteLine($"NavMesh builder : {config.navMeshBuilder}");
             Console.WriteLine($"Scene           : {config.sceneName} ({sceneIndices.Count} scene{(sceneIndices.Count == 1 ? "" : "s")})");
             Console.WriteLine(string.Format(
                 CultureInfo.InvariantCulture,
@@ -131,12 +199,26 @@ namespace Rts
                 config.delta,
                 config.totalSteps * config.delta));
             Console.WriteLine("RNG Seed        : " + (config.useFixedSeed ? config.seed.ToString(CultureInfo.InvariantCulture) : "wall-clock"));
-            Console.WriteLine(string.Format(
-                CultureInfo.InvariantCulture,
-                "Measurements    : DebugAgentsMover={0} (every {1}), DebugNavMeshCreate={2}",
-                config.exportDebugAgentsMover ? "ON" : "OFF",
-                config.debugAgentsMoverInterval,
-                config.exportDebugNavMesh ? "ON" : "OFF"));
+            if (isPerformanceMode)
+            {
+                Console.WriteLine(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Measurements    : DebugAgentsMover={0} (every {1}), DebugNavMeshCreate={2}",
+                    config.exportDebugAgentsMover ? "ON" : "OFF",
+                    config.debugAgentsMoverInterval,
+                    config.exportDebugNavMesh ? "ON" : "OFF"));
+            }
+            else if (isCorrectnessMode)
+            {
+                Console.WriteLine(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Measurements    : Correctness Diagnostics (time-series every {0} steps)",
+                    config.correctnessSampleInterval));
+            }
+            else
+            {
+                Console.WriteLine("Measurements    : OFF");
+            }
             Console.WriteLine(string.Format(
                 CultureInfo.InvariantCulture,
                 "CPU budget      : {0:F0}% | Progress interval: {1:F2}s",
@@ -184,38 +266,68 @@ namespace Rts
             NavigationSystem navigationSystem = new NavigationSystem();
             navigationSystem.Start(agentTypes, true);
 
+            if (config.crowdSolver == "hierarchical")
+            {
+                navigationSystem.agentsMover.crowdSolverMode = CrowdSolverMode.HIERARCHICAL_FLOW;
+            }
+            else if (config.crowdSolver == "damped")
+            {
+                navigationSystem.agentsMover.crowdSolverMode = CrowdSolverMode.DAMPED_FORCE;
+            }
+            else if (config.crowdSolver == "pbd")
+            {
+                navigationSystem.agentsMover.crowdSolverMode = CrowdSolverMode.PBD_CPA;
+            }
+            else
+            {
+                navigationSystem.agentsMover.crowdSolverMode = CrowdSolverMode.LEGACY_FORCE;
+            }
+
+            if (config.navMeshBuilder == "tiled_fixed_point")
+            {
+                navigationSystem.navMesh.builderMode = NavMeshBuilderMode.TILED_FIXED_POINT;
+            }
+            else if (config.navMeshBuilder == "fixed_point")
+            {
+                navigationSystem.navMesh.builderMode = NavMeshBuilderMode.FIXED_POINT_GRID;
+            }
+            else
+            {
+                navigationSystem.navMesh.builderMode = NavMeshBuilderMode.LEGACY;
+            }
+
             NavigationTestsSystem navigationTestsSystem = new NavigationTestsSystem();
             navigationTestsSystem.Start();
-            navigationTestsSystem.ApplyInitialScene(navigationSystem);
+            navigationTestsSystem.runNavigationTests = true;
 
             startupStopwatch.Stop();
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "Engine ready    : {0:F2} ms", startupStopwatch.Elapsed.TotalMilliseconds));
 
             int totalRequestedSteps = config.totalSteps * sceneIndices.Count;
 
-            if (config.exportDebugAgentsMover)
+            DebugPerformanceNavigationSystem debugPerformanceNavigationSystem = new DebugPerformanceNavigationSystem();
+            if (isPerformanceMode)
             {
-                navigationSystem.useDebugAgentsMover = true;
-                navigationSystem.debugAgentsMover.Start();
-                navigationSystem.debugAgentsMover.debugCount = config.debugAgentsMoverInterval;
-                navigationSystem.debugAgentsMover.numberOfDebugStepsToFinish =
-                    (totalRequestedSteps / config.debugAgentsMoverInterval) + 2;
-            }
-            else
-            {
-                navigationSystem.useDebugAgentsMover = false;
+                debugPerformanceNavigationSystem.Start(
+                    config.exportDebugAgentsMover,
+                    config.debugAgentsMoverInterval,
+                    (totalRequestedSteps / config.debugAgentsMoverInterval) + 2,
+                    config.exportDebugNavMesh,
+                    navigationSystem.navMeshBuildCount);
             }
 
-            bool enableDebugNavMesh = config.exportDebugNavMesh || config.paritySummaryPath.Length > 0;
-            if (enableDebugNavMesh)
+            DebugCorrectnessNavigationSystem debugCorrectnessNavigationSystem = new DebugCorrectnessNavigationSystem();
+            CorrectnessConfig correctnessConfig = CorrectnessConfig.CreateDefault();
+            if (isCorrectnessMode)
             {
-                navigationSystem.useDebugNavMesh = true;
-                navigationSystem.debugNavMesh.Start(true);
+                correctnessConfig.timeSeriesSampleInterval = config.correctnessSampleInterval;
+                debugCorrectnessNavigationSystem.Start(
+                    correctnessConfig,
+                    navigationSystem.navMeshBuildCount);
             }
-            else
-            {
-                navigationSystem.useDebugNavMesh = false;
-            }
+
+            bool checkConstrainedEdges = config.paritySummaryPath.Length > 0 || config.failOnConstrainedEdgeErrors;
+            int lastParityNavMeshBuildCount = navigationSystem.navMeshBuildCount;
 
             StringBuilder parityJson = new StringBuilder();
             if (config.paritySummaryPath.Length > 0)
@@ -244,10 +356,36 @@ namespace Rts
                     break;
                 }
 
-                int sceneFailedBefore = navigationSystem.debugNavMesh.failedEdgesConstrainedTestsCount;
+                int sceneFailedDelta = 0;
                 Stopwatch sceneLoadStopwatch = Stopwatch.StartNew();
                 navigationTestsSystem.SetSceneToLoad(sceneIndices[s], navigationSystem);
                 sceneLoadStopwatch.Stop();
+
+                if (isPerformanceMode)
+                {
+                    debugPerformanceNavigationSystem.ObserveExternalNavMeshBuild(
+                        navigationSystem,
+                        "scene_load:" + sceneNames[s]);
+                }
+                else if (isCorrectnessMode)
+                {
+                    debugCorrectnessNavigationSystem.OnSceneStarted(
+                        sceneNames[s],
+                        sceneIndices[s],
+                        navigationSystem);
+                }
+
+                if (checkConstrainedEdges &&
+                    navigationSystem.navMeshBuildCount != lastParityNavMeshBuildCount)
+                {
+                    int buildsDelta = navigationSystem.navMeshBuildCount - lastParityNavMeshBuildCount;
+                    lastParityNavMeshBuildCount = navigationSystem.navMeshBuildCount;
+                    sceneFailedDelta += DebugCorrectnessNavMesh.CountFailedConstrainedEdgesForIncrementalBuilds(
+                        navigationSystem.navMesh,
+                        navigationSystem.obstacles,
+                        navigationSystem.paddedWorldBounds,
+                        buildsDelta);
+                }
 
                 Console.WriteLine(string.Format(
                     CultureInfo.InvariantCulture,
@@ -284,11 +422,43 @@ namespace Rts
                     }
 
                     Stopwatch tickStopwatch = Stopwatch.StartNew();
-                    navigationSystem.Update(config.delta);
-                    navigationTestsSystem.Update(navigationSystem, config.delta);
+                    if (isPerformanceMode)
+                    {
+                        debugPerformanceNavigationSystem.Update(navigationSystem, config.delta);
+                        navigationTestsSystem.Update(navigationSystem, config.delta);
+                    }
+                    else
+                    {
+                        navigationSystem.Update(config.delta);
+                        navigationTestsSystem.Update(navigationSystem, config.delta);
+                    }
                     tickStopwatch.Stop();
 
                     double tickMs = tickStopwatch.Elapsed.TotalMilliseconds;
+
+                    if (isPerformanceMode)
+                    {
+                        debugPerformanceNavigationSystem.ObserveExternalNavMeshBuild(
+                            navigationSystem,
+                            "dynamic_rebuild:" + sceneNames[s]);
+                    }
+                    else if (isCorrectnessMode)
+                    {
+                        debugCorrectnessNavigationSystem.AfterStep(
+                            navigationSystem,
+                            step + 1,
+                            config.delta);
+                    }
+
+                    if (checkConstrainedEdges &&
+                        navigationSystem.navMeshBuildCount != lastParityNavMeshBuildCount)
+                    {
+                        lastParityNavMeshBuildCount = navigationSystem.navMeshBuildCount;
+                        sceneFailedDelta += DebugCorrectnessNavMesh.CountFailedConstrainedEdges(
+                            navigationSystem.navMesh,
+                            navigationSystem.obstacles);
+                    }
+
                     completedStepsTotal++;
                     sceneCompletedSteps++;
                     windowSteps++;
@@ -354,9 +524,12 @@ namespace Rts
                 }
 
                 double sceneAvgTickMs = sceneCompletedSteps > 0 ? (sceneTickMsSum / sceneCompletedSteps) : 0.0;
-                int sceneFailedAfter = navigationSystem.debugNavMesh.failedEdgesConstrainedTestsCount;
-                int sceneFailedDelta = sceneFailedAfter - sceneFailedBefore;
-                totalFailedEdgesConstrainedTests = sceneFailedAfter;
+                totalFailedEdgesConstrainedTests += sceneFailedDelta;
+
+                if (isCorrectnessMode)
+                {
+                    debugCorrectnessNavigationSystem.OnSceneFinished(navigationSystem);
+                }
 
                 if (config.paritySummaryPath.Length > 0)
                 {
@@ -405,14 +578,25 @@ namespace Rts
 
                 Console.WriteLine(string.Format(
                     CultureInfo.InvariantCulture,
-                    "  -> {0} finished: {1}/{2} steps | avg_tick={3:F3}ms | final agents={4} obstacles={5} triangles={6}",
+                    "  -> {0} finished: {1}/{2} steps | avg_tick={3:F3}ms | final agents={4} obstacles={5} triangles={6} | peak_rss={7:F1}MB",
                     sceneNames[s],
                     sceneCompletedSteps,
                     config.totalSteps,
                     sceneAvgTickMs,
                     navigationSystem.agents.Count,
                     navigationSystem.obstacles.Count,
-                    navigationSystem.navMesh.allTriangles.Count));
+                    navigationSystem.navMesh.allTriangles.Count,
+                    GetPeakRssMegabytes()));
+
+                if (navigationSystem.navMesh.builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
+                {
+                    Console.WriteLine(string.Format(
+                        CultureInfo.InvariantCulture,
+                        "     tiled stats: dirty_tiles={0} walkability_only_tiles={1} reused_tiles={2}",
+                        navigationSystem.navMesh.tiledFixedPointBuilder.lastDirtyTilesCount,
+                        navigationSystem.navMesh.tiledFixedPointBuilder.lastWalkabilityOnlyTilesCount,
+                        navigationSystem.navMesh.tiledFixedPointBuilder.lastReusedTilesCount));
+                }
 
                 if (terminationReason != "completed")
                 {
@@ -420,9 +604,13 @@ namespace Rts
                 }
             }
 
-            if (config.exportDebugAgentsMover)
+            if (isPerformanceMode)
             {
-                navigationSystem.debugAgentsMover.file.Close();
+                debugPerformanceNavigationSystem.Finish();
+            }
+            else if (isCorrectnessMode)
+            {
+                debugCorrectnessNavigationSystem.Finish();
             }
 
             double totalWallSeconds = simulationStopwatch.Elapsed.TotalSeconds;
@@ -435,13 +623,20 @@ namespace Rts
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "Wall time       : {0:F2}s ({1:F2}x realtime)", totalWallSeconds, overallSpeedup));
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "Tick timing     : avg={0:F3} ms | max={1:F3} ms", averageTickMsFinal, overallTickMsMax));
             Console.WriteLine($"Final state     : agents={navigationSystem.agents.Count} obstacles={navigationSystem.obstacles.Count} triangles={navigationSystem.navMesh.allTriangles.Count}");
-            if (config.exportDebugAgentsMover)
+            Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "Peak RSS        : {0:F2} MB", GetPeakRssMegabytes()));
+            if (isPerformanceMode && config.exportDebugAgentsMover)
             {
                 Console.WriteLine($"Exported        : {System.IO.Path.Combine(absoluteOutputDirectory, "DebugAgentsMover.dat")}");
             }
-            if (config.exportDebugNavMesh)
+            if (isPerformanceMode && config.exportDebugNavMesh)
             {
                 Console.WriteLine($"Exported        : {System.IO.Path.Combine(absoluteOutputDirectory, "DebugNavMeshCreate.dat")}");
+            }
+            if (isCorrectnessMode)
+            {
+                Console.WriteLine($"Exported        : {System.IO.Path.Combine(absoluteOutputDirectory, correctnessConfig.summaryFileName)}");
+                Console.WriteLine($"Exported        : {System.IO.Path.Combine(absoluteOutputDirectory, correctnessConfig.timeSeriesFileName)}");
+                Console.WriteLine($"Exported        : {System.IO.Path.Combine(absoluteOutputDirectory, correctnessConfig.anomaliesFileName)}");
             }
             Console.WriteLine($"Log             : {System.IO.Path.Combine(absoluteOutputDirectory, "debug.log")}");
 

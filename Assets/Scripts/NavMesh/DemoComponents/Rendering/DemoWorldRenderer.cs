@@ -122,7 +122,7 @@ namespace Rts
             // Draw Obstacles (GPU-instanced batches)
             List<VisibleObstacleData> visibleObstacles = navigationTestsSystem.visibleObstacles;
             int obstaclesCount = visibleObstacles.Count;
-            if (obstaclesCount > 0)
+            if (interactionSystem.showObstacles && obstaclesCount > 0)
             {
                 int batchCount = 0;
                 for (int i = 0; i < obstaclesCount; i++)
@@ -248,6 +248,114 @@ namespace Rts
             }
 
             int pathAgentsCount = tempPathAgentIndices.Count;
+            interactionSystem.renderPathPoints.Clear();
+            interactionSystem.renderPathStarts.Resize(pathAgentsCount);
+            interactionSystem.renderPathCounts.Resize(pathAgentsCount);
+            int currentSolverMode = navigationSystem.agentsMover.crowdSolverMode;
+            if (interactionSystem.cachedPathSolverMode != currentSolverMode)
+            {
+                interactionSystem.cachedPathPoints.Clear();
+                interactionSystem.cachedPathStarts.Clear();
+                interactionSystem.cachedPathCounts.Clear();
+                interactionSystem.cachedPathDestinations.Clear();
+                interactionSystem.cachedPathSolverMode = currentSolverMode;
+            }
+            bool useHierarchicalTrace = (currentSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW);
+            int cachedSlotsCount = interactionSystem.cachedPathStarts.Count;
+            int cachedPointsCount = interactionSystem.cachedPathPoints.Count;
+
+            for (int i = 0; i < pathAgentsCount; i++)
+            {
+                int idx = tempPathAgentIndices[i];
+                int start = interactionSystem.renderPathPoints.Count;
+                interactionSystem.renderPathStarts[i] = start;
+
+                if (useHierarchicalTrace)
+                {
+                    bool traced =
+                        navigationSystem.agentsMover.hierarchicalCrowdSolver.IsFlowFieldAgent(idx) &&
+                        navigationSystem.agentsMover.hierarchicalCrowdSolver.TraceFlowFieldPath(
+                            idx,
+                            navigationSystem.agentPositions[idx],
+                            navigationSystem.agents[idx],
+                            navigationSystem.navMesh,
+                            interactionSystem.traceWaypointBuffer);
+                    if (traced)
+                    {
+                        int traceCount = interactionSystem.traceWaypointBuffer.Count;
+                        for (int w = 0; w < traceCount; w++)
+                        {
+                            interactionSystem.renderPathPoints.Add(interactionSystem.traceWaypointBuffer[w]);
+                        }
+                    }
+                    else
+                    {
+                        int wpCount = navigationSystem.agents[idx].waypoints.Count;
+                        bool usedCachedHold = false;
+                        if (idx >= 0 &&
+                            idx < cachedSlotsCount &&
+                            interactionSystem.cachedPathStarts[idx] >= 0 &&
+                            interactionSystem.cachedPathCounts[idx] > 0 &&
+                            interactionSystem.cachedPathStarts[idx] + interactionSystem.cachedPathCounts[idx] <= cachedPointsCount &&
+                            interactionSystem.cachedPathDestinations[idx].x == navigationSystem.agents[idx].destination.x &&
+                            interactionSystem.cachedPathDestinations[idx].y == navigationSystem.agents[idx].destination.y &&
+                            wpCount <= 1)
+                        {
+                            int cStart = interactionSystem.cachedPathStarts[idx];
+                            int cCount = interactionSystem.cachedPathCounts[idx];
+                            for (int w = 0; w < cCount; w++)
+                            {
+                                interactionSystem.renderPathPoints.Add(interactionSystem.cachedPathPoints[cStart + w]);
+                            }
+                            usedCachedHold = true;
+                        }
+                        if (!usedCachedHold)
+                        {
+                            int startWp = MathUtils.Max(0, navigationSystem.agents[idx].currentWaypointIndex);
+                            for (int w = startWp; w < wpCount; w++)
+                            {
+                                interactionSystem.renderPathPoints.Add(navigationSystem.agents[idx].waypoints[w]);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    int wpCount = navigationSystem.agents[idx].waypoints.Count;
+                    int startWp = MathUtils.Max(0, navigationSystem.agents[idx].currentWaypointIndex);
+                    for (int w = startWp; w < wpCount; w++)
+                    {
+                        interactionSystem.renderPathPoints.Add(navigationSystem.agents[idx].waypoints[w]);
+                    }
+                }
+
+                interactionSystem.renderPathCounts[i] = interactionSystem.renderPathPoints.Count - start;
+            }
+
+            if (useHierarchicalTrace)
+            {
+                CollectionsUtils.CopyFrom(interactionSystem.cachedPathPoints, interactionSystem.renderPathPoints);
+                interactionSystem.cachedPathStarts.Resize(agentsCount);
+                interactionSystem.cachedPathCounts.Resize(agentsCount);
+                interactionSystem.cachedPathDestinations.Resize(agentsCount);
+                for (int a = 0; a < agentsCount; a++)
+                {
+                    interactionSystem.cachedPathStarts[a] = -1;
+                    interactionSystem.cachedPathCounts[a] = 0;
+                    interactionSystem.cachedPathDestinations[a] = Float2.Zero();
+                }
+                for (int i = 0; i < pathAgentsCount; i++)
+                {
+                    int idx = tempPathAgentIndices[i];
+                    if (idx >= 0 && idx < agentsCount)
+                    {
+                        interactionSystem.cachedPathStarts[idx] = interactionSystem.renderPathStarts[i];
+                        interactionSystem.cachedPathCounts[idx] = interactionSystem.renderPathCounts[i];
+                        interactionSystem.cachedPathDestinations[idx] = navigationSystem.agents[idx].destination;
+                    }
+                }
+            }
+
             pathLinesMesh.Clear();
             pathWaypointsMesh.Clear();
             if (pathAgentsCount > 0)
@@ -256,12 +364,12 @@ namespace Rts
                 for (int i = 0; i < pathAgentsCount; i++)
                 {
                     int idx = tempPathAgentIndices[i];
-                    Agent agent = navigationSystem.agents[idx];
-                    int wpCount = agent.waypoints.Count;
+                    int start = interactionSystem.renderPathStarts[i];
+                    int count = interactionSystem.renderPathCounts[i];
                     Vector3 prev = DemoCoordinateUtils.SimToWorld(navigationSystem.agentPositions[idx], 0.30f);
-                    for (int w = agent.currentWaypointIndex; w < wpCount; w++)
+                    for (int w = 0; w < count; w++)
                     {
-                        Vector3 cur = DemoCoordinateUtils.SimToWorld(agent.waypoints[w], 0.30f);
+                        Vector3 cur = DemoCoordinateUtils.SimToWorld(interactionSystem.renderPathPoints[start + w], 0.30f);
                         meshBuilder.AppendRibbonQuad(prev, cur, 0.25f);
                         prev = cur;
                     }
@@ -275,12 +383,11 @@ namespace Rts
                 meshBuilder.ClearBuffers();
                 for (int i = 0; i < pathAgentsCount; i++)
                 {
-                    int idx = tempPathAgentIndices[i];
-                    Agent agent = navigationSystem.agents[idx];
-                    int wpCount = agent.waypoints.Count;
-                    for (int w = agent.currentWaypointIndex; w < wpCount; w++)
+                    int start = interactionSystem.renderPathStarts[i];
+                    int count = interactionSystem.renderPathCounts[i];
+                    for (int w = 0; w < count; w++)
                     {
-                        meshBuilder.AppendSquareQuad(DemoCoordinateUtils.SimToWorld(agent.waypoints[w], 0.32f), 0.65f);
+                        meshBuilder.AppendSquareQuad(DemoCoordinateUtils.SimToWorld(interactionSystem.renderPathPoints[start + w], 0.32f), 0.65f);
                     }
                 }
                 if (meshBuilder.tempVertices.Count > 0)

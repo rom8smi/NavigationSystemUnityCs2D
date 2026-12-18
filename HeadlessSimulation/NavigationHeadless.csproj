@@ -12,6 +12,9 @@
     <Compile Include="../Assets/Scripts/Debug/*.cs" />
     <Compile Include="../Assets/Scripts/Math/*.cs" />
     <Compile Include="../Assets/Scripts/NavMesh/*.cs" />
+    <Compile Include="../Assets/Scripts/NavMesh/NavMeshBuilders/*.cs" />
+    <Compile Include="../Assets/Scripts/NavMesh/CrowdSolvers/*.cs" />
+    <Compile Include="../Assets/Scripts/NavMesh/DebugCorrectness/*.cs" />
     <Compile Include="../Assets/Scripts/NavMesh/Delaunator/*.cs" />
     <Compile Include="../Assets/Scripts/NavMesh/Constrainautor/*.cs" />
     <Compile Include="../Assets/Scripts/NavMesh/DemoScenes/*.cs" />

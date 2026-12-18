@@ -10,6 +10,7 @@ namespace Rts
         DemoCameraController demoCameraController;
         DemoInteractionSystem demoInteractionSystem;
         DemoWorldRenderer demoWorldRenderer;
+        SnapshotRecorder snapshotRecorder;
         UISystem uiSystem;
 
         void Awake()
@@ -27,6 +28,8 @@ namespace Rts
 
             demoInteractionSystem = new DemoInteractionSystem();
             demoInteractionSystem.Start();
+
+            snapshotRecorder = new SnapshotRecorder();
 
             uiSystem = new UISystem();
             uiSystem.Create(demoCameraController.mainCamera);
@@ -73,27 +76,72 @@ namespace Rts
             else if (actionId == NavigationTestsUISystem.BUTTON_PAUSE_TOGGLE)
             {
                 demoInteractionSystem.isPaused = !demoInteractionSystem.isPaused;
-                uiSystem.navigationTestsUISystem.UpdateVisuals(navigationTestsSystem.currentSceneIndex, demoInteractionSystem);
+                SyncUIVisuals();
             }
             else if (actionId == NavigationTestsUISystem.BUTTON_CONTROL_MODE_TOGGLE)
             {
                 demoInteractionSystem.controlSelectedAgents = !demoInteractionSystem.controlSelectedAgents;
-                uiSystem.navigationTestsUISystem.UpdateVisuals(navigationTestsSystem.currentSceneIndex, demoInteractionSystem);
+                SyncUIVisuals();
+            }
+            else if (actionId == NavigationTestsUISystem.BUTTON_CROWD_SOLVER_TOGGLE)
+            {
+                navigationSystem.agentsMover.crowdSolverMode =
+                    (navigationSystem.agentsMover.crowdSolverMode + 1) % CrowdSolverMode.COUNT;
+                SyncUIVisuals();
+            }
+            else if (actionId == NavigationTestsUISystem.BUTTON_NAVMESH_BUILDER_TOGGLE)
+            {
+                navigationSystem.navMesh.builderMode =
+                    (navigationSystem.navMesh.builderMode + 1) % NavMeshBuilderMode.COUNT;
+                navigationTestsSystem.RefreshNavMesh(navigationSystem);
+                if (navigationSystem.navMeshUpdated)
+                {
+                    demoWorldRenderer.RebuildNavMesh(navigationSystem.navMesh);
+                    navigationSystem.navMeshUpdated = false;
+                }
+                navigationSystem.agentsMover.forceWalkableCheckNextStep = true;
+                SyncUIVisuals();
             }
             else if (actionId == NavigationTestsUISystem.BUTTON_PATHS_TOGGLE)
             {
                 demoInteractionSystem.showPaths = !demoInteractionSystem.showPaths;
-                uiSystem.navigationTestsUISystem.UpdateVisuals(navigationTestsSystem.currentSceneIndex, demoInteractionSystem);
+                SyncUIVisuals();
             }
             else if (actionId == NavigationTestsUISystem.BUTTON_NAVMESH_TOGGLE)
             {
                 demoInteractionSystem.showNavMesh = !demoInteractionSystem.showNavMesh;
-                uiSystem.navigationTestsUISystem.UpdateVisuals(navigationTestsSystem.currentSceneIndex, demoInteractionSystem);
+                SyncUIVisuals();
+            }
+            else if (actionId == NavigationTestsUISystem.BUTTON_OBSTACLES_TOGGLE)
+            {
+                demoInteractionSystem.showObstacles = !demoInteractionSystem.showObstacles;
+                SyncUIVisuals();
+            }
+            else if (actionId == NavigationTestsUISystem.BUTTON_RECORD_SNAPSHOTS_TOGGLE)
+            {
+                string sceneLabel = uiSystem.navigationTestsUISystem.GetSceneButtonLabel(navigationTestsSystem.currentSceneIndex);
+                snapshotRecorder.ToggleRecording(sceneLabel);
+                SyncUIVisuals();
+            }
+            else if (actionId == NavigationTestsUISystem.BUTTON_CLEAR_RECORDINGS)
+            {
+                snapshotRecorder.ClearRecordings();
+                SyncUIVisuals();
             }
             else
             {
                 LoadScene(actionId);
             }
+        }
+
+        void SyncUIVisuals()
+        {
+            uiSystem.navigationTestsUISystem.UpdateVisuals(
+                navigationTestsSystem.currentSceneIndex,
+                demoInteractionSystem,
+                snapshotRecorder.isRecording,
+                navigationSystem.agentsMover.crowdSolverMode,
+                navigationSystem.navMesh.builderMode);
         }
 
         void LoadScene(int sceneIndex)
@@ -104,7 +152,7 @@ namespace Rts
             demoWorldRenderer.SyncManualTarget(demoInteractionSystem.hasManualTarget, demoInteractionSystem.manualTargetPosition);
             demoWorldRenderer.RebuildNavMesh(navigationSystem.navMesh);
             navigationSystem.navMeshUpdated = false;
-            uiSystem.navigationTestsUISystem.UpdateVisuals(navigationTestsSystem.currentSceneIndex, demoInteractionSystem);
+            SyncUIVisuals();
         }
 
         void Update()
@@ -159,6 +207,7 @@ namespace Rts
 
             demoInteractionSystem.Update(navigationSystem, demoCameraController, uiSystem, pointerOverUI, Time.deltaTime);
             demoWorldRenderer.Render(navigationSystem, navigationTestsSystem, demoInteractionSystem);
+            snapshotRecorder.Update();
         }
     }
 }

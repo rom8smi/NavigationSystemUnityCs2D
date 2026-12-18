@@ -11,7 +11,7 @@ namespace Rts
         int inCircleComparisonMismatchCount;
         int inCircleComparisonLoggedCount;
         private BoolSet flips;
-        private BoolSet consd;
+        public BoolSet consd;
         private int loopMax;
         bool debugInCircleToleranceErrors;
 
@@ -81,6 +81,19 @@ namespace Rts
             dirtyEdgeQueued.Clear();
             flips.Clear();
             consd.Clear();
+        }
+
+        public void ClearTemporaryListsKeepConstrainedEdges()
+        {
+            if (inCircleComparisonMismatchCount > 0)
+            {
+                Debug.Log("Constrainautor InCircle comparison mismatches " + inCircleComparisonMismatchCount.ToString());
+            }
+
+            vertMap.Clear();
+            dirtyEdges.Clear();
+            dirtyEdgeQueued.Clear();
+            flips.Clear();
         }
 
         public void ConstrainOne(int segP1, int segP2, Delaunator del)

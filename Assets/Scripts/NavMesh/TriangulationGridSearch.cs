@@ -4,14 +4,16 @@ namespace Rts
 {
     public class TriangulationGridSearch
     {
-        AABB triangulationBounds;
+        public AABB triangulationBounds;
         public float nodeDiameterX;
         public float nodeDiameterY;
-        int resolution;
+        public float inverseNodeDiameterX;
+        public float inverseNodeDiameterY;
+        public int resolution;
 
-        List<int> trianglesStart;
-        List<int> trianglesCount;
-        List<int> trianglesByCells;
+        public List<int> trianglesStart;
+        public List<int> trianglesCount;
+        public List<int> trianglesByCells;
 
         List<int> tempCellIndices;
         List<int> tempTriangleIndices;
@@ -19,6 +21,12 @@ namespace Rts
 
         public TriangulationGridSearch()
         {
+            nodeDiameterX = 1.0f;
+            nodeDiameterY = 1.0f;
+            inverseNodeDiameterX = 1.0f;
+            inverseNodeDiameterY = 1.0f;
+            resolution = 0;
+
             trianglesStart = new List<int>();
             trianglesCount = new List<int>();
             trianglesByCells = new List<int>();
@@ -34,6 +42,8 @@ namespace Rts
 
             nodeDiameterX = (triangulationBounds.maxX - triangulationBounds.minX) / resolution;
             nodeDiameterY = (triangulationBounds.maxY - triangulationBounds.minY) / resolution;
+            inverseNodeDiameterX = nodeDiameterX > 0.0f ? 1.0f / nodeDiameterX : 0.0f;
+            inverseNodeDiameterY = nodeDiameterY > 0.0f ? 1.0f / nodeDiameterY : 0.0f;
 
             int resolutionSqr = resolution * resolution;
             trianglesCount.Resize(resolutionSqr);
@@ -75,6 +85,151 @@ namespace Rts
                 int cell = tempCellIndices[k];
                 trianglesByCells[tempWriteOffsets[cell]] = tempTriangleIndices[k];
                 tempWriteOffsets[cell]++;
+            }
+        }
+
+        public static void ClipRowRangeForEdge(
+            float colBase,
+            float stepY,
+            float invStepY,
+            float eps,
+            ref int rowMin,
+            ref int rowMax)
+        {
+            if (stepY > 0.0f)
+            {
+                int minIy = -MathUtils.Floor((colBase + eps) * invStepY);
+                if (minIy > rowMin)
+                {
+                    rowMin = minIy;
+                }
+            }
+            else if (stepY < 0.0f)
+            {
+                int maxIy = MathUtils.Floor(-(colBase + eps) * invStepY);
+                if (maxIy < rowMax)
+                {
+                    rowMax = maxIy;
+                }
+            }
+            else if (colBase + eps < 0.0f)
+            {
+                rowMin = 1;
+                rowMax = 0;
+            }
+        }
+
+        public void RasterizeTriangle(
+            int triangleIndex,
+            Float2 p1,
+            Float2 p2,
+            Float2 p3)
+        {
+            int ip1x = GetGridIndexX(p1);
+            int ip2x = GetGridIndexX(p2);
+            int ip3x = GetGridIndexX(p3);
+
+            int ip1y = GetGridIndexY(p1);
+            int ip2y = GetGridIndexY(p2);
+            int ip3y = GetGridIndexY(p3);
+
+            int minX = MathUtils.Min(ip1x, ip2x);
+            minX = MathUtils.Min(minX, ip3x);
+            int maxX = MathUtils.Max(ip1x, ip2x);
+            maxX = MathUtils.Max(maxX, ip3x);
+
+            int minY = MathUtils.Min(ip1y, ip2y);
+            minY = MathUtils.Min(minY, ip3y);
+            int maxY = MathUtils.Max(ip1y, ip2y);
+            maxY = MathUtils.Max(maxY, ip3y);
+
+            minX = MathUtils.Clamp(minX, 0, resolution - 1);
+            maxX = MathUtils.Clamp(maxX, 0, resolution - 1);
+            minY = MathUtils.Clamp(minY, 0, resolution - 1);
+            maxY = MathUtils.Clamp(maxY, 0, resolution - 1);
+
+            if (minX == maxX && minY == maxY)
+            {
+                AddTriangleCell(minX * resolution + minY, triangleIndex);
+                return;
+            }
+
+            float area2 = (p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x);
+            if (area2 == 0.0f)
+            {
+                for (int ix = minX; ix <= maxX; ix++)
+                {
+                    int colOffset = ix * resolution;
+                    for (int iy = minY; iy <= maxY; iy++)
+                    {
+                        AddTriangleCell(colOffset + iy, triangleIndex);
+                    }
+                }
+                return;
+            }
+
+            Float2 a = p1;
+            Float2 b = p2;
+            Float2 c = p3;
+            if (area2 < 0.0f)
+            {
+                b = p3;
+                c = p2;
+            }
+
+            float boundsMinX = triangulationBounds.minX;
+            float boundsMinY = triangulationBounds.minY;
+
+            float nx1 = -(b.y - a.y);
+            float ny1 = b.x - a.x;
+            float stepX1 = nx1 * nodeDiameterX;
+            float stepY1 = ny1 * nodeDiameterY;
+            float invStepY1 = stepY1 != 0.0f ? 1.0f / stepY1 : 0.0f;
+            float base1 = nx1 * (boundsMinX + (nx1 >= 0.0f ? nodeDiameterX : 0.0f) - a.x) +
+                          ny1 * (boundsMinY + (ny1 >= 0.0f ? nodeDiameterY : 0.0f) - a.y);
+            float eps1 = 1e-5f * (MathUtils.Abs(stepX1) + MathUtils.Abs(stepY1));
+
+            float nx2 = -(c.y - b.y);
+            float ny2 = c.x - b.x;
+            float stepX2 = nx2 * nodeDiameterX;
+            float stepY2 = ny2 * nodeDiameterY;
+            float invStepY2 = stepY2 != 0.0f ? 1.0f / stepY2 : 0.0f;
+            float base2 = nx2 * (boundsMinX + (nx2 >= 0.0f ? nodeDiameterX : 0.0f) - b.x) +
+                          ny2 * (boundsMinY + (ny2 >= 0.0f ? nodeDiameterY : 0.0f) - b.y);
+            float eps2 = 1e-5f * (MathUtils.Abs(stepX2) + MathUtils.Abs(stepY2));
+
+            float nx3 = -(a.y - c.y);
+            float ny3 = a.x - c.x;
+            float stepX3 = nx3 * nodeDiameterX;
+            float stepY3 = ny3 * nodeDiameterY;
+            float invStepY3 = stepY3 != 0.0f ? 1.0f / stepY3 : 0.0f;
+            float base3 = nx3 * (boundsMinX + (nx3 >= 0.0f ? nodeDiameterX : 0.0f) - c.x) +
+                          ny3 * (boundsMinY + (ny3 >= 0.0f ? nodeDiameterY : 0.0f) - c.y);
+            float eps3 = 1e-5f * (MathUtils.Abs(stepX3) + MathUtils.Abs(stepY3));
+
+            for (int ix = minX; ix <= maxX; ix++)
+            {
+                int rowMin = minY;
+                int rowMax = maxY;
+                float fx = (float)ix;
+
+                ClipRowRangeForEdge(base1 + fx * stepX1, stepY1, invStepY1, eps1, ref rowMin, ref rowMax);
+                if (rowMin <= rowMax)
+                {
+                    ClipRowRangeForEdge(base2 + fx * stepX2, stepY2, invStepY2, eps2, ref rowMin, ref rowMax);
+                    if (rowMin <= rowMax)
+                    {
+                        ClipRowRangeForEdge(base3 + fx * stepX3, stepY3, invStepY3, eps3, ref rowMin, ref rowMax);
+                        if (rowMin <= rowMax)
+                        {
+                            int colOffset = ix * resolution;
+                            for (int iy = rowMin; iy <= rowMax; iy++)
+                            {
+                                AddTriangleCell(colOffset + iy, triangleIndex);
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -155,52 +310,7 @@ namespace Rts
                     Float2 p2 = p_delaunatorPoints[tp2];
                     Float2 p3 = p_delaunatorPoints[tp3];
 
-                    int ip1x = GetGridIndexX(p1);
-                    int ip2x = GetGridIndexX(p2);
-                    int ip3x = GetGridIndexX(p3);
-
-                    int ip1y = GetGridIndexY(p1);
-                    int ip2y = GetGridIndexY(p2);
-                    int ip3y = GetGridIndexY(p3);
-
-                    int minX = MathUtils.Min(ip1x, ip2x);
-                    minX = MathUtils.Min(minX, ip3x);
-                    int maxX = MathUtils.Max(ip1x, ip2x);
-                    maxX = MathUtils.Max(maxX, ip3x);
-
-                    int minY = MathUtils.Min(ip1y, ip2y);
-                    minY = MathUtils.Min(minY, ip3y);
-                    int maxY = MathUtils.Max(ip1y, ip2y);
-                    maxY = MathUtils.Max(maxY, ip3y);
-
-                    minX = MathUtils.Clamp(minX, 0, resolution - 1);
-                    maxX = MathUtils.Clamp(maxX, 0, resolution - 1);
-                    minY = MathUtils.Clamp(minY, 0, resolution - 1);
-                    maxY = MathUtils.Clamp(maxY, 0, resolution - 1);
-
-                    if (minX == maxX && minY == maxY)
-                    {
-                        AddTriangleCell(minX * resolution + minY, i);
-                    }
-                    else
-                    {
-                        for (int ix = minX; ix <= maxX; ix++)
-                        {
-                            float cx0 = nodeDiameterX * ix + triangulationBounds.minX;
-                            float cx1 = cx0 + nodeDiameterX;
-
-                            for (int iy = minY; iy <= maxY; iy++)
-                            {
-                                float cy0 = nodeDiameterY * iy + triangulationBounds.minY;
-                                float cy1 = cy0 + nodeDiameterY;
-
-                                if (DoesTriangleOverlapCell(p1, p2, p3, cx0, cx1, cy0, cy1))
-                                {
-                                    AddTriangleCell(ix * resolution + iy, i);
-                                }
-                            }
-                        }
-                    }
+                    RasterizeTriangle(i, p1, p2, p3);
                 }
             }
 
@@ -301,12 +411,12 @@ namespace Rts
 
         public int GetGridIndexX(Float2 position)
         {
-            return (int)((position.x - triangulationBounds.minX) / nodeDiameterX);
+            return (int)((position.x - triangulationBounds.minX) * inverseNodeDiameterX);
         }
 
         public int GetGridIndexY(Float2 position)
         {
-            return (int)((position.y - triangulationBounds.minY) / nodeDiameterY);
+            return (int)((position.y - triangulationBounds.minY) * inverseNodeDiameterY);
         }
     }
 }

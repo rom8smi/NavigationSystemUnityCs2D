@@ -15,6 +15,10 @@ namespace Rts
         public bool exportDebugAgentsMover;
         public int debugAgentsMoverInterval;
         public bool exportDebugNavMesh;
+        public string measurementMode;
+        public string crowdSolver;
+        public string navMeshBuilder;
+        public int correctnessSampleInterval;
         public float reportIntervalSeconds;
         public float cpuBudget;
         public float maxWallSeconds;
@@ -35,6 +39,10 @@ namespace Rts
             config.exportDebugAgentsMover = true;
             config.debugAgentsMoverInterval = 3;
             config.exportDebugNavMesh = true;
+            config.measurementMode = "performance";
+            config.crowdSolver = "hierarchical";
+            config.navMeshBuilder = "tiled_fixed_point";
+            config.correctnessSampleInterval = 10;
             config.reportIntervalSeconds = 1.0f;
             config.cpuBudget = 1.0f;
             config.maxWallSeconds = 0.0f;
@@ -118,6 +126,22 @@ namespace Rts
             if (document.TryGetBool(root, "export_debug_nav_mesh", out booleanValue))
             {
                 config.exportDebugNavMesh = booleanValue;
+            }
+            if (document.TryGetString(root, "measurement_mode", out stringValue))
+            {
+                config.measurementMode = stringValue;
+            }
+            if (document.TryGetString(root, "crowd_solver", out stringValue))
+            {
+                config.crowdSolver = stringValue;
+            }
+            if (document.TryGetString(root, "nav_mesh_builder", out stringValue))
+            {
+                config.navMeshBuilder = stringValue;
+            }
+            if (document.TryGetInt(root, "correctness_sample_interval", out integerValue))
+            {
+                config.correctnessSampleInterval = integerValue;
             }
             if (document.TryGetFloat(root, "report_interval_seconds", out floatValue))
             {
@@ -300,6 +324,50 @@ namespace Rts
                 {
                     config.exportDebugNavMesh = false;
                 }
+                else if (argument == "--mode")
+                {
+                    if (index + 1 >= args.Length)
+                    {
+                        outError = "Missing value for --mode";
+                        return false;
+                    }
+                    index++;
+                    config.measurementMode = args[index];
+                }
+                else if (argument == "--crowd-solver")
+                {
+                    if (index + 1 >= args.Length)
+                    {
+                        outError = "Missing value for --crowd-solver";
+                        return false;
+                    }
+                    index++;
+                    config.crowdSolver = args[index];
+                }
+                else if (argument == "--nav-mesh-builder")
+                {
+                    if (index + 1 >= args.Length)
+                    {
+                        outError = "Missing value for --nav-mesh-builder";
+                        return false;
+                    }
+                    index++;
+                    config.navMeshBuilder = args[index];
+                }
+                else if (argument == "--correctness-sample-interval")
+                {
+                    if (index + 1 >= args.Length)
+                    {
+                        outError = "Missing value for --correctness-sample-interval";
+                        return false;
+                    }
+                    index++;
+                    if (!TryParseInt(args[index], out config.correctnessSampleInterval) || config.correctnessSampleInterval <= 0)
+                    {
+                        outError = "Invalid positive integer for --correctness-sample-interval";
+                        return false;
+                    }
+                }
                 else if (argument == "--report-interval")
                 {
                     if (index + 1 >= args.Length)
@@ -388,6 +456,32 @@ namespace Rts
             {
                 config.totalSteps = 1;
             }
+            if (config.correctnessSampleInterval <= 0)
+            {
+                config.correctnessSampleInterval = 1;
+            }
+            if (config.measurementMode != "performance" &&
+                config.measurementMode != "correctness" &&
+                config.measurementMode != "none")
+            {
+                outError = "Invalid --mode (expected performance, correctness, or none): " + config.measurementMode;
+                return false;
+            }
+            if (config.crowdSolver != "legacy" &&
+                config.crowdSolver != "damped" &&
+                config.crowdSolver != "pbd" &&
+                config.crowdSolver != "hierarchical")
+            {
+                outError = "Invalid --crowd-solver (expected legacy, damped, pbd, or hierarchical): " + config.crowdSolver;
+                return false;
+            }
+            if (config.navMeshBuilder != "legacy" &&
+                config.navMeshBuilder != "fixed_point" &&
+                config.navMeshBuilder != "tiled_fixed_point")
+            {
+                outError = "Invalid --nav-mesh-builder (expected legacy, fixed_point, or tiled_fixed_point): " + config.navMeshBuilder;
+                return false;
+            }
 
             return true;
         }
@@ -398,7 +492,20 @@ namespace Rts
             Console.WriteLine("Options:");
             Console.WriteLine("  --config <path>                   Load JSON settings file first");
             Console.WriteLine("  --output-dir <path>               Directory where .dat and debug.log are written");
-            Console.WriteLine("  --scene <name>                    Scene name or 'all' (default: random_dynamic_obstacles)");
+            Console.WriteLine("  --scene <name>                    Scene name or group (default: random_dynamic_obstacles)");
+            Console.WriteLine("                                    Groups: all (12 benchmark), diagnostics (4), all_with_diagnostics (16), stress (2)");
+            Console.WriteLine("                                    Benchmark: blocked_destination, blocked_destination_with_bridge,");
+            Console.WriteLine("                                      central_passage, chained_obstacles, circles,");
+            Console.WriteLine("                                      rectangle_spawners, rectangle_spawners_circle_obstacles,");
+            Console.WriteLine("                                      rectangle_spawners_with_obstacles, random_dynamic_obstacles,");
+            Console.WriteLine("                                      random_obstacles, random_rotated_obstacles, spiral");
+            Console.WriteLine("                                    Diagnostics: head_on_pair, opposing_corridor,");
+            Console.WriteLine("                                      building_detour, dense_crowd_crossing");
+            Console.WriteLine("                                    Stress: large_scale_10k, large_scale_20k");
+            Console.WriteLine("  --mode <mode>                     Measurement mode: performance | correctness | none (default: performance)");
+            Console.WriteLine("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd | hierarchical (default: hierarchical)");
+            Console.WriteLine("  --nav-mesh-builder <builder>      NavMesh builder: legacy | fixed_point | tiled_fixed_point (default: tiled_fixed_point)");
+            Console.WriteLine("  --correctness-sample-interval <N> Sample time-series every N steps in correctness mode (default: 10)");
             Console.WriteLine("  --steps <count>                   Number of simulation steps per scene (default: 1000)");
             Console.WriteLine("  --sim-seconds <seconds>           Simulated seconds per scene (converted using delta)");
             Console.WriteLine("  --delta <seconds>                 Fixed simulation delta per step (default: 0.01666667)");

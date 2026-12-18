@@ -61,7 +61,7 @@ resolve_config_path() {
 
 requires_value_option() {
     case "$1" in
-        --config|--output-dir|--scene|--steps|--sim-seconds|--delta|--seed|--debug-agents-mover-interval|--report-interval|--cpu-budget|--max-wall-seconds|--parity-summary)
+        --config|--output-dir|--scene|--mode|--crowd-solver|--nav-mesh-builder|--correctness-sample-interval|--steps|--sim-seconds|--delta|--seed|--debug-agents-mover-interval|--report-interval|--cpu-budget|--max-wall-seconds|--parity-summary)
             return 0
             ;;
         *)

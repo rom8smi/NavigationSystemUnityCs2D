@@ -20,8 +20,15 @@ namespace Rts
         public AABB manualWorldBounds;
         public bool startsPaused;
         public bool defaultShowPaths;
+        public bool defaultShowObstacles;
         public bool hasManualTarget;
         public Float2 manualTargetPosition;
+        public bool streamingEnabled;
+        public float streamingTileSize;
+        public int streamingTileCols;
+        public int streamingTileRows;
+        public Float2 streamingPanVelocity;
+        public Float2 streamingInitialCenter;
 
         public NavigationTestsScene()
         {
@@ -40,8 +47,15 @@ namespace Rts
             hasManualWorldBounds = false;
             startsPaused = false;
             defaultShowPaths = false;
+            defaultShowObstacles = true;
             hasManualTarget = false;
             manualTargetPosition = new Float2(0.0f, 0.0f);
+            streamingEnabled = false;
+            streamingTileSize = 200.0f;
+            streamingTileCols = 5;
+            streamingTileRows = 5;
+            streamingPanVelocity = new Float2(0.0f, 0.0f);
+            streamingInitialCenter = new Float2(0.0f, 0.0f);
         }
 
         public void CreateSceneProperties(int currentSceneIndex)
@@ -49,8 +63,15 @@ namespace Rts
             hasManualWorldBounds = false;
             startsPaused = false;
             defaultShowPaths = false;
+            defaultShowObstacles = true;
             hasManualTarget = false;
             manualTargetPosition = new Float2(0.0f, 0.0f);
+            streamingEnabled = false;
+            streamingTileSize = 200.0f;
+            streamingTileCols = 5;
+            streamingTileRows = 5;
+            streamingPanVelocity = new Float2(0.0f, 0.0f);
+            streamingInitialCenter = new Float2(0.0f, 0.0f);
             Debug.Clear();
 
             if (currentSceneIndex == NavigationTestsSceneIndices.BLOCKED_DESTINATION)
@@ -113,6 +134,38 @@ namespace Rts
             {
                 CreateFileLoad();
             }
+            else if (currentSceneIndex == NavigationTestsSceneIndices.HEAD_ON_PAIR)
+            {
+                CreateHeadOnPairScene();
+            }
+            else if (currentSceneIndex == NavigationTestsSceneIndices.OPPOSING_CORRIDOR)
+            {
+                CreateOpposingCorridorScene();
+            }
+            else if (currentSceneIndex == NavigationTestsSceneIndices.BUILDING_DETOUR)
+            {
+                CreateBuildingDetourScene();
+            }
+            else if (currentSceneIndex == NavigationTestsSceneIndices.DENSE_CROWD_CROSSING)
+            {
+                CreateDenseCrowdCrossingScene();
+            }
+            else if (currentSceneIndex == NavigationTestsSceneIndices.LARGE_SCALE_10K)
+            {
+                CreateLargeScale10kScene();
+            }
+            else if (currentSceneIndex == NavigationTestsSceneIndices.LARGE_SCALE_20K)
+            {
+                CreateLargeScale20kScene();
+            }
+            else if (currentSceneIndex == NavigationTestsSceneIndices.LARGE_SCALE_DYNAMIC_OBSTACLES)
+            {
+                CreateLargeScaleDynamicObstaclesScene();
+            }
+            else if (currentSceneIndex == NavigationTestsSceneIndices.STREAMING_TERRAIN)
+            {
+                CreateStreamingTerrainScene();
+            }
             else
             {
                 CreateBlockedDestinationScene();
@@ -154,6 +207,8 @@ namespace Rts
 
         public void CreateBlockedDestinationWithBridgeScene()
         {
+            defaultShowObstacles = false;
+
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(-4.0f, -12.0f),
@@ -220,14 +275,15 @@ namespace Rts
 
         public void CreateChainedObstaclesScene()
         {
+            defaultShowObstacles = false;
+
             chainedObstacleSpawners.Add(new ChainedObstacleSpawner
             {
                 start = new Float2(0.0f, 50.0f),
                 numberToSpawn = 300,
                 obstacleSize = 0.3f,
                 chainDirection = new Float2(0.0f, -1.0f),
-                isVisible = false,
-                useAdditionalOffset = true
+                isVisible = false
             });
         }
 
@@ -784,6 +840,533 @@ namespace Rts
             NavigationFileExport.Load(manualObstacles, ref manualWorldBounds);
         }
 
+        public void CreateHeadOnPairScene()
+        {
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(1.0f, 0.0f, 0.0f),
+                position = new Float2(-20.0f, 0.0f),
+                destination = new Float2(20.0f, 0.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(0.0f, 0.0f, 1.0f),
+                position = new Float2(20.0f, 0.0f),
+                destination = new Float2(-20.0f, 0.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(1.0f, 0.0f, 0.0f),
+                position = new Float2(-20.0f, 10.0f),
+                destination = new Float2(20.0f, 10.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(0.0f, 0.0f, 1.0f),
+                position = new Float2(20.0f, 10.2f),
+                destination = new Float2(-20.0f, 10.2f),
+                agentType = 0
+            });
+        }
+
+        public void CreateOpposingCorridorScene()
+        {
+            manualObstacleSpawners.Add(new ManualObstacleSpawner
+            {
+                center = new Float2(0.0f, 8.0f),
+                size = new Float3Data(70.0f, 4.0f, 4.0f),
+                isVisible = true,
+                isWalkable = false
+            });
+            manualObstacleSpawners.Add(new ManualObstacleSpawner
+            {
+                center = new Float2(0.0f, -8.0f),
+                size = new Float3Data(70.0f, 4.0f, 4.0f),
+                isVisible = true,
+                isWalkable = false
+            });
+
+            manualAgentRectangularSpawners.Add(new ManualAgentRectangularSpawner
+            {
+                color = new Float3Data(1.0f, 0.0f, 0.0f),
+                center = new Float2(-28.0f, 0.0f),
+                size = new Float2(12.0f, 9.0f),
+                numberToSpawn = 40,
+                destination = new Float2(30.0f, 0.0f),
+                agentType = 0,
+                seed = 10
+            });
+
+            manualAgentRectangularSpawners.Add(new ManualAgentRectangularSpawner
+            {
+                color = new Float3Data(0.0f, 0.0f, 1.0f),
+                center = new Float2(28.0f, 0.0f),
+                size = new Float2(12.0f, 9.0f),
+                numberToSpawn = 40,
+                destination = new Float2(-30.0f, 0.0f),
+                agentType = 0,
+                seed = 11
+            });
+        }
+
+        public void CreateBuildingDetourScene()
+        {
+            manualObstacleSpawners.Add(new ManualObstacleSpawner
+            {
+                center = new Float2(0.0f, 0.0f),
+                size = new Float3Data(30.0f, 4.0f, 6.0f),
+                isVisible = true,
+                isWalkable = false
+            });
+            manualObstacleSpawners.Add(new ManualObstacleSpawner
+            {
+                center = new Float2(-18.0f, 16.0f),
+                size = new Float3Data(18.0f, 4.0f, 5.0f),
+                isVisible = true,
+                isWalkable = false
+            });
+            manualObstacleSpawners.Add(new ManualObstacleSpawner
+            {
+                center = new Float2(16.0f, -15.0f),
+                size = new Float3Data(20.0f, 4.0f, 5.0f),
+                isVisible = true,
+                isWalkable = false
+            });
+            manualObstacleSpawners.Add(new ManualObstacleSpawner
+            {
+                center = new Float2(22.0f, 14.0f),
+                size = new Float3Data(14.0f, 4.0f, 5.0f),
+                isVisible = true,
+                isWalkable = false
+            });
+            manualObstacleSpawners.Add(new ManualObstacleSpawner
+            {
+                center = new Float2(26.0f, 18.0f),
+                size = new Float3Data(5.0f, 4.0f, 14.0f),
+                isVisible = true,
+                isWalkable = false
+            });
+
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(1.0f, 0.0f, 0.0f),
+                position = new Float2(-14.0f, -5.0f),
+                destination = new Float2(-14.0f, 5.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(0.0f, 0.0f, 1.0f),
+                position = new Float2(14.0f, -5.0f),
+                destination = new Float2(14.0f, 5.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(1.0f, 0.0f, 0.0f),
+                position = new Float2(-6.0f, -5.0f),
+                destination = new Float2(-6.0f, 5.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(0.0f, 0.0f, 1.0f),
+                position = new Float2(6.0f, -5.0f),
+                destination = new Float2(6.0f, 5.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(1.0f, 0.0f, 0.0f),
+                position = new Float2(-22.0f, 11.0f),
+                destination = new Float2(-22.0f, 22.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(0.0f, 0.0f, 1.0f),
+                position = new Float2(-10.0f, 22.0f),
+                destination = new Float2(10.0f, -8.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(1.0f, 0.0f, 0.0f),
+                position = new Float2(14.0f, -21.0f),
+                destination = new Float2(20.0f, 8.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(0.0f, 0.0f, 1.0f),
+                position = new Float2(19.0f, 19.0f),
+                destination = new Float2(34.0f, 12.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(1.0f, 0.0f, 0.0f),
+                position = new Float2(-30.0f, 0.0f),
+                destination = new Float2(30.0f, 0.0f),
+                agentType = 0
+            });
+            manualAgentSpawners.Add(new ManualAgentSpawner
+            {
+                color = new Float3Data(0.0f, 0.0f, 1.0f),
+                position = new Float2(0.0f, -25.0f),
+                destination = new Float2(0.0f, 25.0f),
+                agentType = 0
+            });
+        }
+
+        public void CreateDenseCrowdCrossingScene()
+        {
+            manualAgentRectangularSpawners.Add(new ManualAgentRectangularSpawner
+            {
+                color = new Float3Data(1.0f, 0.0f, 0.0f),
+                center = new Float2(-32.0f, 0.0f),
+                size = new Float2(18.0f, 18.0f),
+                numberToSpawn = 100,
+                destination = new Float2(32.0f, 0.0f),
+                agentType = 0,
+                seed = 20
+            });
+            manualAgentRectangularSpawners.Add(new ManualAgentRectangularSpawner
+            {
+                color = new Float3Data(0.0f, 0.0f, 1.0f),
+                center = new Float2(32.0f, 0.0f),
+                size = new Float2(18.0f, 18.0f),
+                numberToSpawn = 100,
+                destination = new Float2(-32.0f, 0.0f),
+                agentType = 0,
+                seed = 21
+            });
+            manualAgentRectangularSpawners.Add(new ManualAgentRectangularSpawner
+            {
+                color = new Float3Data(0.0f, 0.8f, 0.0f),
+                center = new Float2(0.0f, 32.0f),
+                size = new Float2(18.0f, 18.0f),
+                numberToSpawn = 100,
+                destination = new Float2(0.0f, -32.0f),
+                agentType = 0,
+                seed = 22
+            });
+            manualAgentRectangularSpawners.Add(new ManualAgentRectangularSpawner
+            {
+                color = new Float3Data(1.0f, 0.8f, 0.0f),
+                center = new Float2(0.0f, -32.0f),
+                size = new Float2(18.0f, 18.0f),
+                numberToSpawn = 100,
+                destination = new Float2(0.0f, 32.0f),
+                agentType = 0,
+                seed = 23
+            });
+        }
+
+        public static bool DoesRectOverlapWithMargin(
+            Float2 centerA,
+            float halfWA,
+            float halfHA,
+            Float2 centerB,
+            float halfWB,
+            float halfHB,
+            float margin)
+        {
+            float dx = MathUtils.Abs(centerA.x - centerB.x);
+            float dy = MathUtils.Abs(centerA.y - centerB.y);
+            return dx < (halfWA + halfWB + margin) && dy < (halfHA + halfHB + margin);
+        }
+
+        public void CreateLargeScaleBattlefieldScene(
+            float worldHalfExtent,
+            int zoneGridCols,
+            int zoneGridRows,
+            int agentsPerArmy,
+            int scatteredObstacleCount,
+            ulong obstacleSeed)
+        {
+            hasManualWorldBounds = true;
+            manualWorldBounds = new AABB
+            {
+                minX = -worldHalfExtent,
+                maxX = worldHalfExtent,
+                minY = -worldHalfExtent,
+                maxY = worldHalfExtent
+            };
+
+            List<Float2> armyKeepoutCenters = new List<Float2>();
+            List<float> armyKeepoutHalfW = new List<float>();
+            List<float> armyKeepoutHalfH = new List<float>();
+
+            List<Float2> wallKeepoutCenters = new List<Float2>();
+            List<float> wallKeepoutHalfW = new List<float>();
+            List<float> wallKeepoutHalfH = new List<float>();
+
+            float usableSpan = worldHalfExtent * 1.6f;
+            float stepX = usableSpan / (float)zoneGridCols;
+            float stepY = usableSpan / (float)zoneGridRows;
+            float originX = -worldHalfExtent * 0.8f;
+            float originY = -worldHalfExtent * 0.8f;
+
+            int zoneIndex = 0;
+            for (int row = 0; row < zoneGridRows; row++)
+            {
+                for (int col = 0; col < zoneGridCols; col++)
+                {
+                    float cx = originX + ((float)col + 0.5f) * stepX;
+                    float cy = originY + ((float)row + 0.5f) * stepY;
+                    bool horizontal = ((col + row) % 2) == 0;
+
+                    Float2 armyACenter = horizontal ? new Float2(cx - 50.0f, cy) : new Float2(cx, cy - 50.0f);
+                    Float2 armyBCenter = horizontal ? new Float2(cx + 50.0f, cy) : new Float2(cx, cy + 50.0f);
+                    Float2 armyADest = horizontal ? new Float2(cx + 115.0f, cy) : new Float2(cx, cy + 115.0f);
+                    Float2 armyBDest = horizontal ? new Float2(cx - 115.0f, cy) : new Float2(cx, cy - 115.0f);
+
+                    Float3Data armyAColor = horizontal ? new Float3Data(1.0f, 0.0f, 0.0f) : new Float3Data(0.0f, 0.8f, 0.0f);
+                    Float3Data armyBColor = horizontal ? new Float3Data(0.0f, 0.0f, 1.0f) : new Float3Data(1.0f, 0.8f, 0.0f);
+
+                    manualAgentRectangularSpawners.Add(new ManualAgentRectangularSpawner
+                    {
+                        color = armyAColor,
+                        center = armyACenter,
+                        size = new Float2(70.0f, 70.0f),
+                        numberToSpawn = agentsPerArmy,
+                        destination = armyADest,
+                        agentType = 0,
+                        seed = 1000 + zoneIndex * 2
+                    });
+
+                    manualAgentRectangularSpawners.Add(new ManualAgentRectangularSpawner
+                    {
+                        color = armyBColor,
+                        center = armyBCenter,
+                        size = new Float2(70.0f, 70.0f),
+                        numberToSpawn = agentsPerArmy,
+                        destination = armyBDest,
+                        agentType = 0,
+                        seed = 1000 + zoneIndex * 2 + 1
+                    });
+
+                    armyKeepoutCenters.Add(armyACenter);
+                    armyKeepoutHalfW.Add(35.0f);
+                    armyKeepoutHalfH.Add(35.0f);
+
+                    armyKeepoutCenters.Add(armyBCenter);
+                    armyKeepoutHalfW.Add(35.0f);
+                    armyKeepoutHalfH.Add(35.0f);
+
+                    armyKeepoutCenters.Add(armyADest);
+                    armyKeepoutHalfW.Add(10.0f);
+                    armyKeepoutHalfH.Add(10.0f);
+
+                    armyKeepoutCenters.Add(armyBDest);
+                    armyKeepoutHalfW.Add(10.0f);
+                    armyKeepoutHalfH.Add(10.0f);
+
+                    Float3Data centerBastionSize = horizontal ? new Float3Data(10.0f, 4.0f, 26.0f) : new Float3Data(26.0f, 4.0f, 10.0f);
+                    Float3Data wingSize = horizontal ? new Float3Data(10.0f, 4.0f, 28.0f) : new Float3Data(28.0f, 4.0f, 10.0f);
+
+                    Float2 wingPosOffset = horizontal ? new Float2(0.0f, 44.0f) : new Float2(44.0f, 0.0f);
+                    Float2 centerBastionPos = new Float2(cx, cy);
+                    Float2 wingAPos = centerBastionPos - wingPosOffset;
+                    Float2 wingBPos = centerBastionPos + wingPosOffset;
+
+                    manualObstacleSpawners.Add(new ManualObstacleSpawner
+                    {
+                        center = centerBastionPos,
+                        size = centerBastionSize,
+                        isVisible = true,
+                        isWalkable = false
+                    });
+                    manualObstacleSpawners.Add(new ManualObstacleSpawner
+                    {
+                        center = wingAPos,
+                        size = wingSize,
+                        isVisible = true,
+                        isWalkable = false
+                    });
+                    manualObstacleSpawners.Add(new ManualObstacleSpawner
+                    {
+                        center = wingBPos,
+                        size = wingSize,
+                        isVisible = true,
+                        isWalkable = false
+                    });
+
+                    wallKeepoutCenters.Add(centerBastionPos);
+                    wallKeepoutHalfW.Add(centerBastionSize.x * 0.5f);
+                    wallKeepoutHalfH.Add(centerBastionSize.z * 0.5f);
+
+                    wallKeepoutCenters.Add(wingAPos);
+                    wallKeepoutHalfW.Add(wingSize.x * 0.5f);
+                    wallKeepoutHalfH.Add(wingSize.z * 0.5f);
+
+                    wallKeepoutCenters.Add(wingBPos);
+                    wallKeepoutHalfW.Add(wingSize.x * 0.5f);
+                    wallKeepoutHalfH.Add(wingSize.z * 0.5f);
+
+                    zoneIndex++;
+                }
+            }
+
+            ManualRandom obstacleRandom = new ManualRandom(obstacleSeed);
+
+            float scatterBound = worldHalfExtent * 0.90f;
+            int maxAttempts = scatteredObstacleCount * 4;
+            int placed = 0;
+            int armyKeepoutsCount = armyKeepoutCenters.Count;
+            int wallKeepoutsCount = wallKeepoutCenters.Count;
+
+            for (int attempt = 0; attempt < maxAttempts; attempt++)
+            {
+                if (placed < scatteredObstacleCount)
+                {
+                    float ox = obstacleRandom.NextFloat(-scatterBound, scatterBound);
+                    float oy = obstacleRandom.NextFloat(-scatterBound, scatterBound);
+                    float ow = obstacleRandom.NextFloat(10.0f, 30.0f);
+                    float oh = obstacleRandom.NextFloat(10.0f, 30.0f);
+                    Float2 candCenter = new Float2(ox, oy);
+                    float candHalfW = ow * 0.5f;
+                    float candHalfH = oh * 0.5f;
+
+                    bool blocked = false;
+                    for (int k = 0; k < armyKeepoutsCount; k++)
+                    {
+                        if (!blocked && DoesRectOverlapWithMargin(
+                                            candCenter,
+                                            candHalfW,
+                                            candHalfH,
+                                            armyKeepoutCenters[k],
+                                            armyKeepoutHalfW[k],
+                                            armyKeepoutHalfH[k],
+                                            6.0f))
+                        {
+                            blocked = true;
+                        }
+                    }
+
+                    for (int k = 0; k < wallKeepoutsCount; k++)
+                    {
+                        if (!blocked && DoesRectOverlapWithMargin(
+                                            candCenter,
+                                            candHalfW,
+                                            candHalfH,
+                                            wallKeepoutCenters[k],
+                                            wallKeepoutHalfW[k],
+                                            wallKeepoutHalfH[k],
+                                            4.0f))
+                        {
+                            blocked = true;
+                        }
+                    }
+
+                    if (!blocked)
+                    {
+                        manualObstacleSpawners.Add(new ManualObstacleSpawner
+                        {
+                            center = candCenter,
+                            size = new Float3Data(ow, 4.0f, oh),
+                            isVisible = true,
+                            isWalkable = false
+                        });
+                        placed++;
+                    }
+                }
+            }
+        }
+
+        public void CreateLargeScale10kScene()
+        {
+            CreateLargeScaleBattlefieldScene(500.0f, 2, 2, 1250, 120, 7001UL);
+        }
+
+        public void CreateLargeScale20kScene()
+        {
+            CreateLargeScaleBattlefieldScene(1000.0f, 4, 2, 1250, 240, 9001UL);
+        }
+
+        public void CreateLargeScaleDynamicObstaclesScene()
+        {
+            CreateLargeScaleBattlefieldScene(500.0f, 2, 2, 125, 240, 8001UL);
+
+            randomDynamicObstacleSpawners.Add(new RandomDynamicObstaclesSpawnerData
+            {
+                min = new Float2(-420.0f, -420.0f),
+                max = new Float2(420.0f, 420.0f),
+                minSize = new Float2(8.0f, 8.0f),
+                maxSize = new Float2(20.0f, 20.0f),
+                seed = 0,
+                randomizeRotation = false,
+                creationTimeInterval = 0.15f,
+                remainingTimeMin = 1.5f,
+                remainingTimeMax = 3.5f,
+                creationTimePassed = 0.0f
+            });
+        }
+
+        public void CreateStreamingTerrainScene()
+        {
+            streamingEnabled = true;
+            streamingTileSize = 200.0f;
+            streamingTileCols = 5;
+            streamingTileRows = 5;
+            streamingInitialCenter = new Float2(0.0f, 0.0f);
+            streamingPanVelocity = new Float2(60.0f, 35.0f);
+
+            ManualRandom obstacleRandom = new ManualRandom(99001UL);
+
+            Float2 spawnCenter = new Float2(150.0f, 60.0f);
+            Float2 targetCenter = new Float2(460.0f, 260.0f);
+            int placed = 0;
+            int attempts = 0;
+            int maxAttempts = 1600;
+            while (placed < 400)
+            {
+                if (attempts >= maxAttempts)
+                {
+                    break;
+                }
+                attempts++;
+                float ox = obstacleRandom.NextFloat(-750.0f, 1350.0f);
+                float oy = obstacleRandom.NextFloat(-750.0f, 1150.0f);
+                float ow = obstacleRandom.NextFloat(12.0f, 36.0f);
+                float oh = obstacleRandom.NextFloat(12.0f, 36.0f);
+                Float2 candCenter = new Float2(ox, oy);
+                float candHalfW = ow * 0.5f;
+                float candHalfH = oh * 0.5f;
+
+                bool blocked =
+                    DoesRectOverlapWithMargin(candCenter, candHalfW, candHalfH, spawnCenter, 50.0f, 50.0f, 4.0f) ||
+                    DoesRectOverlapWithMargin(candCenter, candHalfW, candHalfH, targetCenter, 40.0f, 40.0f, 4.0f);
+
+                if (!blocked)
+                {
+                    manualObstacleSpawners.Add(new ManualObstacleSpawner
+                    {
+                        center = candCenter,
+                        size = new Float3Data(ow, 4.0f, oh),
+                        isVisible = true,
+                        isWalkable = false
+                    });
+                    placed++;
+                }
+            }
+
+            manualAgentRectangularSpawners.Add(new ManualAgentRectangularSpawner
+            {
+                color = new Float3Data(0.0f, 0.0f, 1.0f),
+                center = spawnCenter,
+                size = new Float2(60.0f, 60.0f),
+                numberToSpawn = 200,
+                destination = targetCenter,
+                agentType = 0,
+                seed = 42
+            });
+        }
+
         public void Reset()
         {
             manualObstacleSpawners.Clear();
@@ -800,8 +1383,15 @@ namespace Rts
             hasManualWorldBounds = false;
             startsPaused = false;
             defaultShowPaths = false;
+            defaultShowObstacles = true;
             hasManualTarget = false;
             manualTargetPosition = new Float2(0.0f, 0.0f);
+            streamingEnabled = false;
+            streamingTileSize = 200.0f;
+            streamingTileCols = 5;
+            streamingTileRows = 5;
+            streamingPanVelocity = new Float2(0.0f, 0.0f);
+            streamingInitialCenter = new Float2(0.0f, 0.0f);
         }
     }
 }

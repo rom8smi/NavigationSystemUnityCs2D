@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace Rts
 {
@@ -9,6 +10,7 @@ namespace Rts
         public float totalTimePassed;
         public int numberOfDebugSteps;
         public int numberOfDebugStepsToFinish;
+        public bool isFileOpen;
         public File file;
         System.Diagnostics.Stopwatch stopwatch;
 
@@ -19,20 +21,27 @@ namespace Rts
             totalTimePassed = 0.0f;
             numberOfDebugSteps = 0;
             numberOfDebugStepsToFinish = 15000;
+            isFileOpen = false;
             file = new File();
             stopwatch = new System.Diagnostics.Stopwatch();
         }
 
         public void Start()
         {
-            debugCount = 3;
+            Start(3, 15000);
+        }
+
+        public void Start(int p_debugCount, int p_maxDebugSteps)
+        {
+            debugCount = p_debugCount > 0 ? p_debugCount : 1;
             debugCountPassed = 0;
             totalTimePassed = 0.0f;
             numberOfDebugSteps = 0;
-            numberOfDebugStepsToFinish = 15000;
+            numberOfDebugStepsToFinish = p_maxDebugSteps;
 
             file.Open("DebugAgentsMover.dat");
             file.Write("# time repath calculate_path_velocities find_neighbours calculate_velocities_from_neighbours \n");
+            isFileOpen = true;
         }
 
         public void MoveAgents(
@@ -65,7 +74,7 @@ namespace Rts
 
                 if (numberOfDebugSteps >= numberOfDebugStepsToFinish)
                 {
-                    file.Close();
+                    Finish();
                 }
             }
             else
@@ -110,7 +119,7 @@ namespace Rts
             }
             else
             {
-                system.BuildSpatialGrid(agentPositions, largestAgentRadius);
+                system.BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
                 t3 = (float)stopwatch.Elapsed.TotalMilliseconds;
                 tFindNeighbours = t3 - t2;
 
@@ -124,14 +133,14 @@ namespace Rts
             float tCalculateVelocitiesFromNeighbours = t4 - t3;
 
             file.Write(
-                totalTimePassed.ToString() + " " +
-                tRepath.ToString() + " " +
-                tCalculatePathVelocities.ToString() + " " +
-                tFindNeighbours.ToString() + " " +
-                tCalculateVelocitiesFromNeighbours.ToString() + "\n");
+                totalTimePassed.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                tRepath.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                tCalculatePathVelocities.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                tFindNeighbours.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                tCalculateVelocitiesFromNeighbours.ToString("F6", CultureInfo.InvariantCulture) + "\n");
 
             float debugStepsFraction = (100.0f * numberOfDebugSteps) / numberOfDebugStepsToFinish;
-            Debug.Log(debugStepsFraction.ToString());
+            Debug.Log(debugStepsFraction.ToString("F6", CultureInfo.InvariantCulture));
         }
 
         public void ProcessRegular(
@@ -152,6 +161,15 @@ namespace Rts
                 navMesh,
                 pathfinding,
                 delta);
+        }
+
+        public void Finish()
+        {
+            if (isFileOpen)
+            {
+                file.Close();
+                isFileOpen = false;
+            }
         }
     }
 }

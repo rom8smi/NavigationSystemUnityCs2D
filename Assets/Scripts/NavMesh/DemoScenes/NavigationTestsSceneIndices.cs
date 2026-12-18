@@ -18,5 +18,13 @@ namespace Rts
         public const int PATHS_RENDERING = 13;
         public const int FILE_SAVE = 14;
         public const int FILE_LOAD = 15;
+        public const int HEAD_ON_PAIR = 16;
+        public const int OPPOSING_CORRIDOR = 17;
+        public const int BUILDING_DETOUR = 18;
+        public const int DENSE_CROWD_CROSSING = 19;
+        public const int LARGE_SCALE_10K = 20;
+        public const int LARGE_SCALE_20K = 21;
+        public const int LARGE_SCALE_DYNAMIC_OBSTACLES = 22;
+        public const int STREAMING_TERRAIN = 23;
     }
 }

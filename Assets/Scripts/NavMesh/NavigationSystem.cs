@@ -14,6 +14,9 @@ namespace Rts
         public bool navMeshUpdated;
         public bool navMeshRebuildNeeded;
         public string navMeshRebuildReason;
+        public bool navMeshWalkabilityUpdateNeeded;
+        public string navMeshWalkabilityUpdateReason;
+        public int navMeshBuildCount;
 
         public List<Agent> agents;
         public List<Float2> agentPositions;
@@ -40,6 +43,9 @@ namespace Rts
             navMeshUpdated = false;
             navMeshRebuildNeeded = false;
             navMeshRebuildReason = "";
+            navMeshWalkabilityUpdateNeeded = false;
+            navMeshWalkabilityUpdateReason = "";
+            navMeshBuildCount = 0;
 
             agents = new List<Agent>();
             agentPositions = new List<Float2>();
@@ -72,6 +78,9 @@ namespace Rts
             navMeshUpdated = false;
             navMeshRebuildNeeded = false;
             navMeshRebuildReason = "";
+            navMeshWalkabilityUpdateNeeded = false;
+            navMeshWalkabilityUpdateReason = "";
+            navMeshBuildCount = 0;
 
             agentTypes = p_agentTypes;
 
@@ -91,6 +100,39 @@ namespace Rts
             {
                 debugNavMesh.Start(p_runTests);
             }
+        }
+
+        public void SetStaticObstaclesCount(int count)
+        {
+            navMesh.SetStaticObstaclesCount(count);
+        }
+
+        public void ConfigureStreamingTileGrid(
+            float tileSize,
+            int tileColsCount,
+            int tileRowsCount,
+            Float2 worldCenter)
+        {
+            navMesh.ConfigureStreamingTileGrid(tileSize, tileColsCount, tileRowsCount, worldCenter);
+            UpdateStreamingWorldBounds(worldCenter);
+        }
+
+        public void DisableStreamingTileGrid()
+        {
+            navMesh.DisableStreamingTileGrid();
+        }
+
+        public bool UpdateStreamingWorldBounds(Float2 worldCenter)
+        {
+            AABB newBounds;
+            bool changed = navMesh.UpdateStreamingWorldBounds(worldCenter, out newBounds);
+            if (changed)
+            {
+                worldBounds = newBounds;
+                paddedWorldBounds = newBounds;
+                RequestNavMeshRebuild("streaming_shift");
+            }
+            return changed;
         }
 
         public void CreateNavMesh(List<Obstacle> p_obstacles, float worldSize)
@@ -128,9 +170,36 @@ namespace Rts
                 navMesh.Create(p_obstacles, p_bounds, reason);
             }
             navMeshUpdated = true;
+            navMeshBuildCount++;
             navMeshRebuildNeeded = false;
             navMeshRebuildReason = "";
+            navMeshWalkabilityUpdateNeeded = false;
+            navMeshWalkabilityUpdateReason = "";
             agentsMover.forceWalkableCheckNextStep = true;
+            agentsMover.hierarchicalCrowdSolver.Reset();
+        }
+
+        public void UpdateNavMeshWalkability(List<Obstacle> p_obstacles)
+        {
+            UpdateNavMeshWalkability(p_obstacles, "");
+        }
+
+        public void UpdateNavMeshWalkability(List<Obstacle> p_obstacles, string reason)
+        {
+            if (useDebugNavMesh)
+            {
+                debugNavMesh.UpdateWalkabilityOnly(navMesh, p_obstacles, reason);
+            }
+            else
+            {
+                navMesh.UpdateWalkabilityOnly(p_obstacles, reason);
+            }
+            navMeshUpdated = true;
+            navMeshBuildCount++;
+            navMeshWalkabilityUpdateNeeded = false;
+            navMeshWalkabilityUpdateReason = "";
+            agentsMover.forceWalkableCheckNextStep = true;
+            agentsMover.hierarchicalCrowdSolver.Reset();
         }
 
         public void RequestNavMeshRebuild()
@@ -144,13 +213,38 @@ namespace Rts
             navMeshRebuildReason = reason;
         }
 
+        public void RequestNavMeshWalkabilityUpdate()
+        {
+            RequestNavMeshWalkabilityUpdate("");
+        }
+
+        public void RequestNavMeshWalkabilityUpdate(string reason)
+        {
+            navMeshWalkabilityUpdateNeeded = true;
+            navMeshWalkabilityUpdateReason = reason;
+        }
+
         public void RebuildNavMeshIfNeeded()
         {
             if (navMeshRebuildNeeded)
             {
                 string reason = navMeshRebuildReason;
+                int prevBuildVersion = navMesh.buildVersion;
                 CreateNavMesh(obstacles, paddedWorldBounds, reason);
-                pathfinding.CreateNodes(navMesh);
+                if (navMesh.buildVersion != prevBuildVersion)
+                {
+                    pathfinding.CreateNodes(navMesh);
+                }
+            }
+            else if (navMeshWalkabilityUpdateNeeded)
+            {
+                string reason = navMeshWalkabilityUpdateReason;
+                int prevBuildVersion = navMesh.buildVersion;
+                UpdateNavMeshWalkability(obstacles, reason);
+                if (navMesh.buildVersion != prevBuildVersion)
+                {
+                    pathfinding.CreateNodes(navMesh);
+                }
             }
         }
 
@@ -207,13 +301,18 @@ namespace Rts
                 finalVelocity = Float2.Zero(),
                 remainingPathDistance = 0.0f,
                 pathMovementFailuresCount = 0,
+                wallContactSteps = 0,
+                cornerRepathCooldown = 0,
+                waypointLookaheadCooldown = 0,
                 density = 0.0f,
-                externalSpeedFlag = false
+                externalSpeedFlag = false,
+                currentTriangle = -1
             };
 
             agents.Add(agent);
             agentPositions.Add(position);
             agentsMover.forceWalkableCheckNextStep = true;
+            agentsMover.hierarchicalCrowdSolver.Reset();
         }
 
         public bool HasPath(int agentIndex)
@@ -227,6 +326,9 @@ namespace Rts
         {
             agents[agentIndex].destinationUpdateNeeded = true;
             agents[agentIndex].destination = destination;
+            agents[agentIndex].wallContactSteps = 0;
+            agents[agentIndex].cornerRepathCooldown = 0;
+            agents[agentIndex].waypointLookaheadCooldown = 0;
         }
 
         public void SetDestinationInstant(int agentIndex, Float2 destination)
@@ -235,6 +337,9 @@ namespace Rts
 
             agents[agentIndex].currentWaypointIndex = 0;
             agents[agentIndex].destination = destination;
+            agents[agentIndex].wallContactSteps = 0;
+            agents[agentIndex].cornerRepathCooldown = 0;
+            agents[agentIndex].waypointLookaheadCooldown = 0;
 
             Path path = pathfinding.FindPath(agentPositions[agentIndex], destination, navMesh);
             if (path.success)
@@ -260,6 +365,9 @@ namespace Rts
             agents[agentIndex].currentWaypointIndex = 0;
             agents[agentIndex].destination = agentPositions[agentIndex];
             agents[agentIndex].pathMovementFailuresCount = 0;
+            agents[agentIndex].wallContactSteps = 0;
+            agents[agentIndex].cornerRepathCooldown = 0;
+            agents[agentIndex].waypointLookaheadCooldown = 0;
             agents[agentIndex].remainingPathDistance = 0.0f;
             agents[agentIndex].waypoints.Clear();
         }
@@ -272,7 +380,11 @@ namespace Rts
         public bool IsObstaclePartInUnwalkableNavMesh(Obstacle obstacle)
         {
             RebuildNavMeshIfNeeded();
+            return IsObstaclePartInUnwalkableNavMeshWithoutRebuild(obstacle);
+        }
 
+        public bool IsObstaclePartInUnwalkableNavMeshWithoutRebuild(Obstacle obstacle)
+        {
             int cornersCount = obstacle.obstacleCorners.Count;
 
             for (int i = 0; i < cornersCount; i++)
@@ -305,11 +417,16 @@ namespace Rts
             navMeshUpdated = false;
             navMeshRebuildNeeded = false;
             navMeshRebuildReason = "";
+            navMeshWalkabilityUpdateNeeded = false;
+            navMeshWalkabilityUpdateReason = "";
+            navMesh.SetStaticObstaclesCount(0);
+            navMesh.tiledFixedPointBuilder.Reset();
             agents.Clear();
             agentPositions.Clear();
             obstacles.Clear();
             unextendedObstacles.Clear();
             agentsMover.forceWalkableCheckNextStep = true;
+            agentsMover.hierarchicalCrowdSolver.Reset();
         }
     }
 }

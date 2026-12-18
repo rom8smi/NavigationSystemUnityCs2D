@@ -14,5 +14,7 @@ namespace Rts
         public Float2 center;
         public float largestCornerDistance;
         public bool isWalkable;
+        public bool isWalkabilityEnabled;
+        public bool isDynamicWalkability;
     }
 }

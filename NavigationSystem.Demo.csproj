@@ -40,16 +40,15 @@
     <Analyzer Include="/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Tools/Unity.SourceGenerators/Unity.Properties.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DemoCoordinateUtils.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationDemo/DemoCameraController.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RuntimeConstants.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DelaunatorStatistics.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationDemo/DemoCameraController.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/UI/UISystem.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/UI/GameSpeedSliderUI.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/UI/NavigationTestsUISystem.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/GizmoDrawer.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/TriangulationSystem.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationDemo/DemoInteractionSystem.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/TriangulationSystem.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/RectangularObstacle.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationDemo/PlaneNavMeshDrawer.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/UI/FPSCounterUISystem.cs" />
@@ -57,9 +56,11 @@
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/TargetFrameRate.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/PointsGenerator.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/MainComponent.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationDemo/SnapshotRecorder.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DelaunatorDebugger.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/PortingTestsScene.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/Rendering/DemoWorldRenderer.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DemoCoordinateUtils.cs" />
      <None Include="Assets/Scripts/NavMesh/DemoComponents/NavigationSystem.Demo.asmdef" />
     <Reference Include="UnityEngine">
         <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Managed/UnityEngine/UnityEngine.dll</HintPath>
@@ -150,6 +151,9 @@
     </Reference>
     <Reference Include="UnityEngine.RuntimeInitializeOnLoadManagerInitializerModule">
         <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Managed/UnityEngine/UnityEngine.RuntimeInitializeOnLoadManagerInitializerModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.ScreenCaptureModule">
+        <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Managed/UnityEngine/UnityEngine.ScreenCaptureModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.SharedInternalsModule">
         <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Managed/UnityEngine/UnityEngine.SharedInternalsModule.dll</HintPath>
