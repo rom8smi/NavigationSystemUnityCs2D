@@ -58,110 +58,98 @@ namespace Rts
                 tGetSubdividedWorldBoundEdges = stopwatch.Elapsed.TotalMilliseconds;
                 tPointsClear = tGetSubdividedWorldBoundEdges;
 
-                bool gridChanged = navMesh.tiledFixedPointBuilder.EnsureTileGrid(bounds);
-                if (!gridChanged)
-                {
-                    navMesh.tiledFixedPointBuilder.lastReusedTilesCount = navMesh.tiledFixedPointBuilder.tiles.Count;
-                }
-                navMesh.tiledFixedPointBuilder.RebuildDirtyTiles(
+                int builtUnwalkableComponentsCount = 0;
+                int buildResult = navMesh.tiledFixedPointBuilder.BuildSlotted(
                     obstacles,
                     bounds,
                     navMesh.staticObstaclesCount,
                     navMesh.staticObstaclesVersion,
-                    reason);
+                    reason,
+                    navMesh.delaunator,
+                    navMesh.allPoints,
+                    navMesh.trianglesWalkability,
+                    navMesh.edgesWalkability,
+                    navMesh.triangleWalkableRegionIds,
+                    navMesh.triangleCoords,
+                    navMesh.allTriangleCentroids,
+                    out builtUnwalkableComponentsCount);
                 tAddObstacles = stopwatch.Elapsed.TotalMilliseconds;
 
-                bool isNoop =
-                    !gridChanged &&
-                    navMesh.tiledFixedPointBuilder.lastDirtyTilesCount == 0 &&
-                    navMesh.tiledFixedPointBuilder.lastWalkabilityOnlyTilesCount == 0 &&
-                    navMesh.delaunator.trianglesLen > 0;
-                if (isNoop)
+                if (buildResult == 0)
                 {
                     navMesh.builtObstaclesCount = obstacles.Count;
                     return;
                 }
 
-                bool isWalkabilityOnly =
-                    !gridChanged &&
-                    navMesh.tiledFixedPointBuilder.lastDirtyTilesCount == 0 &&
-                    navMesh.tiledFixedPointBuilder.lastWalkabilityOnlyTilesCount > 0 &&
-                    navMesh.delaunator.trianglesLen > 0;
+                tDelaunator = tAddObstacles;
+                tConstrainautor = tAddObstacles;
+                tAllTriangleBounds = tAddObstacles;
+                tCalculateTriangleCentroids = tAddObstacles;
+                tCalculateEdgesAroundPointsMap = tAddObstacles;
 
-                if (isWalkabilityOnly)
+                navMesh.unwalkableComponentsCount = builtUnwalkableComponentsCount;
+                navMesh.useHalfedgeHullStorage = true;
+                navMesh.legacyDerivedArraysDirty = true;
+                int curInterCount = navMesh.obstacleIntersections.Count;
+                if (curInterCount < navMesh.unwalkableComponentsCount)
                 {
-                    navMesh.tiledFixedPointBuilder.UpdateWalkabilityInPlace(
-                        navMesh.delaunator,
-                        navMesh.trianglesWalkability,
-                        navMesh.edgesWalkability,
-                        navMesh.triangleWalkableRegionIds,
-                        out navMesh.unwalkableComponentsCount);
-                    tDelaunator = stopwatch.Elapsed.TotalMilliseconds;
-                    tConstrainautor = tDelaunator;
-                    tAllTriangleBounds = tDelaunator;
-                    tCalculateTriangleCentroids = tDelaunator;
-                    tCalculateEdgesAroundPointsMap = tDelaunator;
+                    if (navMesh.obstacleIntersections.Capacity < navMesh.unwalkableComponentsCount)
+                    {
+                        navMesh.obstacleIntersections.Capacity = navMesh.unwalkableComponentsCount;
+                    }
+                    for (int c = curInterCount; c < navMesh.unwalkableComponentsCount; c++)
+                    {
+                        navMesh.obstacleIntersections.Add(new List<int>());
+                    }
+                }
+                tFindWalkableEdges = stopwatch.Elapsed.TotalMilliseconds;
+                tFindWalkableTriangles = tFindWalkableEdges;
+
+                if (!navMesh.tiledFixedPointBuilder.lastBuildWasIncremental)
+                {
+                    navMesh.incrementalEpoch = navMesh.tiledFixedPointBuilder.incrementalEpoch;
+                    navMesh.lastUpdateWasIncremental = false;
+                    for (int c = 0; c < navMesh.unwalkableComponentsCount; c++)
+                    {
+                        navMesh.obstacleIntersections[c].Clear();
+                    }
+                    navMesh.RebuildHalfedgeHullStorageFull();
+                    int triCap = navMesh.trianglesWalkability.Count;
+                    navMesh.visitedTriangles.Resize(triCap);
+                    for (int i = 0; i < triCap; i++)
+                    {
+                        navMesh.visitedTriangles[i] = false;
+                    }
+                    navMesh.topologyVersion++;
                 }
                 else
                 {
-                    navMesh.tiledFixedPointBuilder.AssembleAndStitch(
-                        navMesh.delaunator,
-                        navMesh.allPoints,
-                        navMesh.lastConstraintEdges,
-                        navMesh.trianglesWalkability,
-                        navMesh.edgesWalkability,
-                        navMesh.triangleWalkableRegionIds,
-                        out navMesh.unwalkableComponentsCount);
-                    tDelaunator = stopwatch.Elapsed.TotalMilliseconds;
-                    tConstrainautor = tDelaunator;
-
-                    if (runEdgesConstrainedTest)
+                    navMesh.lastUpdateWasIncremental = true;
+                    navMesh.ApplyIncrementalTiledPostProcess();
+                    int triCap = navMesh.trianglesWalkability.Count;
+                    if (navMesh.visitedTriangles.Count < triCap)
                     {
-                        failedEdgesConstrainedTestsCount += ConstrainautorEdgeValidator.EdgesConstrainedTest(
-                            "edges_constrained_test",
-                            navMesh.delaunator,
-                            navMesh.lastConstraintEdges);
+                        navMesh.visitedTriangles.Resize(triCap, false);
                     }
-
-                    navMesh.delaunator.GetTriangles(navMesh.allTriangles);
-                    navMesh.delaunator.GetEdges(navMesh.allEdges);
-                    navMesh.CalculateTriangleBounds();
-                    tAllTriangleBounds = stopwatch.Elapsed.TotalMilliseconds;
-
-                    navMesh.CalculateTriangleCentroidsArrayOnly();
-                    tCalculateTriangleCentroids = stopwatch.Elapsed.TotalMilliseconds;
-
-                    navMesh.CalculateEdgesAroundPointsMap();
-                    tCalculateEdgesAroundPointsMap = stopwatch.Elapsed.TotalMilliseconds;
-                    navMesh.topologyVersion++;
+                    if (buildResult == 2)
+                    {
+                        navMesh.topologyVersion++;
+                    }
                 }
-
-                navMesh.EnsureObstacleIntersectionsSize(navMesh.unwalkableComponentsCount);
-                tFindWalkableEdges = stopwatch.Elapsed.TotalMilliseconds;
-
-                navMesh.FindWalkableTriangles(obstacles);
-                tFindWalkableTriangles = stopwatch.Elapsed.TotalMilliseconds;
-
-                navMesh.ResolveObstacleHullEdgesForComponentCount(navMesh.unwalkableComponentsCount);
                 tResolveObstacleHullEdges = stopwatch.Elapsed.TotalMilliseconds;
-
-                navMesh.CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-                tCalculateHullEdgeIndices = stopwatch.Elapsed.TotalMilliseconds;
-
-                navMesh.CalculateSizeOfSmallestHullEdge();
-                tCalculateSmallestHullEdge = stopwatch.Elapsed.TotalMilliseconds;
-
-                tCreateTriangulationSearch = tCalculateSmallestHullEdge;
-                if (!isWalkabilityOnly)
-                {
-                    navMesh.CreateVisitedTriangles();
-                }
-                tCreateVisitedTriangles = stopwatch.Elapsed.TotalMilliseconds;
+                tCalculateHullEdgeIndices = tResolveObstacleHullEdges;
+                tCalculateSmallestHullEdge = tResolveObstacleHullEdges;
+                tCreateTriangulationSearch = tResolveObstacleHullEdges;
+                tCreateVisitedTriangles = tResolveObstacleHullEdges;
                 navMesh.builtObstaclesCount = obstacles.Count;
                 navMesh.buildVersion++;
             }
             else if (navMesh.builderMode == NavMeshBuilderMode.FIXED_POINT_GRID)
             {
+                navMesh.useHalfedgeHullStorage = false;
+                navMesh.legacyDerivedArraysDirty = false;
+                navMesh.lastUpdateWasIncremental = false;
+                navMesh.incrementalEpoch++;
                 navMesh.totalNumberOfWorldBoundCorners = 0;
                 tGetSubdividedWorldBoundEdges = stopwatch.Elapsed.TotalMilliseconds;
                 tPointsClear = tGetSubdividedWorldBoundEdges;
@@ -236,6 +224,10 @@ namespace Rts
             }
             else
             {
+                navMesh.useHalfedgeHullStorage = false;
+                navMesh.legacyDerivedArraysDirty = false;
+                navMesh.lastUpdateWasIncremental = false;
+                navMesh.incrementalEpoch++;
                 navMesh.triangleWalkableRegionIds.Clear();
                 navMesh.unwalkableComponentsCount = obstacles.Count;
 
@@ -338,7 +330,7 @@ namespace Rts
                 navMesh.topologyVersion++;
             }
 
-            int allPointsCount = navMesh.allPoints.Count;
+            int allPointsCount = navMesh.GetActivePointsCount();
             double dtGetSubdividedWorldBoundEdges = tGetSubdividedWorldBoundEdges - tInitial;
             double dtPointsClear = tPointsClear - tGetSubdividedWorldBoundEdges;
             double dtAddObstaclesWithConstraints = tAddObstacles - tPointsClear;
@@ -384,7 +376,9 @@ namespace Rts
             List<Obstacle> obstacles,
             string reason)
         {
-            if (obstacles.Count != navMesh.builtObstaclesCount || navMesh.allTriangles.Count == 0)
+            if (obstacles.Count != navMesh.builtObstaclesCount ||
+                (!navMesh.useHalfedgeHullStorage && navMesh.allTriangles.Count == 0) ||
+                (navMesh.useHalfedgeHullStorage && !navMesh.tiledFixedPointBuilder.slottedMeshValid))
             {
                 AABB boundsCopy = navMesh.worldBounds;
                 Create(navMesh, obstacles, boundsCopy, reason);
@@ -397,18 +391,20 @@ namespace Rts
             if (navMesh.builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
             {
                 int builtUnwalkableComponentsCount = 0;
-                int buildResult = navMesh.tiledFixedPointBuilder.UpdateWalkabilityOnly(
+                int buildResult = navMesh.tiledFixedPointBuilder.UpdateWalkabilityOnlySlotted(
                     obstacles,
                     navMesh.staticObstaclesCount,
                     navMesh.staticObstaclesVersion,
                     reason,
                     navMesh.delaunator,
                     navMesh.allPoints,
-                    navMesh.lastConstraintEdges,
                     navMesh.trianglesWalkability,
                     navMesh.edgesWalkability,
                     navMesh.triangleWalkableRegionIds,
+                    navMesh.triangleCoords,
+                    navMesh.allTriangleCentroids,
                     out builtUnwalkableComponentsCount);
+                double tFindWalkableEdgesTiled = stopwatch.Elapsed.TotalMilliseconds;
 
                 if (buildResult == 0)
                 {
@@ -416,19 +412,68 @@ namespace Rts
                 }
 
                 navMesh.unwalkableComponentsCount = builtUnwalkableComponentsCount;
-
-                if (buildResult == 2)
+                navMesh.useHalfedgeHullStorage = true;
+                navMesh.legacyDerivedArraysDirty = true;
+                int curInterCount = navMesh.obstacleIntersections.Count;
+                if (curInterCount < navMesh.unwalkableComponentsCount)
                 {
-                    navMesh.delaunator.GetTriangles(navMesh.allTriangles);
-                    navMesh.delaunator.GetEdges(navMesh.allEdges);
-                    navMesh.CalculateTriangleBounds();
-                    navMesh.CalculateTriangleCentroidsArrayOnly();
-                    navMesh.CalculateEdgesAroundPointsMap();
-                    navMesh.CreateVisitedTriangles();
-                    navMesh.topologyVersion++;
+                    if (navMesh.obstacleIntersections.Capacity < navMesh.unwalkableComponentsCount)
+                    {
+                        navMesh.obstacleIntersections.Capacity = navMesh.unwalkableComponentsCount;
+                    }
+                    for (int c = curInterCount; c < navMesh.unwalkableComponentsCount; c++)
+                    {
+                        navMesh.obstacleIntersections.Add(new List<int>());
+                    }
                 }
 
-                navMesh.EnsureObstacleIntersectionsSize(navMesh.unwalkableComponentsCount);
+                if (!navMesh.tiledFixedPointBuilder.lastBuildWasIncremental)
+                {
+                    navMesh.incrementalEpoch = navMesh.tiledFixedPointBuilder.incrementalEpoch;
+                    navMesh.lastUpdateWasIncremental = false;
+                    for (int c = 0; c < navMesh.unwalkableComponentsCount; c++)
+                    {
+                        navMesh.obstacleIntersections[c].Clear();
+                    }
+                    navMesh.RebuildHalfedgeHullStorageFull();
+                    int triCap = navMesh.trianglesWalkability.Count;
+                    navMesh.visitedTriangles.Resize(triCap);
+                    for (int i = 0; i < triCap; i++)
+                    {
+                        navMesh.visitedTriangles[i] = false;
+                    }
+                    navMesh.topologyVersion++;
+                }
+                else
+                {
+                    navMesh.lastUpdateWasIncremental = true;
+                    navMesh.ApplyIncrementalTiledPostProcess();
+                    int triCap = navMesh.trianglesWalkability.Count;
+                    if (navMesh.visitedTriangles.Count < triCap)
+                    {
+                        navMesh.visitedTriangles.Resize(triCap, false);
+                    }
+                    if (buildResult == 2)
+                    {
+                        navMesh.topologyVersion++;
+                    }
+                }
+                double tDoneTiled = stopwatch.Elapsed.TotalMilliseconds;
+                navMesh.buildVersion++;
+                int allPointsCountTiled = navMesh.GetActivePointsCount();
+                double dtFindWalkableEdgesTiled = tFindWalkableEdgesTiled - tInitial;
+                double dtResolveTiled = tDoneTiled - tFindWalkableEdgesTiled;
+                double dtTotalTiled = tDoneTiled - tInitial;
+
+                File fileCreateTiled = new File();
+                fileCreateTiled.OpenAppend("DebugNavMeshCreate.dat");
+                fileCreateTiled.Write(
+                    allPointsCountTiled.ToString(CultureInfo.InvariantCulture) + " 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 " +
+                    dtFindWalkableEdgesTiled.ToString("F6", CultureInfo.InvariantCulture) + " 0.000000 " +
+                    dtResolveTiled.ToString("F6", CultureInfo.InvariantCulture) + " 0.000000 0.000000 0.000000 0.000000 " +
+                    dtTotalTiled.ToString("F6", CultureInfo.InvariantCulture) + "\n");
+                fileCreateTiled.Close();
+                return;
             }
             else if (navMesh.builderMode == NavMeshBuilderMode.FIXED_POINT_GRID)
             {
@@ -473,7 +518,7 @@ namespace Rts
 
             navMesh.buildVersion++;
 
-            int allPointsCount = navMesh.allPoints.Count;
+            int allPointsCount = navMesh.GetActivePointsCount();
             double dtFindWalkableEdges = tFindWalkableEdges - tInitial;
             double dtFindWalkableTriangles = tFindWalkableTriangles - tFindWalkableEdges;
             double dtResolveObstacleHullEdges = tResolveObstacleHullEdges - tFindWalkableTriangles;

@@ -45,6 +45,15 @@ namespace Rts
         public List<byte> lastSortedWalkStates;
         public TriangulationGridSearch triangulationGridSearch;
 
+        public bool isInsertedInSlots;
+        public List<int> globalVertexIds;
+        public List<int> globalTriangleIds;
+        public List<int> extraSplitTriangleIds;
+        public List<int> extraSplitLocalWalk;
+        public List<int> extraSplitLocalReg;
+        public List<int> mappedUnwalkableIds;
+        public List<int> mappedWalkableIds;
+
         public NavMeshTile()
         {
             tileX = 0;
@@ -93,6 +102,15 @@ namespace Rts
             lastSortedGeomHashes = new List<ulong>();
             lastSortedWalkStates = new List<byte>();
             triangulationGridSearch = new TriangulationGridSearch();
+
+            isInsertedInSlots = false;
+            globalVertexIds = new List<int>();
+            globalTriangleIds = new List<int>();
+            extraSplitTriangleIds = new List<int>();
+            extraSplitLocalWalk = new List<int>();
+            extraSplitLocalReg = new List<int>();
+            mappedUnwalkableIds = new List<int>();
+            mappedWalkableIds = new List<int>();
         }
     }
 }

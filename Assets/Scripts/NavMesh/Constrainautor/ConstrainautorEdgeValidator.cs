@@ -20,8 +20,11 @@ namespace Rts
                 int p = delaunator.triangles[e];
                 int q = delaunator.triangles[next];
 
-                pointsConnectionsMap[p].Add(q);
-                pointsConnectionsMap[q].Add(p);
+                if (p >= 0 && q >= 0 && p < pointsCount && q < pointsCount)
+                {
+                    pointsConnectionsMap[p].Add(q);
+                    pointsConnectionsMap[q].Add(p);
+                }
             }
 
             int count1 = 0;
@@ -32,13 +35,16 @@ namespace Rts
                 int q = constraintEdges[i].q;
 
                 bool found = false;
-                int pointConnectionsCount = pointsConnectionsMap[p].Count;
-                for (int j = 0; j < pointConnectionsCount; j++)
+                if (p >= 0 && p < pointsCount && q >= 0 && q < pointsCount)
                 {
-                    if (pointsConnectionsMap[p][j] == q)
+                    int pointConnectionsCount = pointsConnectionsMap[p].Count;
+                    for (int j = 0; j < pointConnectionsCount; j++)
                     {
-                        found = true;
-                        break;
+                        if (pointsConnectionsMap[p][j] == q)
+                        {
+                            found = true;
+                            break;
+                        }
                     }
                 }
 

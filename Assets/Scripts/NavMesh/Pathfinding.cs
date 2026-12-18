@@ -31,6 +31,14 @@ namespace Rts
         bool useIterations;
         float costIncrement;
         public bool triangleEdgesMode;
+        public int lastSyncedNavMeshEpoch;
+        public int lastSyncedNavMeshBuildVersion;
+        public List<int> freeEdgeNodeSlots;
+        public List<int> nodeHeA;
+        public List<int> nodeHeB;
+        public List<int> tempDirtyTriMarks;
+        public List<int> tempDirtyTris;
+        public int currentDirtyTriMark;
 
         public Pathfinding()
         {
@@ -59,12 +67,31 @@ namespace Rts
             reusableSimplifiedWaypoints = new List<Float2>();
 
             triangleEdgesMode = true;
+            lastSyncedNavMeshEpoch = -1;
+            lastSyncedNavMeshBuildVersion = -1;
+            freeEdgeNodeSlots = new List<int>();
+            nodeHeA = new List<int>();
+            nodeHeB = new List<int>();
+            tempDirtyTriMarks = new List<int>();
+            tempDirtyTris = new List<int>();
+            currentDirtyTriMark = 0;
         }
 
         public void CreateNodes(NavMesh navMesh)
         {
             if (triangleEdgesMode)
             {
+                if (navMesh.useHalfedgeHullStorage &&
+                    navMesh.lastUpdateWasIncremental &&
+                    lastSyncedNavMeshEpoch == navMesh.incrementalEpoch &&
+                    lastSyncedNavMeshBuildVersion + 1 == navMesh.buildVersion &&
+                    nodesCount >= 0 &&
+                    nodeHeA.Count == nodesCount + 2)
+                {
+                    useIterations = false;
+                    UpdateNodesEdgesIncremental(navMesh);
+                    return;
+                }
                 CreateNodesEdges(navMesh);
             }
             else
@@ -75,8 +102,14 @@ namespace Rts
 
         public void CreateNodesCorners(NavMesh navMesh)
         {
+            navMesh.EnsureLegacyDerivedArrays();
             useIterations = true;
             costIncrement = 1.0f;
+            freeEdgeNodeSlots.Clear();
+            nodeHeA.Clear();
+            nodeHeB.Clear();
+            lastSyncedNavMeshEpoch = navMesh.incrementalEpoch;
+            lastSyncedNavMeshBuildVersion = navMesh.buildVersion;
             openSet.Clear(nodes);
             nodes.Clear();
             nodePositions.Clear();
@@ -150,6 +183,9 @@ namespace Rts
             edgeNodePointA.Clear();
             edgeNodePointB.Clear();
             nodeEntryPoints.Clear();
+            freeEdgeNodeSlots.Clear();
+            nodeHeA.Clear();
+            nodeHeB.Clear();
 
             nodeEdgeRefs.Resize(navMesh.delaunator.trianglesLen);
 
@@ -162,92 +198,97 @@ namespace Rts
 
             for (int t = 0; t < trianglesCount; t++)
             {
-                reusableWalkableIndices.Clear();
-                reusableRepetitive.Clear();
-
-                for (int i = 0; i < 3; i++)
+                if (navMesh.trianglesWalkability[t] != -2)
                 {
-                    int e = t * 3 + i;
-                    int opposite = navMesh.delaunator.halfedges[e];
+                    reusableWalkableIndices.Clear();
+                    reusableRepetitive.Clear();
 
-                    if (opposite != -1)
+                    for (int i = 0; i < 3; i++)
                     {
-                        if (navMesh.trianglesWalkability[Delaunator.TriangleOfEdge(e)] == -1 &&
-                            navMesh.trianglesWalkability[Delaunator.TriangleOfEdge(opposite)] == -1)
+                        int e = t * 3 + i;
+                        int opposite = navMesh.delaunator.halfedges[e];
+
+                        if (opposite != -1)
                         {
-                            reusableWalkableIndices.Add(i);
-                            if (e > opposite)
+                            if (navMesh.trianglesWalkability[Delaunator.TriangleOfEdge(e)] == -1 &&
+                                navMesh.trianglesWalkability[Delaunator.TriangleOfEdge(opposite)] == -1)
                             {
-                                reusableRepetitive.Add(true);
-                            }
-                            else
-                            {
-                                reusableRepetitive.Add(false);
+                                reusableWalkableIndices.Add(i);
+                                if (e > opposite)
+                                {
+                                    reusableRepetitive.Add(true);
+                                }
+                                else
+                                {
+                                    reusableRepetitive.Add(false);
+                                }
                             }
                         }
                     }
-                }
 
-                int walkableIndicesCount = reusableWalkableIndices.Count;
-                reusableNodeIndicesInTriangle.Resize(walkableIndicesCount);
+                    int walkableIndicesCount = reusableWalkableIndices.Count;
+                    reusableNodeIndicesInTriangle.Resize(walkableIndicesCount);
 
-                for (int i = 0; i < walkableIndicesCount; i++)
-                {
-                    if (reusableRepetitive[i])
+                    for (int i = 0; i < walkableIndicesCount; i++)
                     {
-                        int e = t * 3 + reusableWalkableIndices[i];
-                        int opposite = navMesh.delaunator.halfedges[e];
-
-                        reusableNodeIndicesInTriangle[i] = nodeEdgeRefs[opposite];
-                    }
-                    else
-                    {
-                        int e = t * 3 + reusableWalkableIndices[i];
-                        int opposite = navMesh.delaunator.halfedges[e];
-
-                        int p = navMesh.delaunator.triangles[e];
-                        int q = navMesh.delaunator.triangles[Delaunator.NextHalfedge(e)];
-
-                        Float2 pointP = navMesh.allPoints[p];
-                        Float2 pointQ = navMesh.allPoints[q];
-                        Float2 center = (pointP + pointQ) * 0.5f;
-
-                        int currentNodesCount = nodes.Count;
-                        reusableNodeIndicesInTriangle[i] = currentNodesCount;
-
-                        nodes.Add(new PathfindingNode
+                        if (reusableRepetitive[i])
                         {
-                            gCost = 0,
-                            hCost = 0,
-                            parent = -1,
-                            heapIndex = -1,
-                            isInClosedSet = false
-                        });
-                        nodePositions.Add(center);
-                        edgeNodePointA.Add(pointP);
-                        edgeNodePointB.Add(pointQ);
-                        nodeEntryPoints.Add(center);
-                        edgeNodeNeighbourCounts.Add(0);
-                        for (int s = 0; s < edgeNodeNeighbourStride; s++)
-                        {
-                            edgeNodeNeighbours.Add(-1);
+                            int e = t * 3 + reusableWalkableIndices[i];
+                            int opposite = navMesh.delaunator.halfedges[e];
+
+                            reusableNodeIndicesInTriangle[i] = nodeEdgeRefs[opposite];
                         }
-                        additionalCosts.Add(0.0f);
-                        additionalCostsModified.Add(false);
-                        nodeEdgeRefsInverted.Add(e);
-                        nodeEdgeRefs[e] = currentNodesCount;
-                        nodeEdgeRefs[opposite] = currentNodesCount;
-                    }
-                }
+                        else
+                        {
+                            int e = t * 3 + reusableWalkableIndices[i];
+                            int opposite = navMesh.delaunator.halfedges[e];
 
-                for (int i = 0; i < walkableIndicesCount; i++)
-                {
-                    for (int j = i + 1; j < walkableIndicesCount; j++)
+                            int p = navMesh.delaunator.triangles[e];
+                            int q = navMesh.delaunator.triangles[Delaunator.NextHalfedge(e)];
+
+                            Float2 pointP = navMesh.allPoints[p];
+                            Float2 pointQ = navMesh.allPoints[q];
+                            Float2 center = (pointP + pointQ) * 0.5f;
+
+                            int currentNodesCount = nodes.Count;
+                            reusableNodeIndicesInTriangle[i] = currentNodesCount;
+
+                            nodes.Add(new PathfindingNode
+                            {
+                                gCost = 0,
+                                hCost = 0,
+                                parent = -1,
+                                heapIndex = -1,
+                                isInClosedSet = false
+                            });
+                            nodePositions.Add(center);
+                            edgeNodePointA.Add(pointP);
+                            edgeNodePointB.Add(pointQ);
+                            nodeEntryPoints.Add(center);
+                            edgeNodeNeighbourCounts.Add(0);
+                            for (int s = 0; s < edgeNodeNeighbourStride; s++)
+                            {
+                                edgeNodeNeighbours.Add(-1);
+                            }
+                            additionalCosts.Add(0.0f);
+                            additionalCostsModified.Add(false);
+                            nodeEdgeRefsInverted.Add(e);
+                            nodeHeA.Add(e);
+                            nodeHeB.Add(opposite);
+                            nodeEdgeRefs[e] = currentNodesCount;
+                            nodeEdgeRefs[opposite] = currentNodesCount;
+                        }
+                    }
+
+                    for (int i = 0; i < walkableIndicesCount; i++)
                     {
-                        int nodeA = reusableNodeIndicesInTriangle[i];
-                        int nodeB = reusableNodeIndicesInTriangle[j];
-                        AddEdgeNodeNeighbour(nodeA, nodeB);
-                        AddEdgeNodeNeighbour(nodeB, nodeA);
+                        for (int j = i + 1; j < walkableIndicesCount; j++)
+                        {
+                            int nodeA = reusableNodeIndicesInTriangle[i];
+                            int nodeB = reusableNodeIndicesInTriangle[j];
+                            AddEdgeNodeNeighbour(nodeA, nodeB);
+                            AddEdgeNodeNeighbour(nodeB, nodeA);
+                        }
                     }
                 }
             }
@@ -269,17 +310,313 @@ namespace Rts
                 additionalCosts.Add(0.0f);
                 additionalCostsModified.Add(false);
                 nodeEdgeRefsInverted.Add(-1);
+                nodeHeA.Add(-1);
+                nodeHeB.Add(-1);
             }
+
+            lastSyncedNavMeshEpoch = navMesh.incrementalEpoch;
+            lastSyncedNavMeshBuildVersion = navMesh.buildVersion;
         }
 
         void AddEdgeNodeNeighbour(int nodeA, int nodeB)
         {
+            int baseIdx = nodeA * edgeNodeNeighbourStride;
             int count = edgeNodeNeighbourCounts[nodeA];
+            for (int i = 0; i < count; i++)
+            {
+                if (edgeNodeNeighbours[baseIdx + i] == nodeB)
+                {
+                    return;
+                }
+            }
             if (count < edgeNodeNeighbourStride)
             {
-                edgeNodeNeighbours[nodeA * edgeNodeNeighbourStride + count] = nodeB;
+                edgeNodeNeighbours[baseIdx + count] = nodeB;
                 edgeNodeNeighbourCounts[nodeA] = count + 1;
             }
+        }
+
+        void RemoveEdgeNodeNeighbour(int nodeA, int nodeB)
+        {
+            if (nodeA < 0 || nodeA >= nodesCount)
+            {
+                return;
+            }
+            int baseIdx = nodeA * edgeNodeNeighbourStride;
+            int count = edgeNodeNeighbourCounts[nodeA];
+            for (int i = 0; i < count; i++)
+            {
+                if (edgeNodeNeighbours[baseIdx + i] == nodeB)
+                {
+                    int lastIdx = count - 1;
+                    if (i != lastIdx)
+                    {
+                        edgeNodeNeighbours[baseIdx + i] = edgeNodeNeighbours[baseIdx + lastIdx];
+                    }
+                    edgeNodeNeighbours[baseIdx + lastIdx] = -1;
+                    edgeNodeNeighbourCounts[nodeA] = lastIdx;
+                    return;
+                }
+            }
+        }
+
+        int AllocateEdgeNodeSlot()
+        {
+            if (freeEdgeNodeSlots.Count > 0)
+            {
+                int lastFree = freeEdgeNodeSlots.Count - 1;
+                int slot = freeEdgeNodeSlots[lastFree];
+                freeEdgeNodeSlots.RemoveAt(lastFree);
+                nodes[slot] = new PathfindingNode
+                {
+                    gCost = 0,
+                    hCost = 0,
+                    parent = -1,
+                    heapIndex = -1,
+                    isInClosedSet = false
+                };
+                edgeNodeNeighbourCounts[slot] = 0;
+                int slotBase = slot * edgeNodeNeighbourStride;
+                for (int s = 0; s < edgeNodeNeighbourStride; s++)
+                {
+                    edgeNodeNeighbours[slotBase + s] = -1;
+                }
+                additionalCosts[slot] = 0.0f;
+                additionalCostsModified[slot] = false;
+                return slot;
+            }
+
+            // Preserve 2 sentinel slots at [nodesCount, nodesCount + 1].
+            int newSlot = nodesCount;
+            int oldS0 = nodesCount;
+            int oldS1 = nodesCount + 1;
+            nodes.Add(nodes[oldS1]);
+            nodePositions.Add(nodePositions[oldS1]);
+            edgeNodePointA.Add(edgeNodePointA[oldS1]);
+            edgeNodePointB.Add(edgeNodePointB[oldS1]);
+            nodeEntryPoints.Add(nodeEntryPoints[oldS1]);
+            edgeNodeNeighbourCounts.Add(0);
+            for (int s = 0; s < edgeNodeNeighbourStride; s++)
+            {
+                edgeNodeNeighbours.Add(-1);
+            }
+            additionalCosts.Add(additionalCosts[oldS1]);
+            additionalCostsModified.Add(additionalCostsModified[oldS1]);
+            nodeEdgeRefsInverted.Add(-1);
+            nodeHeA.Add(-1);
+            nodeHeB.Add(-1);
+
+            nodes[oldS1] = nodes[oldS0];
+            nodePositions[oldS1] = nodePositions[oldS0];
+            edgeNodePointA[oldS1] = edgeNodePointA[oldS0];
+            edgeNodePointB[oldS1] = edgeNodePointB[oldS0];
+            nodeEntryPoints[oldS1] = nodeEntryPoints[oldS0];
+            edgeNodeNeighbourCounts[oldS1] = 0;
+            additionalCosts[oldS1] = additionalCosts[oldS0];
+            additionalCostsModified[oldS1] = additionalCostsModified[oldS0];
+            nodeEdgeRefsInverted[oldS1] = -1;
+            nodeHeA[oldS1] = -1;
+            nodeHeB[oldS1] = -1;
+
+            nodes[newSlot] = new PathfindingNode
+            {
+                gCost = 0,
+                hCost = 0,
+                parent = -1,
+                heapIndex = -1,
+                isInClosedSet = false
+            };
+            edgeNodeNeighbourCounts[newSlot] = 0;
+            int newBase = newSlot * edgeNodeNeighbourStride;
+            for (int s = 0; s < edgeNodeNeighbourStride; s++)
+            {
+                edgeNodeNeighbours[newBase + s] = -1;
+            }
+            additionalCosts[newSlot] = 0.0f;
+            additionalCostsModified[newSlot] = false;
+            nodeEdgeRefsInverted[newSlot] = -1;
+            nodeHeA[newSlot] = -1;
+            nodeHeB[newSlot] = -1;
+
+            nodesCount++;
+            return newSlot;
+        }
+
+        void MarkDirtyTriangleForEdgeUpdate(int tri)
+        {
+            if (tri >= 0)
+            {
+                if (tri >= tempDirtyTriMarks.Count)
+                {
+                    tempDirtyTriMarks.Resize(tri + 1, 0);
+                }
+                if (tempDirtyTriMarks[tri] != currentDirtyTriMark)
+                {
+                    tempDirtyTriMarks[tri] = currentDirtyTriMark;
+                    tempDirtyTris.Add(tri);
+                }
+            }
+        }
+
+        void RemoveEdgeNodeForHalfedge(int node)
+        {
+            if (node < 0 || node >= nodesCount)
+            {
+                return;
+            }
+            int ha = nodeHeA[node];
+            int hb = nodeHeB[node];
+            if (ha == -1 && hb == -1)
+            {
+                return;
+            }
+            int baseIdx = node * edgeNodeNeighbourStride;
+            int count = edgeNodeNeighbourCounts[node];
+            for (int i = 0; i < count; i++)
+            {
+                int nb = edgeNodeNeighbours[baseIdx + i];
+                if (nb >= 0)
+                {
+                    RemoveEdgeNodeNeighbour(nb, node);
+                }
+                edgeNodeNeighbours[baseIdx + i] = -1;
+            }
+            edgeNodeNeighbourCounts[node] = 0;
+            if (ha >= 0)
+            {
+                if (ha < nodeEdgeRefs.Count && nodeEdgeRefs[ha] == node)
+                {
+                    nodeEdgeRefs[ha] = -1;
+                }
+                MarkDirtyTriangleForEdgeUpdate(ha / 3);
+            }
+            if (hb >= 0)
+            {
+                if (hb < nodeEdgeRefs.Count && nodeEdgeRefs[hb] == node)
+                {
+                    nodeEdgeRefs[hb] = -1;
+                }
+                MarkDirtyTriangleForEdgeUpdate(hb / 3);
+            }
+            nodeEdgeRefsInverted[node] = -1;
+            nodeHeA[node] = -1;
+            nodeHeB[node] = -1;
+            freeEdgeNodeSlots.Add(node);
+        }
+
+        public void UpdateNodesEdgesIncremental(NavMesh navMesh)
+        {
+            openSet.Clear(nodes);
+            ClearAdditionalCosts();
+
+            int heCount = navMesh.delaunator.trianglesLen;
+            if (nodeEdgeRefs.Count < heCount)
+            {
+                nodeEdgeRefs.Resize(heCount, -1);
+            }
+
+            tempDirtyTris.Clear();
+            currentDirtyTriMark++;
+            if (currentDirtyTriMark <= 0 || currentDirtyTriMark > 2000000000)
+            {
+                currentDirtyTriMark = 1;
+                int mCount = tempDirtyTriMarks.Count;
+                for (int i = 0; i < mCount; i++)
+                {
+                    tempDirtyTriMarks[i] = 0;
+                }
+            }
+
+            int remCount = navMesh.tiledFixedPointBuilder.lastRemovedTriangles.Count;
+            for (int i = 0; i < remCount; i++)
+            {
+                MarkDirtyTriangleForEdgeUpdate(navMesh.tiledFixedPointBuilder.lastRemovedTriangles[i]);
+            }
+            int addCount = navMesh.tiledFixedPointBuilder.lastAddedTriangles.Count;
+            for (int i = 0; i < addCount; i++)
+            {
+                MarkDirtyTriangleForEdgeUpdate(navMesh.tiledFixedPointBuilder.lastAddedTriangles[i]);
+            }
+
+            int iDirty = 0;
+            int maxDirtySteps = navMesh.trianglesWalkability.Count + 64;
+            while (iDirty < tempDirtyTris.Count)
+            {
+                if (iDirty >= maxDirtySteps)
+                {
+                    Debug.Log("Pathfinding UpdateNodesEdgesIncremental dirty loop limit reached");
+                    break;
+                }
+                int tri = tempDirtyTris[iDirty];
+                int e0 = tri * 3;
+                for (int k = 0; k < 3; k++)
+                {
+                    int e = e0 + k;
+                    if (e >= 0 && e < nodeEdgeRefs.Count)
+                    {
+                        int existing = nodeEdgeRefs[e];
+                        if (existing != -1)
+                        {
+                            RemoveEdgeNodeForHalfedge(existing);
+                        }
+                    }
+                }
+                iDirty++;
+            }
+
+            int triCap = navMesh.trianglesWalkability.Count;
+            int dirtyCount = tempDirtyTris.Count;
+            for (int i = 0; i < dirtyCount; i++)
+            {
+                int tri = tempDirtyTris[i];
+                if (tri >= 0 && tri < triCap && navMesh.trianglesWalkability[tri] == -1)
+                {
+                    reusableNodeIndicesInTriangle.Clear();
+                    int e0 = tri * 3;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int e = e0 + k;
+                        int opp = navMesh.delaunator.halfedges[e];
+                        if (opp >= 0 && navMesh.trianglesWalkability[opp / 3] == -1)
+                        {
+                            int node = nodeEdgeRefs[e];
+                            if (node == -1)
+                            {
+                                int p = navMesh.delaunator.triangles[e];
+                                int q = navMesh.delaunator.triangles[Delaunator.NextHalfedge(e)];
+                                Float2 pointP = navMesh.allPoints[p];
+                                Float2 pointQ = navMesh.allPoints[q];
+                                Float2 center = (pointP + pointQ) * 0.5f;
+                                node = AllocateEdgeNodeSlot();
+                                nodePositions[node] = center;
+                                edgeNodePointA[node] = pointP;
+                                edgeNodePointB[node] = pointQ;
+                                nodeEntryPoints[node] = center;
+                                nodeEdgeRefsInverted[node] = e;
+                                nodeHeA[node] = e;
+                                nodeHeB[node] = opp;
+                                nodeEdgeRefs[e] = node;
+                                nodeEdgeRefs[opp] = node;
+                            }
+                            reusableNodeIndicesInTriangle.Add(node);
+                        }
+                    }
+
+                    int nodesInTri = reusableNodeIndicesInTriangle.Count;
+                    for (int a = 0; a < nodesInTri; a++)
+                    {
+                        for (int b = a + 1; b < nodesInTri; b++)
+                        {
+                            int nodeA = reusableNodeIndicesInTriangle[a];
+                            int nodeB = reusableNodeIndicesInTriangle[b];
+                            AddEdgeNodeNeighbour(nodeA, nodeB);
+                            AddEdgeNodeNeighbour(nodeB, nodeA);
+                        }
+                    }
+                }
+            }
+
+            lastSyncedNavMeshBuildVersion = navMesh.buildVersion;
         }
 
         public Path FindPath(Float2 startPos, Float2 targetPos, NavMesh navMesh)

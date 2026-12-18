@@ -374,12 +374,15 @@ namespace Rts
             int manualObstacleSpawnersCount = navigationTestsScene.manualObstacleSpawners.Count;
             for (int i = 0; i < manualObstacleSpawnersCount; i++)
             {
-                visibleObstacles.Add(new VisibleObstacleData
+                if (!navigationTestsScene.manualObstacleSpawners[i].isWalkable)
                 {
-                    center = navigationTestsScene.manualObstacleSpawners[i].center,
-                    size = navigationTestsScene.manualObstacleSpawners[i].size,
-                    rotation = 0.0f
-                });
+                    visibleObstacles.Add(new VisibleObstacleData
+                    {
+                        center = navigationTestsScene.manualObstacleSpawners[i].center,
+                        size = navigationTestsScene.manualObstacleSpawners[i].size,
+                        rotation = 0.0f
+                    });
+                }
             }
 
             int chainedObstacleSpawnersCount = navigationTestsScene.chainedObstacleSpawners.Count;

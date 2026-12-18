@@ -35,6 +35,7 @@ namespace Rts
             if (navMesh.builderMode == NavMeshBuilderMode.FIXED_POINT_GRID ||
                 navMesh.builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
             {
+                navMesh.EnsureLegacyDerivedArrays();
                 return ConstrainautorEdgeValidator.EdgesConstrainedTest(
                     "edges_constrained_test",
                     navMesh.delaunator,
@@ -245,10 +246,11 @@ namespace Rts
                 report.triangleComponentIds.Clear();
             }
 
+            navMesh.EnsureLegacyDerivedArrays();
             report.navMeshBuildsAnalyzed++;
-            report.allPointsCount = navMesh.allPoints.Count;
-            report.allTrianglesCount = navMesh.allTriangles.Count;
-            report.walkableTrianglesCount = navMesh.walkableTriangles.Count;
+            report.allPointsCount = navMesh.GetActivePointsCount();
+            report.allTrianglesCount = navMesh.GetActiveTrianglesCount();
+            report.walkableTrianglesCount = navMesh.GetActiveWalkableTrianglesCount();
             report.unwalkableTrianglesCount = navMesh.unwalkableTriangles.Count;
             report.obstaclesCount = obstacles.Count;
 
@@ -289,8 +291,11 @@ namespace Rts
                     int nextE = Delaunator.NextHalfedge(e);
                     int p = navMesh.delaunator.triangles[e];
                     int q = navMesh.delaunator.triangles[nextE];
-                    connections[p].Add(q);
-                    connections[q].Add(p);
+                    if (p >= 0 && q >= 0 && p < delaunatorPointsCount && q < delaunatorPointsCount)
+                    {
+                        connections[p].Add(q);
+                        connections[q].Add(p);
+                    }
                 }
 
                 int constraintEdgesTotal = constraintEdges.Count;
@@ -333,23 +338,31 @@ namespace Rts
 
             // Duplicate vertices check via sorted x-coordinate sweep
             int pointsCount = navMesh.allPoints.Count;
+            bool filterActiveVertices =
+                navMesh.useHalfedgeHullStorage &&
+                navMesh.builderMode == NavMeshBuilderMode.TILED_FIXED_POINT &&
+                navMesh.tiledFixedPointBuilder.slottedMeshValid;
             int duplicateVertices = 0;
             if (pointsCount > 1)
             {
                 List<int> sortedPointIndices = new List<int>(pointsCount);
                 for (int i = 0; i < pointsCount; i++)
                 {
-                    sortedPointIndices.Add(i);
+                    if (!filterActiveVertices || navMesh.tiledFixedPointBuilder.vertexIsActive[i] != 0)
+                    {
+                        sortedPointIndices.Add(i);
+                    }
                 }
+                int activeIndicesCount = sortedPointIndices.Count;
                 SortPointIndicesByX(sortedPointIndices, navMesh.allPoints);
 
                 float eps = config.duplicateVertexEpsilon;
                 float epsSqr = eps * eps;
-                for (int i = 0; i < pointsCount; i++)
+                for (int i = 0; i < activeIndicesCount; i++)
                 {
                     int idxA = sortedPointIndices[i];
                     Float2 pa = navMesh.allPoints[idxA];
-                    for (int j = i + 1; j < pointsCount; j++)
+                    for (int j = i + 1; j < activeIndicesCount; j++)
                     {
                         int idxB = sortedPointIndices[j];
                         Float2 pb = navMesh.allPoints[idxB];
@@ -367,7 +380,7 @@ namespace Rts
             report.duplicateVerticesCount = duplicateVertices;
 
             // Triangle quality: degenerate & sliver check
-            int trianglesCount = navMesh.allTriangles.Count;
+            int trianglesCount = navMesh.trianglesWalkability.Count;
             int degenerateTriangles = 0;
             int sliverTriangles = 0;
             float minAngleDeg = 180.0f;
@@ -375,48 +388,51 @@ namespace Rts
 
             for (int t = 0; t < trianglesCount; t++)
             {
-                int e0 = 3 * t;
-                Float2 p0 = navMesh.allPoints[navMesh.delaunator.triangles[e0]];
-                Float2 p1 = navMesh.allPoints[navMesh.delaunator.triangles[e0 + 1]];
-                Float2 p2 = navMesh.allPoints[navMesh.delaunator.triangles[e0 + 2]];
-
-                Float2 d01 = p1 - p0;
-                Float2 d02 = p2 - p0;
-                Float2 d12 = p2 - p1;
-                float twiceArea = MathUtils.Abs(d01.Cross(d02));
-                float area = 0.5f * twiceArea;
-
-                if (area <= config.degenerateAreaEpsilon)
+                if (navMesh.trianglesWalkability[t] != -2)
                 {
-                    degenerateTriangles++;
-                    if (navMesh.trianglesWalkability[t] == -1)
+                    int e0 = 3 * t;
+                    Float2 p0 = navMesh.allPoints[navMesh.delaunator.triangles[e0]];
+                    Float2 p1 = navMesh.allPoints[navMesh.delaunator.triangles[e0 + 1]];
+                    Float2 p2 = navMesh.allPoints[navMesh.delaunator.triangles[e0 + 2]];
+
+                    Float2 d01 = p1 - p0;
+                    Float2 d02 = p2 - p0;
+                    Float2 d12 = p2 - p1;
+                    float twiceArea = MathUtils.Abs(d01.Cross(d02));
+                    float area = 0.5f * twiceArea;
+
+                    if (area <= config.degenerateAreaEpsilon)
                     {
-                        sliverTriangles++;
-                        minAngleDeg = 0.0f;
+                        degenerateTriangles++;
+                        if (navMesh.trianglesWalkability[t] == -1)
+                        {
+                            sliverTriangles++;
+                            minAngleDeg = 0.0f;
+                        }
                     }
-                }
-                else if (navMesh.trianglesWalkability[t] == -1)
-                {
-                    Float2 eA = p1 - p0;
-                    Float2 eB = p2 - p0;
-                    float a0 = MathUtils.Atan2(MathUtils.Abs(eA.Cross(eB)), Float2.Dot(eA, eB)) * radToDeg;
-
-                    Float2 eC = p0 - p1;
-                    Float2 eD = d12;
-                    float a1 = MathUtils.Atan2(MathUtils.Abs(eC.Cross(eD)), Float2.Dot(eC, eD)) * radToDeg;
-
-                    Float2 eE = p0 - p2;
-                    Float2 eF = p1 - p2;
-                    float a2 = MathUtils.Atan2(MathUtils.Abs(eE.Cross(eF)), Float2.Dot(eE, eF)) * radToDeg;
-
-                    float triMin = MathUtils.Min(a0, MathUtils.Min(a1, a2));
-                    if (triMin < minAngleDeg)
+                    else if (navMesh.trianglesWalkability[t] == -1)
                     {
-                        minAngleDeg = triMin;
-                    }
-                    if (triMin < config.sliverMinAngleDegrees)
-                    {
-                        sliverTriangles++;
+                        Float2 eA = p1 - p0;
+                        Float2 eB = p2 - p0;
+                        float a0 = MathUtils.Atan2(MathUtils.Abs(eA.Cross(eB)), Float2.Dot(eA, eB)) * radToDeg;
+
+                        Float2 eC = p0 - p1;
+                        Float2 eD = d12;
+                        float a1 = MathUtils.Atan2(MathUtils.Abs(eC.Cross(eD)), Float2.Dot(eC, eD)) * radToDeg;
+
+                        Float2 eE = p0 - p2;
+                        Float2 eF = p1 - p2;
+                        float a2 = MathUtils.Atan2(MathUtils.Abs(eE.Cross(eF)), Float2.Dot(eE, eF)) * radToDeg;
+
+                        float triMin = MathUtils.Min(a0, MathUtils.Min(a1, a2));
+                        if (triMin < minAngleDeg)
+                        {
+                            minAngleDeg = triMin;
+                        }
+                        if (triMin < config.sliverMinAngleDegrees)
+                        {
+                            sliverTriangles++;
+                        }
                     }
                 }
             }
@@ -570,26 +586,29 @@ namespace Rts
             int centroidMismatches = 0;
             for (int t = 0; t < trianglesCount; t++)
             {
-                Float2 centroid = navMesh.allTriangleCentroids[t];
-                bool nearBoundary = false;
-                bool gtWalkable = navMesh.worldBounds.IsInside(centroid) &&
-                                  IsPointGroundTruthWalkable(centroid, obstacles, obstacleAabbs, 1e-4f, out nearBoundary);
-                bool navWalkable = (navMesh.trianglesWalkability[t] == -1);
-                if (!nearBoundary && gtWalkable != navWalkable)
+                if (navMesh.trianglesWalkability[t] != -2)
                 {
-                    centroidMismatches++;
-                    if (centroidMismatches <= config.maxAnomaliesPerCategory)
+                    Float2 centroid = navMesh.allTriangleCentroids[t];
+                    bool nearBoundary = false;
+                    bool gtWalkable = navMesh.worldBounds.IsInside(centroid) &&
+                                      IsPointGroundTruthWalkable(centroid, obstacles, obstacleAabbs, 1e-4f, out nearBoundary);
+                    bool navWalkable = (navMesh.trianglesWalkability[t] == -1);
+                    if (!nearBoundary && gtWalkable != navWalkable)
                     {
-                        CorrectnessAnomaly anomaly = new CorrectnessAnomaly();
-                        anomaly.category = "walkability_mismatch";
-                        anomaly.sceneName = sceneName;
-                        anomaly.step = step;
-                        anomaly.severity = 1.0f;
-                        anomaly.detail = "triangle=" + t.ToString(CultureInfo.InvariantCulture) +
-                                         " centroid=(" + centroid.x.ToString(CultureInfo.InvariantCulture) + "," + centroid.y.ToString(CultureInfo.InvariantCulture) +
-                                         ") nav_walkable=" + (navWalkable ? "1" : "0") +
-                                         " ground_truth_walkable=" + (gtWalkable ? "1" : "0");
-                        anomalies.Add(anomaly);
+                        centroidMismatches++;
+                        if (centroidMismatches <= config.maxAnomaliesPerCategory)
+                        {
+                            CorrectnessAnomaly anomaly = new CorrectnessAnomaly();
+                            anomaly.category = "walkability_mismatch";
+                            anomaly.sceneName = sceneName;
+                            anomaly.step = step;
+                            anomaly.severity = 1.0f;
+                            anomaly.detail = "triangle=" + t.ToString(CultureInfo.InvariantCulture) +
+                                             " centroid=(" + centroid.x.ToString(CultureInfo.InvariantCulture) + "," + centroid.y.ToString(CultureInfo.InvariantCulture) +
+                                             ") nav_walkable=" + (navWalkable ? "1" : "0") +
+                                             " ground_truth_walkable=" + (gtWalkable ? "1" : "0");
+                            anomalies.Add(anomaly);
+                        }
                     }
                 }
             }
@@ -617,6 +636,10 @@ namespace Rts
                         expectedHull = (w0 && o1) || (w1 && o0);
                     }
                     bool recordedHull = (navMesh.hullEdgeTriangulationEdgeToObstacleIndices[e] != -1);
+                    if (navMesh.useHalfedgeHullStorage && !recordedHull && opposite >= 0 && opposite < hullRefsCount)
+                    {
+                        recordedHull = (navMesh.hullEdgeTriangulationEdgeToObstacleIndices[opposite] != -1);
+                    }
                     if (expectedHull != recordedHull)
                     {
                         hullMismatches++;

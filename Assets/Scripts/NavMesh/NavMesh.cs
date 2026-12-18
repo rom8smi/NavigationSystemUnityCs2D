@@ -51,7 +51,15 @@ namespace Rts
         public TiledFixedPointNavMeshBuilder tiledFixedPointBuilder;
         public ManualRandom random;
         public TriangulationGridSearch allTriangulationGridSearch;
-        List<bool> visitedTriangles;
+        public List<bool> visitedTriangles;
+        public bool useHalfedgeHullStorage;
+        public bool legacyDerivedArraysDirty;
+        public bool lastUpdateWasIncremental;
+        public int incrementalEpoch;
+        public List<int> hullHalfedgePosInComponent;
+        public List<int> hullHeP;
+        public List<int> hullHeQ;
+        public List<List<int>> vertexHullHalfedges;
 
         public NavMesh()
         {
@@ -105,6 +113,14 @@ namespace Rts
             random = new ManualRandom(8);
             allTriangulationGridSearch = new TriangulationGridSearch();
             visitedTriangles = new List<bool>();
+            useHalfedgeHullStorage = false;
+            legacyDerivedArraysDirty = false;
+            lastUpdateWasIncremental = false;
+            incrementalEpoch = 0;
+            hullHalfedgePosInComponent = new List<int>();
+            hullHeP = new List<int>();
+            hullHeQ = new List<int>();
+            vertexHullHalfedges = new List<List<int>>();
         }
 
         public void SetStaticObstaclesCount(int count)
@@ -195,7 +211,7 @@ namespace Rts
             {
                 totalNumberOfWorldBoundCorners = 0;
                 int builtUnwalkableComponentsCount = 0;
-                int buildResult = tiledFixedPointBuilder.Build(
+                int buildResult = tiledFixedPointBuilder.BuildSlotted(
                     obstacles,
                     bounds,
                     staticObstaclesCount,
@@ -203,10 +219,11 @@ namespace Rts
                     reason,
                     delaunator,
                     allPoints,
-                    lastConstraintEdges,
                     trianglesWalkability,
                     edgesWalkability,
                     triangleWalkableRegionIds,
+                    triangleCoords,
+                    allTriangleCentroids,
                     out builtUnwalkableComponentsCount);
 
                 if (buildResult == 0)
@@ -216,25 +233,53 @@ namespace Rts
                 }
 
                 unwalkableComponentsCount = builtUnwalkableComponentsCount;
-
-                if (buildResult == 2)
+                useHalfedgeHullStorage = true;
+                legacyDerivedArraysDirty = true;
+                int curInterCount = obstacleIntersections.Count;
+                if (curInterCount < unwalkableComponentsCount)
                 {
-                    delaunator.GetTriangles(allTriangles);
-                    delaunator.GetEdges(allEdges);
-
-                    CalculateTriangleBounds();
-                    CalculateTriangleCentroidsArrayOnly();
-                    CalculateEdgesAroundPointsMap();
-                    CreateVisitedTriangles();
-                    topologyVersion++;
+                    if (obstacleIntersections.Capacity < unwalkableComponentsCount)
+                    {
+                        obstacleIntersections.Capacity = unwalkableComponentsCount;
+                    }
+                    for (int c = curInterCount; c < unwalkableComponentsCount; c++)
+                    {
+                        obstacleIntersections.Add(new List<int>());
+                    }
                 }
 
-                EnsureObstacleIntersectionsSize(unwalkableComponentsCount);
+                if (!tiledFixedPointBuilder.lastBuildWasIncremental)
+                {
+                    incrementalEpoch = tiledFixedPointBuilder.incrementalEpoch;
+                    lastUpdateWasIncremental = false;
+                    for (int c = 0; c < unwalkableComponentsCount; c++)
+                    {
+                        obstacleIntersections[c].Clear();
+                    }
+                    RebuildHalfedgeHullStorageFull();
+                    int triCap = trianglesWalkability.Count;
+                    visitedTriangles.Resize(triCap);
+                    for (int i = 0; i < triCap; i++)
+                    {
+                        visitedTriangles[i] = false;
+                    }
+                    topologyVersion++;
+                }
+                else
+                {
+                    lastUpdateWasIncremental = true;
+                    ApplyIncrementalTiledPostProcess();
+                    int triCap = trianglesWalkability.Count;
+                    if (visitedTriangles.Count < triCap)
+                    {
+                        visitedTriangles.Resize(triCap, false);
+                    }
+                    if (buildResult == 2)
+                    {
+                        topologyVersion++;
+                    }
+                }
 
-                FindWalkableTriangles(obstacles);
-                ResolveObstacleHullEdgesForComponentCount(unwalkableComponentsCount);
-                CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-                CalculateSizeOfSmallestHullEdge();
                 builtObstaclesCount = obstacles.Count;
                 buildVersion++;
                 return;
@@ -242,6 +287,10 @@ namespace Rts
 
             if (builderMode == NavMeshBuilderMode.FIXED_POINT_GRID)
             {
+                useHalfedgeHullStorage = false;
+                legacyDerivedArraysDirty = false;
+                lastUpdateWasIncremental = false;
+                incrementalEpoch++;
                 totalNumberOfWorldBoundCorners = 0;
                 fixedPointBuilder.BuildArrangement(
                     obstacles,
@@ -287,6 +336,10 @@ namespace Rts
                 return;
             }
 
+            useHalfedgeHullStorage = false;
+            legacyDerivedArraysDirty = false;
+            lastUpdateWasIncremental = false;
+            incrementalEpoch++;
             triangleWalkableRegionIds.Clear();
             unwalkableComponentsCount = obstacles.Count;
             lastConstraintEdges.Clear();
@@ -342,7 +395,9 @@ namespace Rts
 
         public void UpdateWalkabilityOnly(List<Obstacle> obstacles, string reason)
         {
-            if (obstacles.Count != builtObstaclesCount || allTriangles.Count == 0)
+            if (obstacles.Count != builtObstaclesCount ||
+                (!useHalfedgeHullStorage && allTriangles.Count == 0) ||
+                (useHalfedgeHullStorage && !tiledFixedPointBuilder.slottedMeshValid))
             {
                 Create(obstacles, worldBounds, reason);
                 return;
@@ -351,17 +406,18 @@ namespace Rts
             if (builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
             {
                 int builtUnwalkableComponentsCount = 0;
-                int buildResult = tiledFixedPointBuilder.UpdateWalkabilityOnly(
+                int buildResult = tiledFixedPointBuilder.UpdateWalkabilityOnlySlotted(
                     obstacles,
                     staticObstaclesCount,
                     staticObstaclesVersion,
                     reason,
                     delaunator,
                     allPoints,
-                    lastConstraintEdges,
                     trianglesWalkability,
                     edgesWalkability,
                     triangleWalkableRegionIds,
+                    triangleCoords,
+                    allTriangleCentroids,
                     out builtUnwalkableComponentsCount);
 
                 if (buildResult == 0)
@@ -370,24 +426,53 @@ namespace Rts
                 }
 
                 unwalkableComponentsCount = builtUnwalkableComponentsCount;
-
-                if (buildResult == 2)
+                useHalfedgeHullStorage = true;
+                legacyDerivedArraysDirty = true;
+                int curInterCount = obstacleIntersections.Count;
+                if (curInterCount < unwalkableComponentsCount)
                 {
-                    delaunator.GetTriangles(allTriangles);
-                    delaunator.GetEdges(allEdges);
-                    CalculateTriangleBounds();
-                    CalculateTriangleCentroidsArrayOnly();
-                    CalculateEdgesAroundPointsMap();
-                    CreateVisitedTriangles();
-                    topologyVersion++;
+                    if (obstacleIntersections.Capacity < unwalkableComponentsCount)
+                    {
+                        obstacleIntersections.Capacity = unwalkableComponentsCount;
+                    }
+                    for (int c = curInterCount; c < unwalkableComponentsCount; c++)
+                    {
+                        obstacleIntersections.Add(new List<int>());
+                    }
                 }
 
-                EnsureObstacleIntersectionsSize(unwalkableComponentsCount);
+                if (!tiledFixedPointBuilder.lastBuildWasIncremental)
+                {
+                    incrementalEpoch = tiledFixedPointBuilder.incrementalEpoch;
+                    lastUpdateWasIncremental = false;
+                    for (int c = 0; c < unwalkableComponentsCount; c++)
+                    {
+                        obstacleIntersections[c].Clear();
+                    }
+                    RebuildHalfedgeHullStorageFull();
+                    int triCap = trianglesWalkability.Count;
+                    visitedTriangles.Resize(triCap);
+                    for (int i = 0; i < triCap; i++)
+                    {
+                        visitedTriangles[i] = false;
+                    }
+                    topologyVersion++;
+                }
+                else
+                {
+                    lastUpdateWasIncremental = true;
+                    ApplyIncrementalTiledPostProcess();
+                    int triCap = trianglesWalkability.Count;
+                    if (visitedTriangles.Count < triCap)
+                    {
+                        visitedTriangles.Resize(triCap, false);
+                    }
+                    if (buildResult == 2)
+                    {
+                        topologyVersion++;
+                    }
+                }
 
-                FindWalkableTriangles(obstacles);
-                ResolveObstacleHullEdgesForComponentCount(unwalkableComponentsCount);
-                CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-                CalculateSizeOfSmallestHullEdge();
                 buildVersion++;
                 return;
             }
@@ -737,6 +822,372 @@ namespace Rts
             }
         }
 
+        public void EnsureHullStorageCapacity(int heCount, int pointsCount, int componentsCount)
+        {
+            if (hullEdgeTriangulationEdgeToObstacleIndices.Count < heCount)
+            {
+                hullEdgeTriangulationEdgeToObstacleIndices.Resize(heCount, -1);
+            }
+            if (hullHalfedgePosInComponent.Count < heCount)
+            {
+                hullHalfedgePosInComponent.Resize(heCount, -1);
+            }
+            if (hullHeP.Count < heCount)
+            {
+                hullHeP.Resize(heCount, -1);
+            }
+            if (hullHeQ.Count < heCount)
+            {
+                hullHeQ.Resize(heCount, -1);
+            }
+            int curPts = vertexHullHalfedges.Count;
+            if (curPts < pointsCount)
+            {
+                if (vertexHullHalfedges.Capacity < pointsCount)
+                {
+                    vertexHullHalfedges.Capacity = pointsCount;
+                }
+                for (int i = curPts; i < pointsCount; i++)
+                {
+                    vertexHullHalfedges.Add(new List<int>());
+                }
+            }
+            int curComps = obstacleHullEdgesByObstacles.Count;
+            if (curComps < componentsCount)
+            {
+                if (obstacleHullEdgesByObstacles.Capacity < componentsCount)
+                {
+                    obstacleHullEdgesByObstacles.Capacity = componentsCount;
+                }
+                for (int i = curComps; i < componentsCount; i++)
+                {
+                    obstacleHullEdgesByObstacles.Add(new List<int>());
+                }
+            }
+        }
+
+        public void AddHullHalfedge(int e, int compId)
+        {
+            if (e < 0 || e >= delaunator.trianglesLen || compId < 0 || compId >= unwalkableComponentsCount)
+            {
+                return;
+            }
+            int existing = hullEdgeTriangulationEdgeToObstacleIndices[e];
+            if (existing == compId)
+            {
+                return;
+            }
+            if (existing != -1)
+            {
+                RemoveHullHalfedge(e);
+            }
+            int p = delaunator.triangles[e];
+            int q = delaunator.triangles[Delaunator.NextHalfedge(e)];
+            if (p < 0 || q < 0)
+            {
+                return;
+            }
+            int pos = obstacleHullEdgesByObstacles[compId].Count;
+            obstacleHullEdgesByObstacles[compId].Add(e);
+            hullHalfedgePosInComponent[e] = pos;
+            hullEdgeTriangulationEdgeToObstacleIndices[e] = compId;
+            hullHeP[e] = p;
+            hullHeQ[e] = q;
+            vertexHullHalfedges[p].Add(e);
+            vertexHullHalfedges[q].Add(e);
+        }
+
+        public void RemoveHullHalfedge(int e)
+        {
+            if (e < 0 || e >= hullEdgeTriangulationEdgeToObstacleIndices.Count)
+            {
+                return;
+            }
+            int compId = hullEdgeTriangulationEdgeToObstacleIndices[e];
+            if (compId == -1)
+            {
+                return;
+            }
+            if (compId >= 0 && compId < obstacleHullEdgesByObstacles.Count)
+            {
+                int pos = hullHalfedgePosInComponent[e];
+                int lastIdx = obstacleHullEdgesByObstacles[compId].Count - 1;
+                if (pos >= 0 && pos <= lastIdx)
+                {
+                    if (pos != lastIdx)
+                    {
+                        int movedE = obstacleHullEdgesByObstacles[compId][lastIdx];
+                        obstacleHullEdgesByObstacles[compId][pos] = movedE;
+                        hullHalfedgePosInComponent[movedE] = pos;
+                    }
+                    obstacleHullEdgesByObstacles[compId].RemoveAt(lastIdx);
+                }
+            }
+            int p = hullHeP[e];
+            int q = hullHeQ[e];
+            if (p >= 0 && p < vertexHullHalfedges.Count)
+            {
+                List<int> pList = vertexHullHalfedges[p];
+                int pCount = pList.Count;
+                for (int i = 0; i < pCount; i++)
+                {
+                    if (pList[i] == e)
+                    {
+                        if (i != pCount - 1)
+                        {
+                            pList[i] = pList[pCount - 1];
+                        }
+                        pList.RemoveAt(pCount - 1);
+                        break;
+                    }
+                }
+            }
+            if (q >= 0 && q < vertexHullHalfedges.Count)
+            {
+                List<int> qList = vertexHullHalfedges[q];
+                int qCount = qList.Count;
+                for (int i = 0; i < qCount; i++)
+                {
+                    if (qList[i] == e)
+                    {
+                        if (i != qCount - 1)
+                        {
+                            qList[i] = qList[qCount - 1];
+                        }
+                        qList.RemoveAt(qCount - 1);
+                        break;
+                    }
+                }
+            }
+            hullEdgeTriangulationEdgeToObstacleIndices[e] = -1;
+            hullHalfedgePosInComponent[e] = -1;
+            hullHeP[e] = -1;
+            hullHeQ[e] = -1;
+        }
+
+        public void RebuildHalfedgeHullStorageFull()
+        {
+            int heCount = delaunator.trianglesLen;
+            int pointsCount = allPoints.Count;
+            int compCount = unwalkableComponentsCount;
+
+            hullEdgeTriangulationEdgeToObstacleIndices.Resize(heCount);
+            hullHalfedgePosInComponent.Resize(heCount);
+            hullHeP.Resize(heCount);
+            hullHeQ.Resize(heCount);
+            for (int e = 0; e < heCount; e++)
+            {
+                hullEdgeTriangulationEdgeToObstacleIndices[e] = -1;
+                hullHalfedgePosInComponent[e] = -1;
+                hullHeP[e] = -1;
+                hullHeQ[e] = -1;
+            }
+            int curPts = vertexHullHalfedges.Count;
+            if (pointsCount < curPts)
+            {
+                vertexHullHalfedges.RemoveRange(pointsCount, curPts - pointsCount);
+            }
+            else if (pointsCount > curPts)
+            {
+                if (vertexHullHalfedges.Capacity < pointsCount)
+                {
+                    vertexHullHalfedges.Capacity = pointsCount;
+                }
+                for (int i = curPts; i < pointsCount; i++)
+                {
+                    vertexHullHalfedges.Add(new List<int>());
+                }
+            }
+            for (int v = 0; v < pointsCount; v++)
+            {
+                vertexHullHalfedges[v].Clear();
+            }
+            int curComps = obstacleHullEdgesByObstacles.Count;
+            if (compCount < curComps)
+            {
+                obstacleHullEdgesByObstacles.RemoveRange(compCount, curComps - compCount);
+            }
+            else if (compCount > curComps)
+            {
+                if (obstacleHullEdgesByObstacles.Capacity < compCount)
+                {
+                    obstacleHullEdgesByObstacles.Capacity = compCount;
+                }
+                for (int i = curComps; i < compCount; i++)
+                {
+                    obstacleHullEdgesByObstacles.Add(new List<int>());
+                }
+            }
+            for (int c = 0; c < compCount; c++)
+            {
+                obstacleHullEdgesByObstacles[c].Clear();
+            }
+            obstacleHullEdges.Clear();
+            obstacleHullEdgeObstacleIndices.Clear();
+            triangleWalkableNeighbors.Clear();
+
+            smallestHullEdgeSize = worldBounds.maxX - worldBounds.minX;
+            int triCount = heCount / 3;
+            for (int t = 0; t < triCount; t++)
+            {
+                int wa = trianglesWalkability[t];
+                if (wa >= 0)
+                {
+                    int e0 = t * 3;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int e = e0 + k;
+                        int opp = delaunator.halfedges[e];
+                        if (opp >= 0)
+                        {
+                            int wb = trianglesWalkability[opp / 3];
+                            if (wb == -1)
+                            {
+                                AddHullHalfedge(e, wa);
+                                int p = delaunator.triangles[e];
+                                int q = delaunator.triangles[Delaunator.NextHalfedge(e)];
+                                float edgeSize = (allPoints[p] - allPoints[q]).Length();
+                                smallestHullEdgeSize = MathUtils.Min(smallestHullEdgeSize, edgeSize);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        public void ApplyIncrementalTiledPostProcess()
+        {
+            EnsureHullStorageCapacity(delaunator.trianglesLen, allPoints.Count, unwalkableComponentsCount);
+            triangleWalkableNeighbors.Clear();
+
+            int remCount = tiledFixedPointBuilder.lastRemovedTriangles.Count;
+            for (int i = 0; i < remCount; i++)
+            {
+                int tri = tiledFixedPointBuilder.lastRemovedTriangles[i];
+                int e0 = tri * 3;
+                RemoveHullHalfedge(e0);
+                RemoveHullHalfedge(e0 + 1);
+                RemoveHullHalfedge(e0 + 2);
+            }
+
+            int triCap = trianglesWalkability.Count;
+            int addCount = tiledFixedPointBuilder.lastAddedTriangles.Count;
+            for (int i = 0; i < addCount; i++)
+            {
+                int tri = tiledFixedPointBuilder.lastAddedTriangles[i];
+                if (tri >= 0 && tri < triCap)
+                {
+                    int wa = trianglesWalkability[tri];
+                    if (wa != -2)
+                    {
+                        int e0 = tri * 3;
+                        for (int k = 0; k < 3; k++)
+                        {
+                            int e = e0 + k;
+                            int opp = delaunator.halfedges[e];
+                            if (opp >= 0)
+                            {
+                                int wb = trianglesWalkability[opp / 3];
+                                if (wa >= 0 && wb == -1)
+                                {
+                                    RemoveHullHalfedge(opp);
+                                    AddHullHalfedge(e, wa);
+                                }
+                                else if (wa == -1 && wb >= 0)
+                                {
+                                    RemoveHullHalfedge(e);
+                                    AddHullHalfedge(opp, wb);
+                                }
+                                else
+                                {
+                                    RemoveHullHalfedge(e);
+                                    RemoveHullHalfedge(opp);
+                                }
+                            }
+                            else
+                            {
+                                RemoveHullHalfedge(e);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        public void EnsureLegacyDerivedArrays()
+        {
+            if (!useHalfedgeHullStorage || !legacyDerivedArraysDirty)
+            {
+                return;
+            }
+            delaunator.GetTriangles(allTriangles);
+            delaunator.GetEdges(allEdges);
+            if (builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
+            {
+                tiledFixedPointBuilder.CollectConstraintEdges(delaunator, lastConstraintEdges);
+            }
+            walkableTriangles.Clear();
+            unwalkableTriangles.Clear();
+            unwalkableTrianglesObstacleIndices.Clear();
+            int triCap = trianglesWalkability.Count;
+            allToUnwalkableTriangleIndices.Resize(triCap);
+            for (int t = 0; t < triCap; t++)
+            {
+                allToUnwalkableTriangleIndices[t] = -1;
+            }
+            for (int t = 0; t < triCap; t++)
+            {
+                int w = trianglesWalkability[t];
+                if (w == -1)
+                {
+                    walkableTriangles.Add(t);
+                }
+                else if (w >= 0)
+                {
+                    allToUnwalkableTriangleIndices[t] = unwalkableTriangles.Count;
+                    unwalkableTriangles.Add(t);
+                    unwalkableTrianglesObstacleIndices.Add(w);
+                }
+            }
+            legacyDerivedArraysDirty = false;
+        }
+
+        public int GetActivePointsCount()
+        {
+            if (useHalfedgeHullStorage && builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
+            {
+                return tiledFixedPointBuilder.activePointsCount;
+            }
+            return allPoints.Count;
+        }
+
+        public int GetActiveTrianglesCount()
+        {
+            if (useHalfedgeHullStorage && builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
+            {
+                return tiledFixedPointBuilder.activeTrianglesCount;
+            }
+            return allTriangles.Count;
+        }
+
+        public int GetActiveWalkableTrianglesCount()
+        {
+            if (useHalfedgeHullStorage && builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
+            {
+                return tiledFixedPointBuilder.activeWalkableTrianglesCount;
+            }
+            return walkableTriangles.Count;
+        }
+
+        public int GetActiveEdgesCount()
+        {
+            if (useHalfedgeHullStorage && builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
+            {
+                return tiledFixedPointBuilder.activeEdgesCount;
+            }
+            return allEdges.Count;
+        }
+
         public int FindTriangleForPoint(Float2 point)
         {
             if (builderMode == NavMeshBuilderMode.TILED_FIXED_POINT &&
@@ -794,6 +1245,10 @@ namespace Rts
 
         public bool IsPointStrictlyInsideTriangle(Float2 p, int triangle)
         {
+            if (triangle < 0 || triangle * 3 >= delaunator.trianglesLen || delaunator.triangles[3 * triangle] < 0)
+            {
+                return false;
+            }
             float p0x = 0.0f;
             float p0y = 0.0f;
             float p1x = 0.0f;
@@ -920,50 +1375,59 @@ namespace Rts
 
             if (triangle != -1)
             {
-                int unwalkableTriangleIndex = allToUnwalkableTriangleIndices[triangle];
-                if (unwalkableTriangleIndex != -1)
+                int obstacleIndex = -1;
+                if (useHalfedgeHullStorage)
                 {
-                    int obstacleIndex = unwalkableTrianglesObstacleIndices[unwalkableTriangleIndex];
+                    obstacleIndex = trianglesWalkability[triangle];
+                }
+                else
+                {
+                    int unwalkableTriangleIndex = allToUnwalkableTriangleIndices[triangle];
+                    if (unwalkableTriangleIndex != -1)
+                    {
+                        obstacleIndex = unwalkableTrianglesObstacleIndices[unwalkableTriangleIndex];
+                    }
+                }
 
+                if (obstacleIndex >= 0)
+                {
                     int nearestHullEdge = -1;
                     float nearestHullEdgeDistanceSqr = MathUtils.FLOAT_MAX_VALUE;
                     Float2 nearestHullEdgePoint = position;
 
-                    if (obstacleIndex >= 0)
+                    int obstacleIntersectionsCount = obstacleIntersections[obstacleIndex].Count;
+                    int obstacleIndicesToConsiderCount = obstacleIntersectionsCount + 1;
+                    reusableObstacleIndicesToConsider.Resize(obstacleIndicesToConsiderCount);
+                    reusableObstacleIndicesToConsider[0] = obstacleIndex;
+
+                    for (int i = 0; i < obstacleIntersectionsCount; i++)
                     {
-                        int obstacleIntersectionsCount = obstacleIntersections[obstacleIndex].Count;
-                        int obstacleIndicesToConsiderCount = obstacleIntersectionsCount + 1;
-                        reusableObstacleIndicesToConsider.Resize(obstacleIndicesToConsiderCount);
-                        reusableObstacleIndicesToConsider[0] = obstacleIndex;
+                        reusableObstacleIndicesToConsider[i + 1] = obstacleIntersections[obstacleIndex][i];
+                    }
 
-                        for (int i = 0; i < obstacleIntersectionsCount; i++)
+                    for (int i = 0; i < obstacleIndicesToConsiderCount; i++)
+                    {
+                        int nextObstacleIndex = reusableObstacleIndicesToConsider[i];
+                        int obstacleHullEdgesCount = obstacleHullEdgesByObstacles[nextObstacleIndex].Count;
+
+                        for (int j = 0; j < obstacleHullEdgesCount; j++)
                         {
-                            reusableObstacleIndicesToConsider[i + 1] = obstacleIntersections[obstacleIndex][i];
-                        }
+                            int entryIndex = obstacleHullEdgesByObstacles[nextObstacleIndex][j];
+                            int halfEdgeIndex = useHalfedgeHullStorage ? entryIndex : allEdges[entryIndex].index;
 
-                        for (int i = 0; i < obstacleIndicesToConsiderCount; i++)
-                        {
-                            int nextObstacleIndex = reusableObstacleIndicesToConsider[i];
-                            int obstacleHullEdgesCount = obstacleHullEdgesByObstacles[nextObstacleIndex].Count;
-
-                            for (int j = 0; j < obstacleHullEdgesCount; j++)
+                            if (edgesWalkability[halfEdgeIndex])
                             {
-                                int edgeIndex = obstacleHullEdgesByObstacles[nextObstacleIndex][j];
+                                int p = useHalfedgeHullStorage ? delaunator.triangles[halfEdgeIndex] : allEdges[entryIndex].p;
+                                int q = useHalfedgeHullStorage ? delaunator.triangles[Delaunator.NextHalfedge(halfEdgeIndex)] : allEdges[entryIndex].q;
 
-                                if (edgesWalkability[allEdges[edgeIndex].index])
+                                Float2 nearestEdgePoint = VectorUtils.FindNearestPointOnLineSegment(allPoints[p], allPoints[q], position);
+                                float sqrDistance = (nearestEdgePoint - position).LengthSquared();
+
+                                if (sqrDistance < nearestHullEdgeDistanceSqr)
                                 {
-                                    int p = allEdges[edgeIndex].p;
-                                    int q = allEdges[edgeIndex].q;
-
-                                    Float2 nearestEdgePoint = VectorUtils.FindNearestPointOnLineSegment(allPoints[p], allPoints[q], position);
-                                    float sqrDistance = (nearestEdgePoint - position).LengthSquared();
-
-                                    if (sqrDistance < nearestHullEdgeDistanceSqr)
-                                    {
-                                        nearestHullEdge = edgeIndex;
-                                        nearestHullEdgeDistanceSqr = sqrDistance;
-                                        nearestHullEdgePoint = nearestEdgePoint;
-                                    }
+                                    nearestHullEdge = halfEdgeIndex;
+                                    nearestHullEdgeDistanceSqr = sqrDistance;
+                                    nearestHullEdgePoint = nearestEdgePoint;
                                 }
                             }
                         }
@@ -981,8 +1445,8 @@ namespace Rts
                             Float2 centroid = allTriangleCentroids[triangle];
                             Float2 centroidDirection = (nearestHullEdgePoint - centroid).Normalized();
 
-                            int p = allEdges[nearestHullEdge].p;
-                            int q = allEdges[nearestHullEdge].q;
+                            int p = delaunator.triangles[nearestHullEdge];
+                            int q = delaunator.triangles[Delaunator.NextHalfedge(nearestHullEdge)];
 
                             Float2 diffPQ = allPoints[p] - allPoints[q];
 
@@ -1015,6 +1479,31 @@ namespace Rts
         {
             float smallestFinalDistanceSqr = (target - lowestHCostNodePosition).LengthSquared();
             Float2 finalPosition = lowestHCostNodePosition;
+
+            if (useHalfedgeHullStorage)
+            {
+                if (lowestHCostNode >= 0 && lowestHCostNode < vertexHullHalfedges.Count)
+                {
+                    int count = vertexHullHalfedges[lowestHCostNode].Count;
+                    for (int i = 0; i < count; i++)
+                    {
+                        int halfEdgeIndex = vertexHullHalfedges[lowestHCostNode][i];
+                        if (hullEdgeTriangulationEdgeToObstacleIndices[halfEdgeIndex] != -1 && edgesWalkability[halfEdgeIndex])
+                        {
+                            int p = delaunator.triangles[halfEdgeIndex];
+                            int q = delaunator.triangles[Delaunator.NextHalfedge(halfEdgeIndex)];
+                            Float2 nearestEdgePoint = VectorUtils.FindNearestPointOnLineSegment(allPoints[p], allPoints[q], target);
+                            float smallestDistanceSqr = (target - nearestEdgePoint).LengthSquared();
+                            if (smallestDistanceSqr < smallestFinalDistanceSqr)
+                            {
+                                smallestFinalDistanceSqr = smallestDistanceSqr;
+                                finalPosition = nearestEdgePoint;
+                            }
+                        }
+                    }
+                }
+                return finalPosition;
+            }
 
             int start = edgesAroundPointsStarts[lowestHCostNode];
             int edgesAroundPointCount = edgesAroundPointsCounts[lowestHCostNode];

@@ -396,7 +396,7 @@ namespace Rts
                     sceneLoadStopwatch.Elapsed.TotalMilliseconds,
                     navigationSystem.agents.Count,
                     navigationSystem.obstacles.Count,
-                    navigationSystem.navMesh.allTriangles.Count));
+                    navigationSystem.navMesh.GetActiveTrianglesCount()));
 
                 Stopwatch sceneSimStopwatch = Stopwatch.StartNew();
                 double lastReportSeconds = 0.0;
@@ -549,10 +549,11 @@ namespace Rts
                     parityJson.AppendLine("    {");
                     parityJson.AppendLine($"      \"scene\": \"{sceneNames[s]}\",");
                     parityJson.AppendLine($"      \"steps\": {sceneCompletedSteps.ToString(CultureInfo.InvariantCulture)},");
-                    parityJson.AppendLine($"      \"all_points_count\": {navigationSystem.navMesh.allPoints.Count.ToString(CultureInfo.InvariantCulture)},");
-                    parityJson.AppendLine($"      \"all_triangles_count\": {navigationSystem.navMesh.allTriangles.Count.ToString(CultureInfo.InvariantCulture)},");
-                    parityJson.AppendLine($"      \"walkable_triangles_count\": {navigationSystem.navMesh.walkableTriangles.Count.ToString(CultureInfo.InvariantCulture)},");
-                    parityJson.AppendLine($"      \"all_edges_count\": {navigationSystem.navMesh.allEdges.Count.ToString(CultureInfo.InvariantCulture)},");
+                    navigationSystem.navMesh.EnsureLegacyDerivedArrays();
+                    parityJson.AppendLine($"      \"all_points_count\": {navigationSystem.navMesh.GetActivePointsCount().ToString(CultureInfo.InvariantCulture)},");
+                    parityJson.AppendLine($"      \"all_triangles_count\": {navigationSystem.navMesh.GetActiveTrianglesCount().ToString(CultureInfo.InvariantCulture)},");
+                    parityJson.AppendLine($"      \"walkable_triangles_count\": {navigationSystem.navMesh.GetActiveWalkableTrianglesCount().ToString(CultureInfo.InvariantCulture)},");
+                    parityJson.AppendLine($"      \"all_edges_count\": {navigationSystem.navMesh.GetActiveEdgesCount().ToString(CultureInfo.InvariantCulture)},");
                     parityJson.AppendLine($"      \"obstacles_count\": {navigationSystem.obstacles.Count.ToString(CultureInfo.InvariantCulture)},");
                     parityJson.AppendLine($"      \"agents_count\": {finalAgentsCount.ToString(CultureInfo.InvariantCulture)},");
                     parityJson.AppendLine($"      \"failed_edges_constrained_tests_count\": {sceneFailedDelta.ToString(CultureInfo.InvariantCulture)},");
@@ -585,7 +586,7 @@ namespace Rts
                     sceneAvgTickMs,
                     navigationSystem.agents.Count,
                     navigationSystem.obstacles.Count,
-                    navigationSystem.navMesh.allTriangles.Count,
+                    navigationSystem.navMesh.GetActiveTrianglesCount(),
                     GetPeakRssMegabytes()));
 
                 if (navigationSystem.navMesh.builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
@@ -622,7 +623,7 @@ namespace Rts
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "Completed steps : {0} / {1} ({2:F2}s simulated)", completedStepsTotal, totalRequestedSteps, totalSimulatedSeconds));
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "Wall time       : {0:F2}s ({1:F2}x realtime)", totalWallSeconds, overallSpeedup));
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "Tick timing     : avg={0:F3} ms | max={1:F3} ms", averageTickMsFinal, overallTickMsMax));
-            Console.WriteLine($"Final state     : agents={navigationSystem.agents.Count} obstacles={navigationSystem.obstacles.Count} triangles={navigationSystem.navMesh.allTriangles.Count}");
+            Console.WriteLine($"Final state     : agents={navigationSystem.agents.Count} obstacles={navigationSystem.obstacles.Count} triangles={navigationSystem.navMesh.GetActiveTrianglesCount()}");
             Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "Peak RSS        : {0:F2} MB", GetPeakRssMegabytes()));
             if (isPerformanceMode && config.exportDebugAgentsMover)
             {

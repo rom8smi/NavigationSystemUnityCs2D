@@ -592,11 +592,19 @@ namespace Rts
         public void GetTriangles(List<DelaunatorTriangle> outTriangles)
         {
             int trianglesCount = trianglesLen / 3;
-            outTriangles.Resize(trianglesCount);
+            outTriangles.Clear();
+            if (outTriangles.Capacity < trianglesCount)
+            {
+                outTriangles.Capacity = trianglesCount;
+            }
             for (int t = 0; t < trianglesCount; t++)
             {
                 int e0 = 3 * t;
-                outTriangles[t] = new DelaunatorTriangle(t, triangles[e0], triangles[e0 + 1], triangles[e0 + 2]);
+                int p0 = triangles[e0];
+                if (p0 >= 0)
+                {
+                    outTriangles.Add(new DelaunatorTriangle(t, p0, triangles[e0 + 1], triangles[e0 + 2]));
+                }
             }
         }
 
@@ -612,11 +620,17 @@ namespace Rts
             outEdges.Clear();
             for (int e = 0; e < trianglesLen; e++)
             {
-                if (e > halfedges[e])
+                if (triangles[e] >= 0)
                 {
-                    int p = triangles[e];
-                    int q = triangles[NextHalfedge(e)];
-                    outEdges.Add(new DelaunatorEdge(e, p, q));
+                    if (e > halfedges[e])
+                    {
+                        int p = triangles[e];
+                        int q = triangles[NextHalfedge(e)];
+                        if (q >= 0)
+                        {
+                            outEdges.Add(new DelaunatorEdge(e, p, q));
+                        }
+                    }
                 }
             }
         }

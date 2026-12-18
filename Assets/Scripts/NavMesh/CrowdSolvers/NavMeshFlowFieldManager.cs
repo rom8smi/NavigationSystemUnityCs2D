@@ -16,6 +16,7 @@ namespace Rts
         public float goalClusterCellSize;
 
         public int lastNavMeshBuildVersion;
+        public int lastSyncedIncrementalEpoch;
         public int currentStep;
         public int macroDiscoveryInterval;
         public int lastMacroDiscoveryStep;
@@ -150,6 +151,7 @@ namespace Rts
             goalClusterCellSize = 8.0f;
 
             lastNavMeshBuildVersion = -1;
+            lastSyncedIncrementalEpoch = -1;
             currentStep = 0;
             macroDiscoveryInterval = 6;
             lastMacroDiscoveryStep = -1000;
@@ -305,6 +307,7 @@ namespace Rts
         public void Reset()
         {
             lastNavMeshBuildVersion = -1;
+            lastSyncedIncrementalEpoch = -1;
             currentStep = 0;
             lastMacroDiscoveryStep = -1000;
             lastPreparedAgentsCount = -1;
@@ -714,7 +717,180 @@ namespace Rts
             if (lastNavMeshBuildVersion != navMesh.buildVersion ||
                 triangleToFieldSlot.Count != trianglesCount)
             {
+                bool canIncremental =
+                    navMesh.useHalfedgeHullStorage &&
+                    navMesh.lastUpdateWasIncremental &&
+                    lastSyncedIncrementalEpoch == navMesh.incrementalEpoch &&
+                    lastNavMeshBuildVersion + 1 == navMesh.buildVersion &&
+                    triangleToFieldSlot.Count > 0 &&
+                    triangleToFieldSlot.Count <= trianglesCount;
+
                 EnsureFlowFieldsSize();
+
+                if (canIncremental)
+                {
+                    int oldCount = triangleToFieldSlot.Count;
+                    for (int i = 0; i < maxFlowFields; i++)
+                    {
+                        int gtri = flowFields[i].goalTriangle;
+                        if (gtri >= 0 && gtri < oldCount)
+                        {
+                            triangleToFieldSlot[gtri] = -1;
+                        }
+                        flowFields[i].Clear();
+                    }
+
+                    if (oldCount < trianglesCount)
+                    {
+                        triangleToFieldSlot.Resize(trianglesCount, -1);
+                        triangleArea.Resize(trianglesCount, 1.0f);
+                        triangleOccupancy.Resize(trianglesCount, 0.0f);
+                        triangleCongestion.Resize(trianglesCount, 0.0f);
+                        triangleDiffusedCongestion.Resize(trianglesCount, 0.0f);
+                        triangleSmoothedCongestion.Resize(trianglesCount, 0.0f);
+                        triangleSmoothedCongestionStep.Resize(trianglesCount, 0);
+                        diffusedTouchedMarks.Resize(trianglesCount, (byte)0);
+                        refreshPrevNextTriangle.Resize(trianglesCount, -1);
+                        refreshPrevStamps.Resize(trianglesCount, 0);
+                        rawGoalTriangleRepresentative.Resize(trianglesCount, -1);
+                        rawGoalTriangleClusterAnchor.Resize(trianglesCount, -1);
+                        goalTriangleAgentCounts.Resize(trianglesCount, 0);
+                        goalTriangleRepresentativeAgent.Resize(trianglesCount, -1);
+                        goalTriangleFirstAgent.Resize(trianglesCount, -1);
+                        sourceTargetStamps.Resize(trianglesCount, 0);
+                    }
+
+                    int delaunatorTrianglesCountInc = navMesh.delaunator.triangles.Count;
+                    if (!halfedgeLengthsDirty && halfedgeLength.Count < delaunatorTrianglesCountInc)
+                    {
+                        halfedgeLength.Resize(delaunatorTrianglesCountInc, 0.0f);
+                    }
+
+                    int remCount = navMesh.tiledFixedPointBuilder.lastRemovedTriangles.Count;
+                    for (int i = 0; i < remCount; i++)
+                    {
+                        int t = navMesh.tiledFixedPointBuilder.lastRemovedTriangles[i];
+                        if (t >= 0 && t < trianglesCount)
+                        {
+                            triangleToFieldSlot[t] = -1;
+                            triangleOccupancy[t] = 0.0f;
+                            triangleCongestion[t] = 0.0f;
+                            triangleDiffusedCongestion[t] = 0.0f;
+                            triangleSmoothedCongestion[t] = 0.0f;
+                            triangleSmoothedCongestionStep[t] = 0;
+                            triangleArea[t] = 1.0f;
+                        }
+                    }
+
+                    int addCount = navMesh.tiledFixedPointBuilder.lastAddedTriangles.Count;
+                    for (int i = 0; i < addCount; i++)
+                    {
+                        int t = navMesh.tiledFixedPointBuilder.lastAddedTriangles[i];
+                        if (t >= 0 && t < trianglesCount)
+                        {
+                            float area = 1.0f;
+                            int e0 = 3 * t;
+                            if (e0 + 2 < delaunatorTrianglesCountInc)
+                            {
+                                int i0 = navMesh.delaunator.triangles[e0];
+                                int i1 = navMesh.delaunator.triangles[e0 + 1];
+                                int i2 = navMesh.delaunator.triangles[e0 + 2];
+                                if (i0 >= 0 && i1 >= 0 && i2 >= 0)
+                                {
+                                    Float2 p0 = navMesh.allPoints[i0];
+                                    Float2 p1 = navMesh.allPoints[i1];
+                                    Float2 p2 = navMesh.allPoints[i2];
+                                    area = 0.5f * MathUtils.Abs((p1 - p0).Cross(p2 - p0));
+                                    if (area < 1.0f)
+                                    {
+                                        area = 1.0f;
+                                    }
+                                    if (!halfedgeLengthsDirty)
+                                    {
+                                        halfedgeLength[e0] = (p1 - p0).Length();
+                                        halfedgeLength[e0 + 1] = (p2 - p1).Length();
+                                        halfedgeLength[e0 + 2] = (p0 - p2).Length();
+                                    }
+                                }
+                            }
+                            triangleArea[t] = area;
+                        }
+                    }
+
+                    int ttCount = touchedTriangles.Count;
+                    for (int i = 0; i < ttCount; i++)
+                    {
+                        int t = touchedTriangles[i];
+                        if (t >= 0 && t < trianglesCount)
+                        {
+                            triangleOccupancy[t] = 0.0f;
+                            triangleCongestion[t] = 0.0f;
+                        }
+                    }
+                    touchedTriangles.Clear();
+
+                    int dtCount = diffusedTouchedTriangles.Count;
+                    for (int i = 0; i < dtCount; i++)
+                    {
+                        int t = diffusedTouchedTriangles[i];
+                        if (t >= 0 && t < trianglesCount)
+                        {
+                            triangleDiffusedCongestion[t] = 0.0f;
+                            diffusedTouchedMarks[t] = 0;
+                        }
+                    }
+                    diffusedTouchedTriangles.Clear();
+
+                    int rgCount = rawGoalTriangleTouched.Count;
+                    for (int i = 0; i < rgCount; i++)
+                    {
+                        int t = rawGoalTriangleTouched[i];
+                        if (t >= 0 && t < trianglesCount)
+                        {
+                            rawGoalTriangleRepresentative[t] = -1;
+                            rawGoalTriangleClusterAnchor[t] = -1;
+                        }
+                    }
+                    rawGoalTriangleTouched.Clear();
+
+                    int gtCount = goalTriangleTouched.Count;
+                    for (int i = 0; i < gtCount; i++)
+                    {
+                        int t = goalTriangleTouched[i];
+                        if (t >= 0 && t < trianglesCount)
+                        {
+                            goalTriangleAgentCounts[t] = 0;
+                            goalTriangleRepresentativeAgent[t] = -1;
+                            goalTriangleFirstAgent[t] = -1;
+                        }
+                    }
+                    goalTriangleTouched.Clear();
+                    touchedVertices.Clear();
+
+                    macroRegionsCount = 0;
+                    macroRegionGraphDirty = true;
+                    vertexObstacleFlagsDirty = true;
+
+                    int cachedGoalsCountInc = agentCachedGoalVersion.Count;
+                    for (int i = 0; i < cachedGoalsCountInc; i++)
+                    {
+                        agentCachedGoalVersion[i] = -1;
+                    }
+                    int cachedMesoCountInc = agentMesoCacheVersion.Count;
+                    for (int i = 0; i < cachedMesoCountInc; i++)
+                    {
+                        agentMesoCacheVersion[i] = -1;
+                    }
+                    int slotByAgentCountInc = goalSlotByAgent.Count;
+                    for (int i = 0; i < slotByAgentCountInc; i++)
+                    {
+                        goalSlotByAgent[i] = -1;
+                    }
+
+                    lastNavMeshBuildVersion = navMesh.buildVersion;
+                    return;
+                }
+
                 for (int i = 0; i < maxFlowFields; i++)
                 {
                     flowFields[i].Clear();
@@ -765,13 +941,19 @@ namespace Rts
                     int e0 = 3 * t;
                     if (e0 + 2 < delaunatorTrianglesCount)
                     {
-                        Float2 p0 = navMesh.allPoints[navMesh.delaunator.triangles[e0]];
-                        Float2 p1 = navMesh.allPoints[navMesh.delaunator.triangles[e0 + 1]];
-                        Float2 p2 = navMesh.allPoints[navMesh.delaunator.triangles[e0 + 2]];
-                        area = 0.5f * MathUtils.Abs((p1 - p0).Cross(p2 - p0));
-                        if (area < 1.0f)
+                        int i0 = navMesh.delaunator.triangles[e0];
+                        int i1 = navMesh.delaunator.triangles[e0 + 1];
+                        int i2 = navMesh.delaunator.triangles[e0 + 2];
+                        if (i0 >= 0 && i1 >= 0 && i2 >= 0)
                         {
-                            area = 1.0f;
+                            Float2 p0 = navMesh.allPoints[i0];
+                            Float2 p1 = navMesh.allPoints[i1];
+                            Float2 p2 = navMesh.allPoints[i2];
+                            area = 0.5f * MathUtils.Abs((p1 - p0).Cross(p2 - p0));
+                            if (area < 1.0f)
+                            {
+                                area = 1.0f;
+                            }
                         }
                     }
                     triangleArea[t] = area;
@@ -806,6 +988,7 @@ namespace Rts
                 rawGoalTriangleTouched.Clear();
                 goalTriangleTouched.Clear();
                 lastNavMeshBuildVersion = navMesh.buildVersion;
+                lastSyncedIncrementalEpoch = navMesh.incrementalEpoch;
             }
         }
 
@@ -822,9 +1005,18 @@ namespace Rts
                 int eNext = Delaunator.NextHalfedge(e);
                 if (eNext < delaunatorTrianglesCount)
                 {
-                    Float2 pa = navMesh.allPoints[navMesh.delaunator.triangles[e]];
-                    Float2 pb = navMesh.allPoints[navMesh.delaunator.triangles[eNext]];
-                    halfedgeLength[e] = (pb - pa).Length();
+                    int ia = navMesh.delaunator.triangles[e];
+                    int ib = navMesh.delaunator.triangles[eNext];
+                    if (ia >= 0 && ib >= 0)
+                    {
+                        Float2 pa = navMesh.allPoints[ia];
+                        Float2 pb = navMesh.allPoints[ib];
+                        halfedgeLength[e] = (pb - pa).Length();
+                    }
+                    else
+                    {
+                        halfedgeLength[e] = 0.0f;
+                    }
                 }
                 else
                 {
@@ -879,7 +1071,7 @@ namespace Rts
                 int e0 = 3 * t;
                 if (e0 + 2 < delaunatorTrianglesCount)
                 {
-                    if (navMesh.trianglesWalkability[t] != -1)
+                    if (navMesh.trianglesWalkability[t] >= 0)
                     {
                         for (int k = 0; k < 3; k++)
                         {
@@ -890,7 +1082,7 @@ namespace Rts
                             }
                         }
                     }
-                    else
+                    else if (navMesh.trianglesWalkability[t] == -1)
                     {
                         for (int k = 0; k < 3; k++)
                         {

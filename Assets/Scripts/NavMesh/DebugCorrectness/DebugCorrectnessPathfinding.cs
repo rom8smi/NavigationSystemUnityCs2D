@@ -46,6 +46,7 @@ namespace Rts
 
         public void BuildForNavMesh(NavMesh navMesh, int navMeshBuildCount)
         {
+            navMesh.EnsureLegacyDerivedArrays();
             builtForNavMeshBuildCount = navMeshBuildCount;
             scratchPathfinding.CreateNodes(navMesh);
 
