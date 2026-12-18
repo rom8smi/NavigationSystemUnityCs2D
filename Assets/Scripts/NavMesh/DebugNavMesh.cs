@@ -141,6 +141,7 @@ namespace Rts
             }
             else if (navMesh.builderMode == NavMeshBuilderMode.FIXED_POINT_GRID)
             {
+                navMesh.tiledFixedPointBuilder.ClearSlottedState();
                 navMesh.useHalfedgeHullStorage = false;
                 navMesh.legacyDerivedArraysDirty = false;
                 navMesh.lastUpdateWasIncremental = false;
@@ -216,6 +217,7 @@ namespace Rts
             }
             else
             {
+                navMesh.tiledFixedPointBuilder.ClearSlottedState();
                 navMesh.useHalfedgeHullStorage = false;
                 navMesh.legacyDerivedArraysDirty = false;
                 navMesh.lastUpdateWasIncremental = false;

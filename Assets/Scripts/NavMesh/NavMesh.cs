@@ -326,6 +326,7 @@ namespace Rts
 
             if (builderMode == NavMeshBuilderMode.FIXED_POINT_GRID)
             {
+                tiledFixedPointBuilder.ClearSlottedState();
                 useHalfedgeHullStorage = false;
                 legacyDerivedArraysDirty = false;
                 lastUpdateWasIncremental = false;
@@ -372,6 +373,7 @@ namespace Rts
                 return;
             }
 
+            tiledFixedPointBuilder.ClearSlottedState();
             useHalfedgeHullStorage = false;
             legacyDerivedArraysDirty = false;
             lastUpdateWasIncremental = false;
@@ -1220,6 +1222,7 @@ namespace Rts
         public int FindTriangleForPoint(Float2 point)
         {
             if (builderMode == NavMeshBuilderMode.TILED_FIXED_POINT &&
+                tiledFixedPointBuilder.slottedMeshValid &&
                 tiledFixedPointBuilder.hasGrid &&
                 tiledFixedPointBuilder.tiles.Count > 0)
             {
@@ -1231,6 +1234,7 @@ namespace Rts
         public int FindWalkableTriangleForPoint(Float2 point)
         {
             if (builderMode == NavMeshBuilderMode.TILED_FIXED_POINT &&
+                tiledFixedPointBuilder.slottedMeshValid &&
                 tiledFixedPointBuilder.hasGrid &&
                 tiledFixedPointBuilder.tiles.Count > 0)
             {
@@ -1242,6 +1246,7 @@ namespace Rts
         public int FindUnwalkableTriangleForPoint(Float2 point)
         {
             if (builderMode == NavMeshBuilderMode.TILED_FIXED_POINT &&
+                tiledFixedPointBuilder.slottedMeshValid &&
                 tiledFixedPointBuilder.hasGrid &&
                 tiledFixedPointBuilder.tiles.Count > 0)
             {
