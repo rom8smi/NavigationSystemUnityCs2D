@@ -28,6 +28,16 @@ namespace Rts
         Material pathWaypointsMaterial;
         Material manualTargetMaterial;
         Material defaultObstacleMaterial;
+        Material gateClosedMaterial;
+        Material gateOpenMaterial;
+        Material dirtyFillMaterial;
+        Material walkFillMaterial;
+        Material reusedFillMaterial;
+        Material dirtyBorderMaterial;
+        Material walkBorderMaterial;
+        Material reusedBorderMaterial;
+        Matrix4x4[] gateClosedMatrixBuffer;
+        Matrix4x4[] gateOpenMatrixBuffer;
 
         Dictionary<int, Material> colorInstancedMaterials;
         Dictionary<int, List<Matrix4x4>> agentBatchesByColorKey;
@@ -42,6 +52,8 @@ namespace Rts
             agentBatchesByColorKey = new Dictionary<int, List<Matrix4x4>>();
             activeColorKeys = new List<int>();
             instancedMatrixBuffer = new Matrix4x4[1023];
+            gateClosedMatrixBuffer = new Matrix4x4[1023];
+            gateOpenMatrixBuffer = new Matrix4x4[1023];
             createdMaterials = new List<Material>();
 
             GameObject tempCapsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
@@ -66,8 +78,24 @@ namespace Rts
             pathWaypointsMaterial = CreateUnlitMaterial(new Color(0.95f, 0.15f, 0.15f, 1.0f));
             manualTargetMaterial = CreateUnlitMaterial(new Color(1.0f, 0.1f, 0.8f, 1.0f));
             defaultObstacleMaterial = GetOrCreateInstancedMaterial(new Float3Data(0.53f, 0.42f, 0.235f));
+            gateClosedMaterial = GetOrCreateInstancedMaterial(new Float3Data(0.32f, 0.28f, 0.34f));
+            gateOpenMaterial = GetOrCreateInstancedMaterial(new Float3Data(0.20f, 0.62f, 0.36f));
+            dirtyFillMaterial = CreateTransparentUnlitMaterial(new Color(1.0f, 0.58f, 0.08f, 0.24f));
+            walkFillMaterial = CreateTransparentUnlitMaterial(new Color(0.08f, 0.85f, 0.98f, 0.24f));
+            reusedFillMaterial = CreateTransparentUnlitMaterial(new Color(0.15f, 0.82f, 0.35f, 0.09f));
+            dirtyBorderMaterial = CreateTransparentUnlitMaterial(new Color(1.0f, 0.65f, 0.08f, 0.90f));
+            walkBorderMaterial = CreateTransparentUnlitMaterial(new Color(0.10f, 0.90f, 1.0f, 0.92f));
+            reusedBorderMaterial = CreateTransparentUnlitMaterial(new Color(0.22f, 0.78f, 0.38f, 0.55f));
 
-            planeNavMeshDrawer.Start(walkableEdgesMaterial, unwalkableEdgesMaterial);
+            planeNavMeshDrawer.Start(
+                walkableEdgesMaterial,
+                unwalkableEdgesMaterial,
+                dirtyFillMaterial,
+                walkFillMaterial,
+                reusedFillMaterial,
+                dirtyBorderMaterial,
+                walkBorderMaterial,
+                reusedBorderMaterial);
 
             groundPlaneObject = new GameObject("GroundPlane");
             MeshFilter groundFilter = groundPlaneObject.AddComponent<MeshFilter>();
@@ -102,9 +130,23 @@ namespace Rts
             }
         }
 
-        public void RebuildNavMesh(NavMesh navMesh)
+        public void SyncGroundPlane(AABB worldBounds)
         {
-            planeNavMeshDrawer.Rebuild(navMesh, meshBuilder);
+            if (groundPlaneObject != null)
+            {
+                float spanX = MathUtils.Max(100.0f, worldBounds.maxX - worldBounds.minX);
+                float spanY = MathUtils.Max(100.0f, worldBounds.maxY - worldBounds.minY);
+                float centerX = 0.5f * (worldBounds.minX + worldBounds.maxX);
+                float centerY = 0.5f * (worldBounds.minY + worldBounds.maxY);
+                groundPlaneObject.transform.position = DemoCoordinateUtils.SimToWorld(new Float2(centerX, centerY), 0.0f);
+                groundPlaneObject.transform.localScale = new Vector3(spanX, 1.0f, spanY);
+            }
+        }
+
+        public void RebuildNavMesh(NavMesh navMesh, AABB worldBounds)
+        {
+            float worldSpan = MathUtils.Max(100.0f, MathUtils.Max(worldBounds.maxX - worldBounds.minX, worldBounds.maxY - worldBounds.minY));
+            planeNavMeshDrawer.Rebuild(navMesh, meshBuilder, worldSpan);
         }
 
         public void Render(
@@ -119,27 +161,73 @@ namespace Rts
 
             planeNavMeshDrawer.Draw(interactionSystem.showNavMesh);
 
-            // Draw Obstacles (GPU-instanced batches)
+            // Draw Obstacles & Gates (GPU-instanced batches)
             List<VisibleObstacleData> visibleObstacles = navigationTestsSystem.visibleObstacles;
             int obstaclesCount = visibleObstacles.Count;
             if (interactionSystem.showObstacles && obstaclesCount > 0)
             {
                 int batchCount = 0;
+                int closedGateCount = 0;
+                int openGateCount = 0;
                 for (int i = 0; i < obstaclesCount; i++)
                 {
                     VisibleObstacleData obs = visibleObstacles[i];
                     Quaternion rot = Quaternion.Euler(0.0f, -obs.rotation * MathUtils.Rad2Deg(), 0.0f);
-                    instancedMatrixBuffer[batchCount] = Matrix4x4.TRS(
-                        DemoCoordinateUtils.SimToWorld(obs.center, 1.0f),
-                        rot,
-                        new Vector3(obs.size.x, obs.size.y, obs.size.z));
-                    batchCount++;
-
-                    if (batchCount == 1023 || i == obstaclesCount - 1)
+                    if (obs.isGate)
                     {
-                        Graphics.DrawMeshInstanced(boxMesh, 0, defaultObstacleMaterial, instancedMatrixBuffer, batchCount, null, ShadowCastingMode.Off, false);
-                        batchCount = 0;
+                        if (obs.isGateOpen)
+                        {
+                            gateOpenMatrixBuffer[openGateCount] = Matrix4x4.TRS(
+                                DemoCoordinateUtils.SimToWorld(obs.center, 0.04f),
+                                rot,
+                                new Vector3(obs.size.x, 0.08f, obs.size.z));
+                            openGateCount++;
+                            if (openGateCount == 1023)
+                            {
+                                Graphics.DrawMeshInstanced(boxMesh, 0, gateOpenMaterial, gateOpenMatrixBuffer, openGateCount, null, ShadowCastingMode.Off, false);
+                                openGateCount = 0;
+                            }
+                        }
+                        else
+                        {
+                            gateClosedMatrixBuffer[closedGateCount] = Matrix4x4.TRS(
+                                DemoCoordinateUtils.SimToWorld(obs.center, obs.size.y * 0.5f),
+                                rot,
+                                new Vector3(obs.size.x, obs.size.y, obs.size.z));
+                            closedGateCount++;
+                            if (closedGateCount == 1023)
+                            {
+                                Graphics.DrawMeshInstanced(boxMesh, 0, gateClosedMaterial, gateClosedMatrixBuffer, closedGateCount, null, ShadowCastingMode.Off, false);
+                                closedGateCount = 0;
+                            }
+                        }
                     }
+                    else
+                    {
+                        instancedMatrixBuffer[batchCount] = Matrix4x4.TRS(
+                            DemoCoordinateUtils.SimToWorld(obs.center, 1.0f),
+                            rot,
+                            new Vector3(obs.size.x, obs.size.y, obs.size.z));
+                        batchCount++;
+
+                        if (batchCount == 1023)
+                        {
+                            Graphics.DrawMeshInstanced(boxMesh, 0, defaultObstacleMaterial, instancedMatrixBuffer, batchCount, null, ShadowCastingMode.Off, false);
+                            batchCount = 0;
+                        }
+                    }
+                }
+                if (batchCount > 0)
+                {
+                    Graphics.DrawMeshInstanced(boxMesh, 0, defaultObstacleMaterial, instancedMatrixBuffer, batchCount, null, ShadowCastingMode.Off, false);
+                }
+                if (closedGateCount > 0)
+                {
+                    Graphics.DrawMeshInstanced(boxMesh, 0, gateClosedMaterial, gateClosedMatrixBuffer, closedGateCount, null, ShadowCastingMode.Off, false);
+                }
+                if (openGateCount > 0)
+                {
+                    Graphics.DrawMeshInstanced(boxMesh, 0, gateOpenMaterial, gateOpenMatrixBuffer, openGateCount, null, ShadowCastingMode.Off, false);
                 }
             }
 
@@ -467,6 +555,19 @@ namespace Rts
             if (shader == null)
             {
                 shader = Shader.Find("Sprites/Default");
+            }
+            Material mat = new Material(shader);
+            mat.color = color;
+            createdMaterials.Add(mat);
+            return mat;
+        }
+
+        Material CreateTransparentUnlitMaterial(Color color)
+        {
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = Shader.Find("Unlit/Color");
             }
             Material mat = new Material(shader);
             mat.color = color;

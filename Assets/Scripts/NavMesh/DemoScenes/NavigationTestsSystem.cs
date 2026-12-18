@@ -8,6 +8,7 @@ namespace Rts
         public ManualRandom random;
         public NavigationTestsScene navigationTestsScene;
         public List<VisibleObstacleData> visibleObstacles;
+        public List<DynamicGateState> dynamicGates;
         public List<Float3Data> agentColors;
         public bool hadAgentRemovals;
         public List<int> lastAgentRemovalsNewIndices;
@@ -23,6 +24,7 @@ namespace Rts
             random = new ManualRandom();
             navigationTestsScene = new NavigationTestsScene();
             visibleObstacles = new List<VisibleObstacleData>();
+            dynamicGates = new List<DynamicGateState>();
             agentColors = new List<Float3Data>();
             hadAgentRemovals = false;
             lastAgentRemovalsNewIndices = new List<int>();
@@ -52,6 +54,7 @@ namespace Rts
                 return;
             }
 
+            UpdateDynamicGates(navigationSystem, delta);
             UpdateRandomDynamicObstacles(navigationSystem, delta);
             UpdateRandomDynamicAgents(navigationSystem, delta);
 
@@ -332,15 +335,77 @@ namespace Rts
             }
         }
 
+        public void UpdateDynamicGates(NavigationSystem navigationSystem, float delta)
+        {
+            int gatesCount = dynamicGates.Count;
+            if (gatesCount == 0)
+            {
+                return;
+            }
+
+            bool anyToggled = false;
+            int obstaclesCount = navigationSystem.obstacles.Count;
+            int unextendedCount = navigationSystem.unextendedObstacles.Count;
+
+            for (int i = 0; i < gatesCount; i++)
+            {
+                DynamicGateState gate = dynamicGates[i];
+                if (gate.toggleInterval > 0.0f)
+                {
+                    gate.timePassed += delta;
+                    int toggleSteps = 0;
+                    int maxToggleSteps = 16;
+                    while (gate.timePassed >= gate.toggleInterval && toggleSteps < maxToggleSteps)
+                    {
+                        gate.timePassed -= gate.toggleInterval;
+                        gate.isOpen = !gate.isOpen;
+                        int obsIdx = gate.obstacleIndex;
+                        if (obsIdx >= 0 && obsIdx < obstaclesCount)
+                        {
+                            Obstacle obs = navigationSystem.obstacles[obsIdx];
+                            obs.isWalkabilityEnabled = !gate.isOpen;
+                            navigationSystem.obstacles[obsIdx] = obs;
+                        }
+                        if (obsIdx >= 0 && obsIdx < unextendedCount)
+                        {
+                            Obstacle unext = navigationSystem.unextendedObstacles[obsIdx];
+                            unext.isWalkabilityEnabled = !gate.isOpen;
+                            navigationSystem.unextendedObstacles[obsIdx] = unext;
+                        }
+                        if (gate.visibleMeshIndex >= 0 && gate.visibleMeshIndex < visibleObstacles.Count)
+                        {
+                            VisibleObstacleData vis = visibleObstacles[gate.visibleMeshIndex];
+                            vis.isGate = true;
+                            vis.isGateOpen = gate.isOpen;
+                            visibleObstacles[gate.visibleMeshIndex] = vis;
+                        }
+                        anyToggled = true;
+                        toggleSteps++;
+                    }
+                    if (toggleSteps >= maxToggleSteps)
+                    {
+                        gate.timePassed = 0.0f;
+                    }
+                    dynamicGates[i] = gate;
+                }
+            }
+
+            if (anyToggled)
+            {
+                RefreshNavMeshWalkability(navigationSystem);
+            }
+        }
+
         public void ApplyInitialScene(NavigationSystem navigationSystem)
         {
             runNavigationTests = true;
-            currentSceneIndex = 0;
+            currentSceneIndex = NavigationTestsSceneIndices.MULTI_PASS_BATTLEFIELD;
             CreateAll(navigationSystem);
         }
 
         public void CreateAll(NavigationSystem navigationSystem)
         {
+            dynamicGates.Clear();
             navigationTestsScene.CreateSceneProperties(currentSceneIndex);
             if (navigationTestsScene.streamingEnabled)
             {
@@ -408,6 +473,31 @@ namespace Rts
                         rotation = 0.0f
                     });
                 }
+            }
+
+            int dynamicGateSpawnersCount = navigationTestsScene.dynamicGateSpawners.Count;
+            for (int i = 0; i < dynamicGateSpawnersCount; i++)
+            {
+                DynamicGateSpawner spawner = navigationTestsScene.dynamicGateSpawners[i];
+                int meshIdx = visibleObstacles.Count;
+                visibleObstacles.Add(new VisibleObstacleData
+                {
+                    center = spawner.center,
+                    size = spawner.size,
+                    rotation = 0.0f,
+                    isGate = true,
+                    isGateOpen = spawner.startsOpen
+                });
+                dynamicGates.Add(new DynamicGateState
+                {
+                    obstacleIndex = -1,
+                    visibleMeshIndex = meshIdx,
+                    center = spawner.center,
+                    size = spawner.size,
+                    toggleInterval = spawner.toggleInterval,
+                    timePassed = spawner.phaseOffset,
+                    isOpen = spawner.startsOpen
+                });
             }
         }
 
@@ -496,6 +586,40 @@ namespace Rts
                         false,
                         false,
                         navigationSystem);
+                }
+            }
+
+            int dynamicGateSpawnersCount = navigationTestsScene.dynamicGateSpawners.Count;
+            int dynamicGatesCount = dynamicGates.Count;
+            for (int i = 0; i < dynamicGateSpawnersCount; i++)
+            {
+                DynamicGateSpawner spawner = navigationTestsScene.dynamicGateSpawners[i];
+                if (TryAddObstacle(
+                        spawner.center,
+                        spawner.size,
+                        1.0f,
+                        0.0f,
+                        false,
+                        false,
+                        navigationSystem))
+                {
+                    int obsIdx = navigationSystem.obstacles.Count - 1;
+                    Obstacle obs = navigationSystem.obstacles[obsIdx];
+                    obs.isDynamicWalkability = true;
+                    obs.isWalkabilityEnabled = !spawner.startsOpen;
+                    navigationSystem.obstacles[obsIdx] = obs;
+
+                    Obstacle unext = navigationSystem.unextendedObstacles[obsIdx];
+                    unext.isDynamicWalkability = true;
+                    unext.isWalkabilityEnabled = !spawner.startsOpen;
+                    navigationSystem.unextendedObstacles[obsIdx] = unext;
+
+                    if (i < dynamicGatesCount)
+                    {
+                        DynamicGateState gate = dynamicGates[i];
+                        gate.obstacleIndex = obsIdx;
+                        dynamicGates[i] = gate;
+                    }
                 }
             }
         }
@@ -589,6 +713,15 @@ namespace Rts
         public void RefreshNavMesh(NavigationSystem navigationSystem)
         {
             navigationSystem.CreateNavMesh(navigationSystem.obstacles, navigationSystem.paddedWorldBounds, "navigation_tests_system");
+            if (navigationSystem.navMesh.lastBuildChanged)
+            {
+                navigationSystem.pathfinding.CreateNodes(navigationSystem.navMesh);
+            }
+        }
+
+        public void RefreshNavMeshWalkability(NavigationSystem navigationSystem)
+        {
+            navigationSystem.UpdateNavMeshWalkability(navigationSystem.obstacles, "dynamic_gate_toggle");
             if (navigationSystem.navMesh.lastBuildChanged)
             {
                 navigationSystem.pathfinding.CreateNodes(navigationSystem.navMesh);
@@ -746,6 +879,7 @@ namespace Rts
             {
                 navigationSystem.Reset();
                 navigationTestsScene.Reset();
+                dynamicGates.Clear();
                 visibleObstacles.Clear();
                 agentColors.Clear();
                 lastAgentRemovalsNewIndices.Clear();

@@ -22,6 +22,7 @@ namespace Rts
         Vector3 selectDragStartScreen;
 
         public bool isPaused;
+        public bool stepOnceRequested;
         public bool controlSelectedAgents;
         public bool showPaths;
         public bool showNavMesh;
@@ -34,6 +35,7 @@ namespace Rts
         {
             manualControlSpeed = 10.0f;
             isPaused = false;
+            stepOnceRequested = false;
             controlSelectedAgents = false;
             cachedPathSolverMode = -1;
             showPaths = false;
@@ -62,6 +64,7 @@ namespace Rts
             uiSystem.SetSelectionBox(Vector3.zero, Vector3.zero, false);
 
             isPaused = scene.startsPaused;
+            stepOnceRequested = false;
             controlSelectedAgents = sceneIndex == NavigationTestsSceneIndices.MANUAL_AGENT_CONTROLLER;
             showPaths = scene.defaultShowPaths;
             showObstacles = scene.defaultShowObstacles;

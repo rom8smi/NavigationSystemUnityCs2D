@@ -35,7 +35,11 @@ namespace Rts
             "large_scale_10k",
             "large_scale_20k",
             "large_scale_dynamic_obstacles",
-            "streaming_terrain"
+            "streaming_terrain",
+            "multi_pass_battlefield",
+            "dynamic_town_and_gates",
+            "mixed_radius_rally",
+            "large_scale_battlefield"
         };
 
         static readonly int[] sceneEntryIndices = new int[]
@@ -61,7 +65,11 @@ namespace Rts
             NavigationTestsSceneIndices.LARGE_SCALE_10K,
             NavigationTestsSceneIndices.LARGE_SCALE_20K,
             NavigationTestsSceneIndices.LARGE_SCALE_DYNAMIC_OBSTACLES,
-            NavigationTestsSceneIndices.STREAMING_TERRAIN
+            NavigationTestsSceneIndices.STREAMING_TERRAIN,
+            NavigationTestsSceneIndices.MULTI_PASS_BATTLEFIELD,
+            NavigationTestsSceneIndices.DYNAMIC_TOWN_AND_GATES,
+            NavigationTestsSceneIndices.MIXED_RADIUS_RALLY,
+            NavigationTestsSceneIndices.LARGE_SCALE_BATTLEFIELD
         };
 
         public static double GetPeakRssMegabytes()
@@ -123,6 +131,15 @@ namespace Rts
             if (sceneName == "stress")
             {
                 for (int i = stressStart; i < stressEnd; i++)
+                {
+                    outSceneIndices.Add(sceneEntryIndices[i]);
+                    outSceneNames.Add(sceneEntryNames[i]);
+                }
+                return true;
+            }
+            if (sceneName == "showcase")
+            {
+                for (int i = 21; i < entryCount; i++)
                 {
                     outSceneIndices.Add(sceneEntryIndices[i]);
                     outSceneNames.Add(sceneEntryNames[i]);

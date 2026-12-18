@@ -132,8 +132,8 @@ namespace Rts
         int globalWalkableSlotCapacity;
         List<int> freeWalkableRegionSlots;
 
-        List<byte> tileGeomDirty;
-        List<byte> tileWalkDirty;
+        public List<byte> tileGeomDirty;
+        public List<byte> tileWalkDirty;
         List<byte> tileReinsertMask;
 
         public List<int> lastRemovedTriangles;

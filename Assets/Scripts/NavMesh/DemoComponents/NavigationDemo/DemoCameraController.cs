@@ -25,7 +25,7 @@ namespace Rts
         {
             defaultOrthographicSize = 50.0f;
             minOrthographicSize = 5.0f;
-            maxOrthographicSize = 150.0f;
+            maxOrthographicSize = 750.0f;
             panDragThresholdPx = 6.0f;
             ClearPanState();
 
@@ -68,6 +68,35 @@ namespace Rts
             mainCamera.transform.position = new Vector3(0.0f, 100.0f, 0.0f);
             mainCamera.transform.rotation = Quaternion.Euler(90.0f, 0.0f, 0.0f);
             ClearPanState();
+        }
+
+        public void FrameWorldBounds(AABB worldBounds)
+        {
+            float spanX = worldBounds.maxX - worldBounds.minX;
+            float spanY = worldBounds.maxY - worldBounds.minY;
+            float span = MathUtils.Max(spanX, spanY);
+            float centerX = 0.5f * (worldBounds.minX + worldBounds.maxX);
+            float centerY = 0.5f * (worldBounds.minY + worldBounds.maxY);
+
+            mainCamera.orthographicSize = MathUtils.Clamp(
+                span > 1.0f ? (span * 0.5f) : defaultOrthographicSize,
+                minOrthographicSize,
+                maxOrthographicSize);
+            mainCamera.transform.position = DemoCoordinateUtils.SimToWorld(new Float2(centerX, centerY), 100.0f);
+            mainCamera.transform.rotation = Quaternion.Euler(90.0f, 0.0f, 0.0f);
+            ClearPanState();
+        }
+
+        public void ApplyStreamingFollow(Float2 deltaSim)
+        {
+            if (!isMiddlePanning && !isRightPanning)
+            {
+                Vector3 pos = mainCamera.transform.position;
+                Vector3 deltaWorld = DemoCoordinateUtils.SimToWorld(deltaSim, 0.0f);
+                pos.x += deltaWorld.x;
+                pos.z += deltaWorld.z;
+                mainCamera.transform.position = pos;
+            }
         }
 
         public void ClearPanState()

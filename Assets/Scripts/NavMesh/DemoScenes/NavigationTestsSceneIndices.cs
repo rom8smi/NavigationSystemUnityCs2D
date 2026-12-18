@@ -26,5 +26,9 @@ namespace Rts
         public const int LARGE_SCALE_20K = 21;
         public const int LARGE_SCALE_DYNAMIC_OBSTACLES = 22;
         public const int STREAMING_TERRAIN = 23;
+        public const int MULTI_PASS_BATTLEFIELD = 24;
+        public const int DYNAMIC_TOWN_AND_GATES = 25;
+        public const int MIXED_RADIUS_RALLY = 26;
+        public const int LARGE_SCALE_BATTLEFIELD = 27;
     }
 }

@@ -96,6 +96,32 @@ namespace Rts
             tempNormals.Add(Vector3.up);
         }
 
+        public void AppendRectQuad(Vector3 minCorner, Vector3 maxCorner, float yOffset)
+        {
+            if (maxCorner.x <= minCorner.x || maxCorner.z <= minCorner.z)
+            {
+                return;
+            }
+            int vBase = tempVertices.Count;
+
+            tempVertices.Add(new Vector3(minCorner.x, yOffset, minCorner.z));
+            tempVertices.Add(new Vector3(minCorner.x, yOffset, maxCorner.z));
+            tempVertices.Add(new Vector3(maxCorner.x, yOffset, maxCorner.z));
+            tempVertices.Add(new Vector3(maxCorner.x, yOffset, minCorner.z));
+
+            tempTriangles.Add(vBase);
+            tempTriangles.Add(vBase + 1);
+            tempTriangles.Add(vBase + 2);
+            tempTriangles.Add(vBase);
+            tempTriangles.Add(vBase + 2);
+            tempTriangles.Add(vBase + 3);
+
+            tempNormals.Add(Vector3.up);
+            tempNormals.Add(Vector3.up);
+            tempNormals.Add(Vector3.up);
+            tempNormals.Add(Vector3.up);
+        }
+
         public void AppendCircleDisc(Vector3 center, float diameter, int segments)
         {
             float radius = 0.5f * diameter;
