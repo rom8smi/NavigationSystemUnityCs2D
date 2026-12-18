@@ -15,6 +15,9 @@ namespace Rts
 
         void Awake()
         {
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
+
             Rts.Debug.logCallback = UnityEngine.Debug.Log;
             Rts.Debug.Clear();
 

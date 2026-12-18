@@ -37,13 +37,10 @@ namespace Rts
         public float smallestHullEdgeSize;
         public AABB worldBounds;
         public int totalNumberOfWorldBoundCorners;
-        public int buildVersion;
-        public int topologyVersion;
         public int builderMode;
         public int unwalkableComponentsCount;
         public int builtObstaclesCount;
         public int staticObstaclesCount;
-        public int staticObstaclesVersion;
         public List<int> triangleWalkableRegionIds;
         public List<ConstraintEdge> lastConstraintEdges;
         public LegacyNavMeshBuilder legacyBuilder;
@@ -55,7 +52,12 @@ namespace Rts
         public bool useHalfedgeHullStorage;
         public bool legacyDerivedArraysDirty;
         public bool lastUpdateWasIncremental;
-        public int incrementalEpoch;
+        public bool lastBuildChanged;
+        public bool pathfindingNeedsSync;
+        public bool pathfindingCanIncrementalSync;
+        public bool flowFieldNeedsSync;
+        public bool flowFieldCanIncrementalSync;
+        public bool agentsMoverTriangleCacheDirty;
         public List<int> hullHalfedgePosInComponent;
         public List<int> hullHeP;
         public List<int> hullHeQ;
@@ -96,13 +98,10 @@ namespace Rts
 
             smallestHullEdgeSize = 0.0f;
             totalNumberOfWorldBoundCorners = 0;
-            buildVersion = 0;
-            topologyVersion = 0;
             builderMode = NavMeshBuilderMode.TILED_FIXED_POINT;
             unwalkableComponentsCount = 0;
             builtObstaclesCount = -1;
             staticObstaclesCount = 0;
-            staticObstaclesVersion = 0;
             triangleWalkableRegionIds = new List<int>();
             lastConstraintEdges = new List<ConstraintEdge>();
 
@@ -116,11 +115,58 @@ namespace Rts
             useHalfedgeHullStorage = false;
             legacyDerivedArraysDirty = false;
             lastUpdateWasIncremental = false;
-            incrementalEpoch = 0;
+            lastBuildChanged = false;
+            pathfindingNeedsSync = true;
+            pathfindingCanIncrementalSync = false;
+            flowFieldNeedsSync = true;
+            flowFieldCanIncrementalSync = false;
+            agentsMoverTriangleCacheDirty = true;
             hullHalfedgePosInComponent = new List<int>();
             hullHeP = new List<int>();
             hullHeQ = new List<int>();
             vertexHullHalfedges = new List<List<int>>();
+        }
+
+        public void InvalidateStaticObstacleCache()
+        {
+            fixedPointBuilder.InvalidateStaticObstacleCache();
+            tiledFixedPointBuilder.InvalidateStaticObstacleCache();
+        }
+
+        public void MarkFullBuildCompleted(bool resetAgentTriangleCache)
+        {
+            lastBuildChanged = true;
+            pathfindingNeedsSync = true;
+            pathfindingCanIncrementalSync = false;
+            flowFieldNeedsSync = true;
+            flowFieldCanIncrementalSync = false;
+            if (resetAgentTriangleCache)
+            {
+                agentsMoverTriangleCacheDirty = true;
+            }
+        }
+
+        public void MarkIncrementalUpdateCompleted()
+        {
+            lastBuildChanged = true;
+            if (!pathfindingNeedsSync)
+            {
+                pathfindingNeedsSync = true;
+                pathfindingCanIncrementalSync = true;
+            }
+            else
+            {
+                pathfindingCanIncrementalSync = false;
+            }
+            if (!flowFieldNeedsSync)
+            {
+                flowFieldNeedsSync = true;
+                flowFieldCanIncrementalSync = true;
+            }
+            else
+            {
+                flowFieldCanIncrementalSync = false;
+            }
         }
 
         public void SetStaticObstaclesCount(int count)
@@ -128,9 +174,7 @@ namespace Rts
             if (staticObstaclesCount != count)
             {
                 staticObstaclesCount = count;
-                staticObstaclesVersion++;
-                fixedPointBuilder.InvalidateStaticObstacleCache();
-                tiledFixedPointBuilder.InvalidateStaticObstacleCache();
+                InvalidateStaticObstacleCache();
             }
         }
 
@@ -215,7 +259,6 @@ namespace Rts
                     obstacles,
                     bounds,
                     staticObstaclesCount,
-                    staticObstaclesVersion,
                     reason,
                     delaunator,
                     allPoints,
@@ -229,6 +272,7 @@ namespace Rts
                 if (buildResult == 0)
                 {
                     builtObstaclesCount = obstacles.Count;
+                    lastBuildChanged = false;
                     return;
                 }
 
@@ -250,7 +294,6 @@ namespace Rts
 
                 if (!tiledFixedPointBuilder.lastBuildWasIncremental)
                 {
-                    incrementalEpoch = tiledFixedPointBuilder.incrementalEpoch;
                     lastUpdateWasIncremental = false;
                     for (int c = 0; c < unwalkableComponentsCount; c++)
                     {
@@ -263,7 +306,7 @@ namespace Rts
                     {
                         visitedTriangles[i] = false;
                     }
-                    topologyVersion++;
+                    MarkFullBuildCompleted(true);
                 }
                 else
                 {
@@ -274,14 +317,10 @@ namespace Rts
                     {
                         visitedTriangles.Resize(triCap, false);
                     }
-                    if (buildResult == 2)
-                    {
-                        topologyVersion++;
-                    }
+                    MarkIncrementalUpdateCompleted();
                 }
 
                 builtObstaclesCount = obstacles.Count;
-                buildVersion++;
                 return;
             }
 
@@ -290,13 +329,11 @@ namespace Rts
                 useHalfedgeHullStorage = false;
                 legacyDerivedArraysDirty = false;
                 lastUpdateWasIncremental = false;
-                incrementalEpoch++;
                 totalNumberOfWorldBoundCorners = 0;
                 fixedPointBuilder.BuildArrangement(
                     obstacles,
                     bounds,
                     staticObstaclesCount,
-                    staticObstaclesVersion,
                     allPoints,
                     lastConstraintEdges,
                     out totalNumberOfWorldBoundCorners);
@@ -331,15 +368,13 @@ namespace Rts
                 CreateTriangulationSearch();
                 CreateVisitedTriangles();
                 builtObstaclesCount = obstacles.Count;
-                buildVersion++;
-                topologyVersion++;
+                MarkFullBuildCompleted(true);
                 return;
             }
 
             useHalfedgeHullStorage = false;
             legacyDerivedArraysDirty = false;
             lastUpdateWasIncremental = false;
-            incrementalEpoch++;
             triangleWalkableRegionIds.Clear();
             unwalkableComponentsCount = obstacles.Count;
             lastConstraintEdges.Clear();
@@ -384,8 +419,7 @@ namespace Rts
             CreateTriangulationSearch();
             CreateVisitedTriangles();
             builtObstaclesCount = obstacles.Count;
-            buildVersion++;
-            topologyVersion++;
+            MarkFullBuildCompleted(true);
         }
 
         public void UpdateWalkabilityOnly(List<Obstacle> obstacles)
@@ -409,7 +443,6 @@ namespace Rts
                 int buildResult = tiledFixedPointBuilder.UpdateWalkabilityOnlySlotted(
                     obstacles,
                     staticObstaclesCount,
-                    staticObstaclesVersion,
                     reason,
                     delaunator,
                     allPoints,
@@ -422,6 +455,7 @@ namespace Rts
 
                 if (buildResult == 0)
                 {
+                    lastBuildChanged = false;
                     return;
                 }
 
@@ -443,7 +477,6 @@ namespace Rts
 
                 if (!tiledFixedPointBuilder.lastBuildWasIncremental)
                 {
-                    incrementalEpoch = tiledFixedPointBuilder.incrementalEpoch;
                     lastUpdateWasIncremental = false;
                     for (int c = 0; c < unwalkableComponentsCount; c++)
                     {
@@ -456,7 +489,7 @@ namespace Rts
                     {
                         visitedTriangles[i] = false;
                     }
-                    topologyVersion++;
+                    MarkFullBuildCompleted(true);
                 }
                 else
                 {
@@ -467,13 +500,9 @@ namespace Rts
                     {
                         visitedTriangles.Resize(triCap, false);
                     }
-                    if (buildResult == 2)
-                    {
-                        topologyVersion++;
-                    }
+                    MarkIncrementalUpdateCompleted();
                 }
 
-                buildVersion++;
                 return;
             }
 
@@ -494,7 +523,7 @@ namespace Rts
                 ResolveObstacleHullEdgesForComponentCount(unwalkableComponentsCount);
                 CalculateHullEdgeTriangulationEdgeToObstacleIndices();
                 CalculateSizeOfSmallestHullEdge();
-                buildVersion++;
+                MarkFullBuildCompleted(false);
                 return;
             }
 
@@ -514,7 +543,7 @@ namespace Rts
             ResolveObstacleHullEdgesForComponentCount(unwalkableComponentsCount);
             CalculateHullEdgeTriangulationEdgeToObstacleIndices();
             CalculateSizeOfSmallestHullEdge();
-            buildVersion++;
+            MarkFullBuildCompleted(false);
         }
 
         public void AddObstaclesWithConstraints(

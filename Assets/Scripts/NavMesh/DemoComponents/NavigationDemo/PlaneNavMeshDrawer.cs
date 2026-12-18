@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -9,17 +10,20 @@ namespace Rts
         Mesh navMeshUnwalkableEdgesMesh;
         Material walkableEdgesMaterial;
         Material unwalkableEdgesMaterial;
+        List<DelaunatorEdge> tempEdges;
 
         public void Start(Material walkableMaterial, Material unwalkableMaterial)
         {
             walkableEdgesMaterial = walkableMaterial;
             unwalkableEdgesMaterial = unwalkableMaterial;
+            tempEdges = new List<DelaunatorEdge>();
             navMeshWalkableEdgesMesh = DemoMeshBuilder.CreateDynamicMesh("NavMeshWalkableEdgesMesh");
             navMeshUnwalkableEdgesMesh = DemoMeshBuilder.CreateDynamicMesh("NavMeshUnwalkableEdgesMesh");
         }
 
         public void Rebuild(NavMesh navMesh, DemoMeshBuilder meshBuilder)
         {
+            navMesh.delaunator.GetEdges(tempEdges);
             BuildEdgeRibbonMesh(navMesh, true, 0.05f, 0.2f, navMeshWalkableEdgesMesh, meshBuilder);
             BuildEdgeRibbonMesh(navMesh, false, 0.10f, 0.2f, navMeshUnwalkableEdgesMesh, meshBuilder);
         }
@@ -63,11 +67,12 @@ namespace Rts
         {
             meshBuilder.ClearBuffers();
 
-            int edgesCount = navMesh.allEdges.Count;
+            int edgesCount = tempEdges.Count;
+            int walkabilityCount = navMesh.edgesWalkability.Count;
             for (int i = 0; i < edgesCount; i++)
             {
-                DelaunatorEdge edge = navMesh.allEdges[i];
-                if (navMesh.edgesWalkability[edge.index] == wantWalkable)
+                DelaunatorEdge edge = tempEdges[i];
+                if (edge.index >= 0 && edge.index < walkabilityCount && navMesh.edgesWalkability[edge.index] == wantWalkable)
                 {
                     meshBuilder.AppendRibbonQuad(
                         DemoCoordinateUtils.SimToWorld(navMesh.allPoints[edge.p], yOffset),

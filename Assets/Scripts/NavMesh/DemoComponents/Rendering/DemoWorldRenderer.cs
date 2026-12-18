@@ -173,7 +173,8 @@ namespace Rts
                     : new Vector3(diameter, 1.0f, diameter);
 
                 Float2 pos = navigationSystem.agentPositions[i];
-                list.Add(Matrix4x4.TRS(DemoCoordinateUtils.SimToWorld(pos, 1.0f), Quaternion.identity, scale));
+                float yOffset = 1.0f + (float)(i & 31) * 0.001f;
+                list.Add(Matrix4x4.TRS(DemoCoordinateUtils.SimToWorld(pos, yOffset), Quaternion.identity, scale));
             }
 
             activeKeyCount = activeColorKeys.Count;

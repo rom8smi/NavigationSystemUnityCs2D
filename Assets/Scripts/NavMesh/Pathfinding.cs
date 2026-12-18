@@ -31,8 +31,7 @@ namespace Rts
         bool useIterations;
         float costIncrement;
         public bool triangleEdgesMode;
-        public int lastSyncedNavMeshEpoch;
-        public int lastSyncedNavMeshBuildVersion;
+        public bool hasSyncedNavMesh;
         public List<int> freeEdgeNodeSlots;
         public List<int> nodeHeA;
         public List<int> nodeHeB;
@@ -67,8 +66,7 @@ namespace Rts
             reusableSimplifiedWaypoints = new List<Float2>();
 
             triangleEdgesMode = true;
-            lastSyncedNavMeshEpoch = -1;
-            lastSyncedNavMeshBuildVersion = -1;
+            hasSyncedNavMesh = false;
             freeEdgeNodeSlots = new List<int>();
             nodeHeA = new List<int>();
             nodeHeB = new List<int>();
@@ -81,15 +79,18 @@ namespace Rts
         {
             if (triangleEdgesMode)
             {
-                if (navMesh.useHalfedgeHullStorage &&
+                if (hasSyncedNavMesh &&
+                    navMesh.useHalfedgeHullStorage &&
                     navMesh.lastUpdateWasIncremental &&
-                    lastSyncedNavMeshEpoch == navMesh.incrementalEpoch &&
-                    lastSyncedNavMeshBuildVersion + 1 == navMesh.buildVersion &&
+                    navMesh.pathfindingNeedsSync &&
+                    navMesh.pathfindingCanIncrementalSync &&
                     nodesCount >= 0 &&
                     nodeHeA.Count == nodesCount + 2)
                 {
                     useIterations = false;
                     UpdateNodesEdgesIncremental(navMesh);
+                    navMesh.pathfindingNeedsSync = false;
+                    navMesh.pathfindingCanIncrementalSync = false;
                     return;
                 }
                 CreateNodesEdges(navMesh);
@@ -108,8 +109,9 @@ namespace Rts
             freeEdgeNodeSlots.Clear();
             nodeHeA.Clear();
             nodeHeB.Clear();
-            lastSyncedNavMeshEpoch = navMesh.incrementalEpoch;
-            lastSyncedNavMeshBuildVersion = navMesh.buildVersion;
+            hasSyncedNavMesh = true;
+            navMesh.pathfindingNeedsSync = false;
+            navMesh.pathfindingCanIncrementalSync = false;
             openSet.Clear(nodes);
             nodes.Clear();
             nodePositions.Clear();
@@ -314,8 +316,9 @@ namespace Rts
                 nodeHeB.Add(-1);
             }
 
-            lastSyncedNavMeshEpoch = navMesh.incrementalEpoch;
-            lastSyncedNavMeshBuildVersion = navMesh.buildVersion;
+            hasSyncedNavMesh = true;
+            navMesh.pathfindingNeedsSync = false;
+            navMesh.pathfindingCanIncrementalSync = false;
         }
 
         void AddEdgeNodeNeighbour(int nodeA, int nodeB)
@@ -616,7 +619,9 @@ namespace Rts
                 }
             }
 
-            lastSyncedNavMeshBuildVersion = navMesh.buildVersion;
+            hasSyncedNavMesh = true;
+            navMesh.pathfindingNeedsSync = false;
+            navMesh.pathfindingCanIncrementalSync = false;
         }
 
         public Path FindPath(Float2 startPos, Float2 targetPos, NavMesh navMesh)

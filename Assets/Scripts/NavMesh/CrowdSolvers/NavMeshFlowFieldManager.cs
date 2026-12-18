@@ -15,8 +15,7 @@ namespace Rts
         public float maxCongestionMultiplier;
         public float goalClusterCellSize;
 
-        public int lastNavMeshBuildVersion;
-        public int lastSyncedIncrementalEpoch;
+        public bool hasSyncedNavMesh;
         public int currentStep;
         public int macroDiscoveryInterval;
         public int lastMacroDiscoveryStep;
@@ -77,7 +76,7 @@ namespace Rts
 
         public List<float> agentCachedDestX;
         public List<float> agentCachedDestY;
-        public List<int> agentCachedGoalVersion;
+        public List<byte> agentCachedGoalValid;
         public List<int> agentCachedGoalTriangle;
         public List<Float2> agentCachedResolvedGoal;
         public List<byte> agentCachedGoalClamped;
@@ -117,7 +116,7 @@ namespace Rts
         public List<int> agentMesoCacheTri;
         public List<int> agentMesoCacheSlot;
         public List<int> agentMesoCacheRebuiltStep;
-        public List<int> agentMesoCacheVersion;
+        public List<byte> agentMesoCacheValid;
         public List<int> agentMesoCacheCountdown;
         public List<Float2> agentMesoCacheTarget;
 
@@ -150,8 +149,7 @@ namespace Rts
             maxCongestionMultiplier = 1.00f;
             goalClusterCellSize = 8.0f;
 
-            lastNavMeshBuildVersion = -1;
-            lastSyncedIncrementalEpoch = -1;
+            hasSyncedNavMesh = false;
             currentStep = 0;
             macroDiscoveryInterval = 6;
             lastMacroDiscoveryStep = -1000;
@@ -217,7 +215,7 @@ namespace Rts
 
             agentCachedDestX = new List<float>();
             agentCachedDestY = new List<float>();
-            agentCachedGoalVersion = new List<int>();
+            agentCachedGoalValid = new List<byte>();
             agentCachedGoalTriangle = new List<int>();
             agentCachedResolvedGoal = new List<Float2>();
             agentCachedGoalClamped = new List<byte>();
@@ -254,7 +252,7 @@ namespace Rts
             agentMesoCacheTri = new List<int>();
             agentMesoCacheSlot = new List<int>();
             agentMesoCacheRebuiltStep = new List<int>();
-            agentMesoCacheVersion = new List<int>();
+            agentMesoCacheValid = new List<byte>();
             agentMesoCacheCountdown = new List<int>();
             agentMesoCacheTarget = new List<Float2>();
 
@@ -306,8 +304,7 @@ namespace Rts
 
         public void Reset()
         {
-            lastNavMeshBuildVersion = -1;
-            lastSyncedIncrementalEpoch = -1;
+            hasSyncedNavMesh = false;
             currentStep = 0;
             lastMacroDiscoveryStep = -1000;
             lastPreparedAgentsCount = -1;
@@ -437,7 +434,7 @@ namespace Rts
             agentGoalClamped.Clear();
             agentCachedDestX.Clear();
             agentCachedDestY.Clear();
-            agentCachedGoalVersion.Clear();
+            agentCachedGoalValid.Clear();
             agentCachedGoalTriangle.Clear();
             agentCachedResolvedGoal.Clear();
             agentCachedGoalClamped.Clear();
@@ -446,7 +443,7 @@ namespace Rts
             agentMesoCacheTri.Clear();
             agentMesoCacheSlot.Clear();
             agentMesoCacheRebuiltStep.Clear();
-            agentMesoCacheVersion.Clear();
+            agentMesoCacheValid.Clear();
             agentMesoCacheCountdown.Clear();
             agentMesoCacheTarget.Clear();
             agentStuckAnchorPos.Clear();
@@ -704,24 +701,81 @@ namespace Rts
             macroEdgeStarts[macroRegionsCount] = macroEdgeTargets.Count;
         }
 
+        public void RebaseStepCounters()
+        {
+            int shift = currentStep - 100000;
+            if (shift <= 0)
+            {
+                return;
+            }
+            currentStep -= shift;
+            lastMacroDiscoveryStep -= shift;
+            if (lastMacroDiscoveryStep < -1000)
+            {
+                lastMacroDiscoveryStep = -1000;
+            }
+            int triStepsCount = triangleSmoothedCongestionStep.Count;
+            for (int i = 0; i < triStepsCount; i++)
+            {
+                int v = triangleSmoothedCongestionStep[i] - shift;
+                triangleSmoothedCongestionStep[i] = v > 0 ? v : 0;
+            }
+            int regionStepsCount = macroRegionSmoothedStep.Count;
+            for (int i = 0; i < regionStepsCount; i++)
+            {
+                int v = macroRegionSmoothedStep[i] - shift;
+                macroRegionSmoothedStep[i] = v > 0 ? v : 0;
+            }
+            int mesoStepsCount = agentMesoCacheRebuiltStep.Count;
+            for (int i = 0; i < mesoStepsCount; i++)
+            {
+                if (agentMesoCacheRebuiltStep[i] >= 0)
+                {
+                    int v = agentMesoCacheRebuiltStep[i] - shift;
+                    agentMesoCacheRebuiltStep[i] = v > 0 ? v : 0;
+                }
+            }
+            int cooldownCount = agentAstarFallbackUntilStep.Count;
+            for (int i = 0; i < cooldownCount; i++)
+            {
+                int v = agentAstarFallbackUntilStep[i] - shift;
+                agentAstarFallbackUntilStep[i] = v > 0 ? v : 0;
+            }
+            int fieldsCount = flowFields.Count;
+            for (int s = 0; s < fieldsCount; s++)
+            {
+                int used = flowFields[s].lastUsedStep - shift;
+                flowFields[s].lastUsedStep = used > 0 ? used : 0;
+                if (flowFields[s].lastRebuiltStep >= 0)
+                {
+                    int rebuilt = flowFields[s].lastRebuiltStep - shift;
+                    flowFields[s].lastRebuiltStep = rebuilt > 0 ? rebuilt : 0;
+                }
+                int nextRefresh = flowFields[s].nextAllowedRefreshStep - shift;
+                flowFields[s].nextAllowedRefreshStep = nextRefresh > 0 ? nextRefresh : 0;
+            }
+        }
+
         public bool IsFlowFieldSyncedWithNavMesh(NavMesh navMesh)
         {
             int trianglesCount = navMesh.trianglesWalkability.Count;
             int slotMapCount = triangleToFieldSlot.Count;
-            return lastNavMeshBuildVersion == navMesh.buildVersion && slotMapCount == trianglesCount;
+            return hasSyncedNavMesh && !navMesh.flowFieldNeedsSync && slotMapCount == trianglesCount;
         }
 
         public void SyncWithNavMesh(NavMesh navMesh)
         {
             int trianglesCount = navMesh.trianglesWalkability.Count;
-            if (lastNavMeshBuildVersion != navMesh.buildVersion ||
+            if (!hasSyncedNavMesh ||
+                navMesh.flowFieldNeedsSync ||
                 triangleToFieldSlot.Count != trianglesCount)
             {
                 bool canIncremental =
+                    hasSyncedNavMesh &&
                     navMesh.useHalfedgeHullStorage &&
                     navMesh.lastUpdateWasIncremental &&
-                    lastSyncedIncrementalEpoch == navMesh.incrementalEpoch &&
-                    lastNavMeshBuildVersion + 1 == navMesh.buildVersion &&
+                    navMesh.flowFieldNeedsSync &&
+                    navMesh.flowFieldCanIncrementalSync &&
                     triangleToFieldSlot.Count > 0 &&
                     triangleToFieldSlot.Count <= trianglesCount;
 
@@ -871,15 +925,15 @@ namespace Rts
                     macroRegionGraphDirty = true;
                     vertexObstacleFlagsDirty = true;
 
-                    int cachedGoalsCountInc = agentCachedGoalVersion.Count;
+                    int cachedGoalsCountInc = agentCachedGoalValid.Count;
                     for (int i = 0; i < cachedGoalsCountInc; i++)
                     {
-                        agentCachedGoalVersion[i] = -1;
+                        agentCachedGoalValid[i] = 0;
                     }
-                    int cachedMesoCountInc = agentMesoCacheVersion.Count;
+                    int cachedMesoCountInc = agentMesoCacheValid.Count;
                     for (int i = 0; i < cachedMesoCountInc; i++)
                     {
-                        agentMesoCacheVersion[i] = -1;
+                        agentMesoCacheValid[i] = 0;
                     }
                     int slotByAgentCountInc = goalSlotByAgent.Count;
                     for (int i = 0; i < slotByAgentCountInc; i++)
@@ -887,7 +941,9 @@ namespace Rts
                         goalSlotByAgent[i] = -1;
                     }
 
-                    lastNavMeshBuildVersion = navMesh.buildVersion;
+                    hasSyncedNavMesh = true;
+                    navMesh.flowFieldNeedsSync = false;
+                    navMesh.flowFieldCanIncrementalSync = false;
                     return;
                 }
 
@@ -964,15 +1020,15 @@ namespace Rts
                 halfedgeLengthsDirty = true;
                 vertexObstacleFlagsDirty = true;
 
-                int cachedGoalsCount = agentCachedGoalVersion.Count;
+                int cachedGoalsCount = agentCachedGoalValid.Count;
                 for (int i = 0; i < cachedGoalsCount; i++)
                 {
-                    agentCachedGoalVersion[i] = -1;
+                    agentCachedGoalValid[i] = 0;
                 }
-                int cachedMesoCount = agentMesoCacheVersion.Count;
+                int cachedMesoCount = agentMesoCacheValid.Count;
                 for (int i = 0; i < cachedMesoCount; i++)
                 {
-                    agentMesoCacheVersion[i] = -1;
+                    agentMesoCacheValid[i] = 0;
                 }
                 int slotByAgentCount = goalSlotByAgent.Count;
                 for (int i = 0; i < slotByAgentCount; i++)
@@ -987,8 +1043,9 @@ namespace Rts
                 touchedVertices.Clear();
                 rawGoalTriangleTouched.Clear();
                 goalTriangleTouched.Clear();
-                lastNavMeshBuildVersion = navMesh.buildVersion;
-                lastSyncedIncrementalEpoch = navMesh.incrementalEpoch;
+                hasSyncedNavMesh = true;
+                navMesh.flowFieldNeedsSync = false;
+                navMesh.flowFieldCanIncrementalSync = false;
             }
         }
 
@@ -1520,7 +1577,7 @@ namespace Rts
             int prevStamp = 0;
             if (isRefresh &&
                 flowFields[slot].goalTriangle == goalTriangle &&
-                flowFields[slot].navMeshBuildVersion == navMesh.buildVersion)
+                flowFields[slot].isBuiltForCurrentNavMesh)
             {
                 prevStamp = flowFields[slot].fieldStamp;
             }
@@ -1636,7 +1693,7 @@ namespace Rts
                 flowFields[slot].goalTriangle = goalTriangle;
                 flowFields[slot].goalPosition = goalPosition;
                 flowFields[slot].goalIsClamped = goalIsClamped;
-                flowFields[slot].navMeshBuildVersion = navMesh.buildVersion;
+                flowFields[slot].isBuiltForCurrentNavMesh = true;
                 flowFields[slot].lastRebuiltStep = currentStep;
                 triangleToFieldSlot[goalTriangle] = slot;
 
@@ -1785,7 +1842,7 @@ namespace Rts
             flowFields[slot].goalTriangle = goalTriangle;
             flowFields[slot].goalPosition = goalPosition;
             flowFields[slot].goalIsClamped = goalIsClamped;
-            flowFields[slot].navMeshBuildVersion = navMesh.buildVersion;
+            flowFields[slot].isBuiltForCurrentNavMesh = true;
             flowFields[slot].lastRebuiltStep = currentStep;
             triangleToFieldSlot[goalTriangle] = slot;
 
@@ -2078,7 +2135,7 @@ namespace Rts
                             agents[i].followingPath &&
                             slot >= 0 &&
                             slot < maxFlowFields &&
-                            flowFields[slot].navMeshBuildVersion == navMesh.buildVersion &&
+                            flowFields[slot].isBuiltForCurrentNavMesh &&
                             flowFields[slot].goalTriangle != -1;
                         if (hasValidSlot)
                         {
@@ -2337,7 +2394,8 @@ namespace Rts
         {
             int trianglesCount = navMesh.trianglesWalkability.Count;
             bool navMeshChanged =
-                (lastNavMeshBuildVersion != navMesh.buildVersion) ||
+                (!hasSyncedNavMesh) ||
+                navMesh.flowFieldNeedsSync ||
                 (triangleToFieldSlot.Count != trianglesCount);
 
             SyncWithNavMesh(navMesh);
@@ -2358,12 +2416,16 @@ namespace Rts
             }
 
             currentStep++;
+            if (currentStep >= 1000000000)
+            {
+                RebaseStepCounters();
+            }
 
             if (!navMeshChanged &&
                 lastPreparedAgentsCount > 0 &&
                 agentsCount > lastPreparedAgentsCount)
             {
-                int prevSize = agentCachedGoalVersion.Count;
+                int prevSize = agentCachedGoalValid.Count;
                 goalSlotByAgent.Resize(agentsCount);
                 agentGoalTriangle.Resize(agentsCount);
                 agentOwnGoalTriangle.Resize(agentsCount);
@@ -2371,7 +2433,7 @@ namespace Rts
                 agentGoalClamped.Resize(agentsCount);
                 agentCachedDestX.Resize(agentsCount);
                 agentCachedDestY.Resize(agentsCount);
-                agentCachedGoalVersion.Resize(agentsCount);
+                agentCachedGoalValid.Resize(agentsCount);
                 agentCachedGoalTriangle.Resize(agentsCount);
                 agentCachedResolvedGoal.Resize(agentsCount);
                 agentCachedGoalClamped.Resize(agentsCount);
@@ -2381,7 +2443,7 @@ namespace Rts
                 agentMesoCacheTri.Resize(agentsCount);
                 agentMesoCacheSlot.Resize(agentsCount);
                 agentMesoCacheRebuiltStep.Resize(agentsCount);
-                agentMesoCacheVersion.Resize(agentsCount);
+                agentMesoCacheValid.Resize(agentsCount);
                 agentMesoCacheCountdown.Resize(agentsCount);
                 agentMesoCacheTarget.Resize(agentsCount);
                 agentStuckAnchorPos.Resize(agentsCount);
@@ -2397,7 +2459,7 @@ namespace Rts
                     agentGoalClamped[k] = 0;
                     agentCachedDestX[k] = 0.0f;
                     agentCachedDestY[k] = 0.0f;
-                    agentCachedGoalVersion[k] = -1;
+                    agentCachedGoalValid[k] = 0;
                     agentCachedGoalTriangle[k] = -1;
                     agentCachedResolvedGoal[k] = Float2.Zero();
                     agentCachedGoalClamped[k] = 0;
@@ -2407,7 +2469,7 @@ namespace Rts
                     agentMesoCacheTri[k] = -1;
                     agentMesoCacheSlot[k] = -1;
                     agentMesoCacheRebuiltStep[k] = -1;
-                    agentMesoCacheVersion[k] = -1;
+                    agentMesoCacheValid[k] = 0;
                     agentMesoCacheCountdown[k] = 0;
                     agentMesoCacheTarget[k] = Float2.Zero();
                     agentStuckAnchorPos[k] = Float2.Zero();
@@ -2433,7 +2495,7 @@ namespace Rts
                 for (int s = 0; s < maxFlowFields; s++)
                 {
                     if (flowFields[s].goalTriangle != -1 &&
-                        flowFields[s].navMeshBuildVersion == navMesh.buildVersion)
+                        flowFields[s].isBuiltForCurrentNavMesh)
                     {
                         hasActiveFlowFields = true;
                         break;
@@ -2589,7 +2651,7 @@ namespace Rts
                                 Float2 goalPos = rawDest;
                                 bool goalClamped = false;
                                 int goalTri = -1;
-                                if (agentCachedGoalVersion[i] == navMesh.buildVersion &&
+                                if (agentCachedGoalValid[i] != 0 &&
                                     agentCachedDestX[i] == rawDest.x &&
                                     agentCachedDestY[i] == rawDest.y)
                                 {
@@ -2612,7 +2674,7 @@ namespace Rts
                                     }
                                     agentCachedDestX[i] = rawDest.x;
                                     agentCachedDestY[i] = rawDest.y;
-                                    agentCachedGoalVersion[i] = navMesh.buildVersion;
+                                    agentCachedGoalValid[i] = 1;
                                     agentCachedGoalTriangle[i] = goalTri;
                                     agentCachedResolvedGoal[i] = goalPos;
                                     agentCachedGoalClamped[i] = goalClamped ? (byte)1 : (byte)0;
@@ -2625,7 +2687,7 @@ namespace Rts
                                     if (candSlot >= 0 &&
                                         candSlot < maxFlowFields &&
                                         flowFields[candSlot].goalTriangle == goalTri &&
-                                        flowFields[candSlot].navMeshBuildVersion == navMesh.buildVersion &&
+                                        flowFields[candSlot].isBuiltForCurrentNavMesh &&
                                         flowFields[candSlot].IsTriangleCovered(curTri))
                                     {
                                         matchedSlot = candSlot;
@@ -2647,7 +2709,7 @@ namespace Rts
                                                         if (adjSlot >= 0 &&
                                                             adjSlot < maxFlowFields &&
                                                             flowFields[adjSlot].goalTriangle == adjGt &&
-                                                            flowFields[adjSlot].navMeshBuildVersion == navMesh.buildVersion &&
+                                                            flowFields[adjSlot].isBuiltForCurrentNavMesh &&
                                                             flowFields[adjSlot].IsTriangleCovered(curTri))
                                                         {
                                                             matchedSlot = adjSlot;
@@ -2735,7 +2797,7 @@ namespace Rts
             lastMacroDiscoveryStep = currentStep;
             lastPreparedAgentsCount = agentsCount;
 
-            int prevAgentsCount = agentCachedGoalVersion.Count;
+            int prevAgentsCount = agentCachedGoalValid.Count;
 
             goalSlotByAgent.Resize(agentsCount);
             agentGoalTriangle.Resize(agentsCount);
@@ -2744,7 +2806,7 @@ namespace Rts
             agentGoalClamped.Resize(agentsCount);
             agentCachedDestX.Resize(agentsCount);
             agentCachedDestY.Resize(agentsCount);
-            agentCachedGoalVersion.Resize(agentsCount);
+            agentCachedGoalValid.Resize(agentsCount);
             agentCachedGoalTriangle.Resize(agentsCount);
             agentCachedResolvedGoal.Resize(agentsCount);
             agentCachedGoalClamped.Resize(agentsCount);
@@ -2754,7 +2816,7 @@ namespace Rts
             agentMesoCacheTri.Resize(agentsCount);
             agentMesoCacheSlot.Resize(agentsCount);
             agentMesoCacheRebuiltStep.Resize(agentsCount);
-            agentMesoCacheVersion.Resize(agentsCount);
+            agentMesoCacheValid.Resize(agentsCount);
             agentMesoCacheCountdown.Resize(agentsCount);
             agentMesoCacheTarget.Resize(agentsCount);
             agentStuckAnchorPos.Resize(agentsCount);
@@ -2766,7 +2828,7 @@ namespace Rts
                 goalSlotByAgent[k] = -1;
                 agentCachedDestX[k] = 0.0f;
                 agentCachedDestY[k] = 0.0f;
-                agentCachedGoalVersion[k] = -1;
+                agentCachedGoalValid[k] = 0;
                 agentCachedGoalTriangle[k] = -1;
                 agentCachedResolvedGoal[k] = Float2.Zero();
                 agentCachedGoalClamped[k] = 0;
@@ -2775,7 +2837,7 @@ namespace Rts
                 agentMesoCacheTri[k] = -1;
                 agentMesoCacheSlot[k] = -1;
                 agentMesoCacheRebuiltStep[k] = -1;
-                agentMesoCacheVersion[k] = -1;
+                agentMesoCacheValid[k] = 0;
                 agentMesoCacheCountdown[k] = 0;
                 agentMesoCacheTarget[k] = Float2.Zero();
                 agentStuckAnchorPos[k] = Float2.Zero();
@@ -2862,7 +2924,7 @@ namespace Rts
                     int matchedAnchorGt = -1;
                     int matchedOwnGt = -1;
 
-                    if (agentCachedGoalVersion[i] == navMesh.buildVersion &&
+                    if (agentCachedGoalValid[i] != 0 &&
                         agentCachedDestX[i] == rawDest.x &&
                         agentCachedDestY[i] == rawDest.y)
                     {
@@ -2870,7 +2932,7 @@ namespace Rts
                         int prevSlot = goalSlotByAgent[i];
                         if (prevSlot >= 0 &&
                             prevSlot < maxFlowFields &&
-                            flowFields[prevSlot].navMeshBuildVersion == navMesh.buildVersion)
+                            flowFields[prevSlot].isBuiltForCurrentNavMesh)
                         {
                             int prevGt = flowFields[prevSlot].goalTriangle;
                             if (prevGt >= 0 &&
@@ -2888,7 +2950,7 @@ namespace Rts
                             if (directSlot >= 0 &&
                                 directSlot < maxFlowFields &&
                                 flowFields[directSlot].goalTriangle == cachedGt &&
-                                flowFields[directSlot].navMeshBuildVersion == navMesh.buildVersion)
+                                flowFields[directSlot].isBuiltForCurrentNavMesh)
                             {
                                 matchedAnchorGt = cachedGt;
                                 matchedOwnGt = cachedGt;
@@ -3073,7 +3135,7 @@ namespace Rts
                         bool goalClamped = false;
                         int goalTri = -1;
 
-                        if (agentCachedGoalVersion[i] == navMesh.buildVersion &&
+                        if (agentCachedGoalValid[i] != 0 &&
                             agentCachedDestX[i] == rawDest.x &&
                             agentCachedDestY[i] == rawDest.y)
                         {
@@ -3097,7 +3159,7 @@ namespace Rts
 
                             agentCachedDestX[i] = rawDest.x;
                             agentCachedDestY[i] = rawDest.y;
-                            agentCachedGoalVersion[i] = navMesh.buildVersion;
+                            agentCachedGoalValid[i] = 1;
                             agentCachedGoalTriangle[i] = goalTri;
                             agentCachedResolvedGoal[i] = goalPos;
                             agentCachedGoalClamped[i] = goalClamped ? (byte)1 : (byte)0;
@@ -3284,7 +3346,7 @@ namespace Rts
                     slot >= 0 &&
                     slot < maxFlowFields &&
                     flowFields[slot].goalTriangle == gt &&
-                    flowFields[slot].navMeshBuildVersion == navMesh.buildVersion;
+                    flowFields[slot].isBuiltForCurrentNavMesh;
 
                 if (hasValidSlot)
                 {
@@ -3466,7 +3528,7 @@ namespace Rts
                     if (slot >= 0 &&
                         slot < maxFlowFields &&
                         flowFields[slot].goalTriangle == gt &&
-                        flowFields[slot].navMeshBuildVersion == navMesh.buildVersion)
+                        flowFields[slot].isBuiltForCurrentNavMesh)
                     {
                         int curTri = agents[i].currentTriangle;
                         if (curTri >= 0 &&
@@ -3740,7 +3802,7 @@ namespace Rts
                 agentMesoCacheCountdown[agentIndex] > 0 &&
                 agentMesoCacheSlot[agentIndex] == slot &&
                 agentMesoCacheRebuiltStep[agentIndex] == flowFields[slot].lastRebuiltStep &&
-                agentMesoCacheVersion[agentIndex] == navMesh.buildVersion)
+                agentMesoCacheValid[agentIndex] != 0)
             {
                 int cachedTri = agentMesoCacheTri[agentIndex];
                 bool triMatches = (cachedTri == curTri);
@@ -4083,7 +4145,7 @@ namespace Rts
                     agentMesoCacheTri[agentIndex] = curTri;
                     agentMesoCacheSlot[agentIndex] = slot;
                     agentMesoCacheRebuiltStep[agentIndex] = flowFields[slot].lastRebuiltStep;
-                    agentMesoCacheVersion[agentIndex] = navMesh.buildVersion;
+                    agentMesoCacheValid[agentIndex] = 1;
                     agentMesoCacheTarget[agentIndex] = resultTarget;
                     agentMesoCacheCountdown[agentIndex] = cacheSteps;
                 }
@@ -4122,8 +4184,9 @@ namespace Rts
                 return false;
             }
 
-            if (lastNavMeshBuildVersion != navMesh.buildVersion ||
-                flowFields[slot].navMeshBuildVersion != navMesh.buildVersion)
+            if (!hasSyncedNavMesh ||
+                navMesh.flowFieldNeedsSync ||
+                !flowFields[slot].isBuiltForCurrentNavMesh)
             {
                 return false;
             }

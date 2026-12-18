@@ -9,8 +9,7 @@ namespace Rts
         public int crowdSolverMode;
         public int lastCrowdSolverMode;
         public bool forceWalkableCheckNextStep;
-        public int lastNavMeshTopologyVersion;
-        public int lastNavMeshIncrementalEpoch;
+        public bool hasSyncedNavMesh;
 
         public CrowdSpatialGrid spatialGrid;
         public LegacyCrowdSolver legacyCrowdSolver;
@@ -25,8 +24,7 @@ namespace Rts
             crowdSolverMode = CrowdSolverMode.HIERARCHICAL_FLOW;
             lastCrowdSolverMode = crowdSolverMode;
             forceWalkableCheckNextStep = true;
-            lastNavMeshTopologyVersion = -1;
-            lastNavMeshIncrementalEpoch = -1;
+            hasSyncedNavMesh = false;
 
             spatialGrid = new CrowdSpatialGrid();
             legacyCrowdSolver = new LegacyCrowdSolver();
@@ -39,20 +37,15 @@ namespace Rts
             List<Agent> agents,
             NavMesh navMesh)
         {
-            if (lastNavMeshIncrementalEpoch != navMesh.incrementalEpoch ||
-                (!navMesh.lastUpdateWasIncremental && lastNavMeshTopologyVersion != navMesh.topologyVersion))
+            if (!hasSyncedNavMesh || navMesh.agentsMoverTriangleCacheDirty)
             {
                 int agentsCount = agents.Count;
                 for (int i = 0; i < agentsCount; i++)
                 {
                     agents[i].currentTriangle = -1;
                 }
-                lastNavMeshIncrementalEpoch = navMesh.incrementalEpoch;
-                lastNavMeshTopologyVersion = navMesh.topologyVersion;
-            }
-            else if (lastNavMeshTopologyVersion != navMesh.topologyVersion)
-            {
-                lastNavMeshTopologyVersion = navMesh.topologyVersion;
+                hasSyncedNavMesh = true;
+                navMesh.agentsMoverTriangleCacheDirty = false;
             }
         }
 

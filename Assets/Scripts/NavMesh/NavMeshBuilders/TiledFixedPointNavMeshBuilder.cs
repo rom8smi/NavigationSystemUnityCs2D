@@ -22,7 +22,6 @@ namespace Rts
 
         public bool hasStaticCache;
         public int cachedStaticCount;
-        public int cachedStaticVersion;
         public List<AABB> cachedStaticAabbs;
         public List<ulong> cachedStaticGeomHashes;
 
@@ -81,7 +80,6 @@ namespace Rts
 
         bool hasStaticTileCache;
         int cachedStaticTileCount;
-        int cachedStaticTileVersion;
         List<int> cachedStaticTileOffsets;
         List<int> cachedStaticTileIndices;
 
@@ -99,7 +97,6 @@ namespace Rts
         List<byte> tempSortedWalkStates;
 
         public bool slottedMeshValid;
-        public int incrementalEpoch;
         public bool lastBuildWasIncremental;
         public int activePointsCount;
         public int activeTrianglesCount;
@@ -212,7 +209,6 @@ namespace Rts
 
             hasStaticCache = false;
             cachedStaticCount = -1;
-            cachedStaticVersion = -1;
             cachedStaticAabbs = new List<AABB>();
             cachedStaticGeomHashes = new List<ulong>();
 
@@ -271,7 +267,6 @@ namespace Rts
 
             hasStaticTileCache = false;
             cachedStaticTileCount = 0;
-            cachedStaticTileVersion = -1;
             cachedStaticTileOffsets = new List<int>();
             cachedStaticTileIndices = new List<int>();
 
@@ -289,7 +284,6 @@ namespace Rts
             tempSortedWalkStates = new List<byte>();
 
             slottedMeshValid = false;
-            incrementalEpoch = 0;
             lastBuildWasIncremental = false;
             activePointsCount = 0;
             activeTrianglesCount = 0;
@@ -386,7 +380,6 @@ namespace Rts
             cachedStaticGeomHashes.Clear();
             hasStaticTileCache = false;
             cachedStaticTileCount = -1;
-            cachedStaticTileVersion = -1;
             cachedStaticTileOffsets.Clear();
             cachedStaticTileIndices.Clear();
             int tilesCount = tiles.Count;
@@ -1195,7 +1188,6 @@ namespace Rts
                 streamingWorldTileOriginY = newOriginY;
                 hasStaticTileCache = false;
                 cachedStaticTileCount = -1;
-                cachedStaticTileVersion = -1;
                 hasGrid = true;
                 return true;
             }
@@ -1215,7 +1207,6 @@ namespace Rts
             lastReusedTilesCount = 0;
             hasStaticTileCache = false;
             cachedStaticTileCount = -1;
-            cachedStaticTileVersion = -1;
 
             cachedWorldBounds = bounds;
             originX = (double)bounds.minX;
@@ -1327,7 +1318,6 @@ namespace Rts
             List<Obstacle> obstacles,
             AABB bounds,
             int staticObstaclesCount,
-            int staticObstaclesVersion,
             string reason)
         {
             EnsureTileGrid(bounds);
@@ -1346,8 +1336,7 @@ namespace Rts
             if (clampedStaticCount > 0)
             {
                 if (!hasStaticCache ||
-                    cachedStaticCount != clampedStaticCount ||
-                    cachedStaticVersion != staticObstaclesVersion)
+                    cachedStaticCount != clampedStaticCount)
                 {
                     cachedStaticAabbs.Resize(clampedStaticCount);
                     cachedStaticGeomHashes.Resize(clampedStaticCount);
@@ -1358,15 +1347,13 @@ namespace Rts
                     }
                     hasStaticCache = true;
                     cachedStaticCount = clampedStaticCount;
-                    cachedStaticVersion = staticObstaclesVersion;
                     hasStaticTileCache = false;
                 }
             }
-            else if (cachedStaticCount != 0 || cachedStaticVersion != staticObstaclesVersion)
+            else if (hasStaticCache || cachedStaticCount != 0)
             {
                 hasStaticCache = false;
                 cachedStaticCount = 0;
-                cachedStaticVersion = staticObstaclesVersion;
                 hasStaticTileCache = false;
             }
 
@@ -1388,7 +1375,6 @@ namespace Rts
 
             if (!hasStaticTileCache ||
                 cachedStaticTileCount != clampedStaticCount ||
-                cachedStaticTileVersion != staticObstaclesVersion ||
                 cachedStaticTileOffsets.Count != totalTiles + 1)
             {
                 tileObsCounts.Resize(totalTiles);
@@ -1531,7 +1517,6 @@ namespace Rts
 
                 hasStaticTileCache = true;
                 cachedStaticTileCount = clampedStaticCount;
-                cachedStaticTileVersion = staticObstaclesVersion;
             }
 
             tempDynamicTileCounts.Resize(totalTiles);
@@ -1866,7 +1851,6 @@ namespace Rts
                                 tiles[t].fixedHeight,
                                 false,
                                 sCount,
-                                staticObstaclesVersion,
                                 tiles[t].points,
                                 tiles[t].constraintEdges,
                                 out tiles[t].worldBoundCornersCount);
@@ -1926,7 +1910,6 @@ namespace Rts
 
                             tiles[t].hasBuilt = true;
                             tiles[t].lastStaticObstaclesCount = sCount;
-                            tiles[t].lastStaticObstaclesVersion = staticObstaclesVersion;
                             CollectionsUtils.CopyFrom(tiles[t].lastGeomHashes, tempTileHashes);
                             CollectionsUtils.CopyFrom(tiles[t].lastWalkStates, tempTileWalkStates);
                             CollectionsUtils.CopyFrom(tiles[t].lastSortedGeomHashes, tempSortedGeomHashes);
@@ -4987,7 +4970,6 @@ namespace Rts
 
             slottedMeshValid = true;
             lastBuildWasIncremental = false;
-            incrementalEpoch++;
             streamingShiftPending = false;
             streamingScaleChanged = false;
         }
@@ -5595,7 +5577,6 @@ namespace Rts
             List<Obstacle> obstacles,
             AABB bounds,
             int staticObstaclesCount,
-            int staticObstaclesVersion,
             string reason,
             Delaunator outDelaunator,
             List<Float2> outPoints,
@@ -5611,7 +5592,7 @@ namespace Rts
             {
                 lastReusedTilesCount = tiles.Count;
             }
-            RebuildDirtyTiles(obstacles, bounds, staticObstaclesCount, staticObstaclesVersion, reason);
+            RebuildDirtyTiles(obstacles, bounds, staticObstaclesCount, reason);
 
             if (!gridChanged &&
                 lastDirtyTilesCount == 0 &&
@@ -5690,7 +5671,6 @@ namespace Rts
         public int UpdateWalkabilityOnlySlotted(
             List<Obstacle> obstacles,
             int staticObstaclesCount,
-            int staticObstaclesVersion,
             string reason,
             Delaunator outDelaunator,
             List<Float2> outPoints,
@@ -5706,7 +5686,6 @@ namespace Rts
                 obstacles,
                 bounds,
                 staticObstaclesCount,
-                staticObstaclesVersion,
                 reason,
                 outDelaunator,
                 outPoints,
@@ -5722,7 +5701,6 @@ namespace Rts
             List<Obstacle> obstacles,
             AABB bounds,
             int staticObstaclesCount,
-            int staticObstaclesVersion,
             string reason,
             Delaunator outDelaunator,
             List<Float2> outPoints,
@@ -5737,7 +5715,7 @@ namespace Rts
             {
                 lastReusedTilesCount = tiles.Count;
             }
-            RebuildDirtyTiles(obstacles, bounds, staticObstaclesCount, staticObstaclesVersion, reason);
+            RebuildDirtyTiles(obstacles, bounds, staticObstaclesCount, reason);
             if (!gridChanged &&
                 lastDirtyTilesCount == 0 &&
                 lastWalkabilityOnlyTilesCount == 0 &&
@@ -5773,7 +5751,6 @@ namespace Rts
         public int UpdateWalkabilityOnly(
             List<Obstacle> obstacles,
             int staticObstaclesCount,
-            int staticObstaclesVersion,
             string reason,
             Delaunator outDelaunator,
             List<Float2> outPoints,
@@ -5789,7 +5766,7 @@ namespace Rts
             {
                 lastReusedTilesCount = tiles.Count;
             }
-            RebuildDirtyTiles(obstacles, bounds, staticObstaclesCount, staticObstaclesVersion, reason);
+            RebuildDirtyTiles(obstacles, bounds, staticObstaclesCount, reason);
             if (!gridChanged &&
                 lastDirtyTilesCount == 0 &&
                 lastWalkabilityOnlyTilesCount == 0 &&

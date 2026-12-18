@@ -13,7 +13,6 @@ namespace Rts
         public long fixedHeight;
         public bool hasBuilt;
         public int lastStaticObstaclesCount;
-        public int lastStaticObstaclesVersion;
 
         public List<ulong> lastGeomHashes;
         public List<byte> lastWalkStates;
@@ -71,7 +70,6 @@ namespace Rts
             fixedHeight = 1;
             hasBuilt = false;
             lastStaticObstaclesCount = -1;
-            lastStaticObstaclesVersion = -1;
 
             lastGeomHashes = new List<ulong>();
             lastWalkStates = new List<byte>();

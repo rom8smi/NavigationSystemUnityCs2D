@@ -40,8 +40,8 @@ namespace Rts
 
             mainCamera.orthographic = true;
             mainCamera.orthographicSize = defaultOrthographicSize;
-            mainCamera.nearClipPlane = 0.05f;
-            mainCamera.farClipPlane = 10000.0f;
+            mainCamera.nearClipPlane = 0.2f;
+            mainCamera.farClipPlane = 500.0f;
             mainCamera.transform.position = new Vector3(0.0f, 100.0f, 0.0f);
             mainCamera.transform.rotation = Quaternion.Euler(90.0f, 0.0f, 0.0f);
 

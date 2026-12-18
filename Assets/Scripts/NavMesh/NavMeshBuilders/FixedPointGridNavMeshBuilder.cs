@@ -84,7 +84,6 @@ namespace Rts
 
         bool hasStaticCache;
         int cachedStaticObstaclesCount;
-        int cachedStaticObstaclesVersion;
         AABB cachedStaticBounds;
         long cachedStaticMinDistBottom;
         long cachedStaticMinDistRight;
@@ -168,7 +167,6 @@ namespace Rts
             boundsHeightFixed = 1;
             hasStaticCache = false;
             cachedStaticObstaclesCount = 0;
-            cachedStaticObstaclesVersion = -1;
             cachedStaticBounds = new AABB
             {
                 minX = 0.0f,
@@ -944,6 +942,7 @@ namespace Rts
         public void InvalidateStaticObstacleCache()
         {
             hasStaticCache = false;
+            cachedStaticObstaclesCount = -1;
         }
 
         public bool CollectSegmentGridCellsFlat(
@@ -1954,7 +1953,6 @@ namespace Rts
             List<Obstacle> obstacles,
             AABB worldBounds,
             int staticObstaclesCount,
-            int staticObstaclesVersion,
             List<Float2> outPoints,
             List<ConstraintEdge> outConstraintEdges,
             out int outWorldBoundCornersCount)
@@ -1994,7 +1992,6 @@ namespace Rts
                 localHeightFixed,
                 true,
                 staticObstaclesCount,
-                staticObstaclesVersion,
                 outPoints,
                 outConstraintEdges,
                 out outWorldBoundCornersCount);
@@ -2010,7 +2007,6 @@ namespace Rts
             long p_boundsHeightFixed,
             bool subdivideWorldBounds,
             int staticObstaclesCount,
-            int staticObstaclesVersion,
             List<Float2> outPoints,
             List<ConstraintEdge> outConstraintEdges,
             out int outWorldBoundCornersCount)
@@ -2070,7 +2066,6 @@ namespace Rts
 
                 if (!hasStaticCache ||
                     cachedStaticObstaclesCount != clampedStaticCount ||
-                    cachedStaticObstaclesVersion != staticObstaclesVersion ||
                     !boundsMatch)
                 {
                     cachedStaticPolyX.Clear();
@@ -2128,7 +2123,6 @@ namespace Rts
 
                     hasStaticCache = true;
                     cachedStaticObstaclesCount = clampedStaticCount;
-                    cachedStaticObstaclesVersion = staticObstaclesVersion;
                     cachedStaticBounds = worldBounds;
                 }
 

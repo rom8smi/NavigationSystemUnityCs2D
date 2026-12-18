@@ -94,9 +94,8 @@ namespace Rts
             if (navigationSystem.navMeshRebuildNeeded)
             {
                 string reason = navigationSystem.navMeshRebuildReason;
-                int prevBuildVersion = navigationSystem.navMesh.buildVersion;
                 CreateNavMesh(navigationSystem, navigationSystem.obstacles, navigationSystem.paddedWorldBounds, reason);
-                if (navigationSystem.navMesh.buildVersion != prevBuildVersion)
+                if (navigationSystem.navMesh.lastBuildChanged)
                 {
                     navigationSystem.pathfinding.CreateNodes(navigationSystem.navMesh);
                 }
@@ -104,9 +103,8 @@ namespace Rts
             else if (navigationSystem.navMeshWalkabilityUpdateNeeded)
             {
                 string reason = navigationSystem.navMeshWalkabilityUpdateReason;
-                int prevBuildVersion = navigationSystem.navMesh.buildVersion;
                 UpdateNavMeshWalkability(navigationSystem, navigationSystem.obstacles, reason);
-                if (navigationSystem.navMesh.buildVersion != prevBuildVersion)
+                if (navigationSystem.navMesh.lastBuildChanged)
                 {
                     navigationSystem.pathfinding.CreateNodes(navigationSystem.navMesh);
                 }

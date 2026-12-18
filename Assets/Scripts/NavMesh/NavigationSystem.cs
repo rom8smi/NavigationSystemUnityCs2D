@@ -229,9 +229,8 @@ namespace Rts
             if (navMeshRebuildNeeded)
             {
                 string reason = navMeshRebuildReason;
-                int prevBuildVersion = navMesh.buildVersion;
                 CreateNavMesh(obstacles, paddedWorldBounds, reason);
-                if (navMesh.buildVersion != prevBuildVersion)
+                if (navMesh.lastBuildChanged)
                 {
                     pathfinding.CreateNodes(navMesh);
                 }
@@ -239,9 +238,8 @@ namespace Rts
             else if (navMeshWalkabilityUpdateNeeded)
             {
                 string reason = navMeshWalkabilityUpdateReason;
-                int prevBuildVersion = navMesh.buildVersion;
                 UpdateNavMeshWalkability(obstacles, reason);
-                if (navMesh.buildVersion != prevBuildVersion)
+                if (navMesh.lastBuildChanged)
                 {
                     pathfinding.CreateNodes(navMesh);
                 }
@@ -421,6 +419,14 @@ namespace Rts
             navMeshWalkabilityUpdateReason = "";
             navMesh.SetStaticObstaclesCount(0);
             navMesh.tiledFixedPointBuilder.Reset();
+            navMesh.lastBuildChanged = false;
+            navMesh.pathfindingNeedsSync = true;
+            navMesh.pathfindingCanIncrementalSync = false;
+            navMesh.flowFieldNeedsSync = true;
+            navMesh.flowFieldCanIncrementalSync = false;
+            navMesh.agentsMoverTriangleCacheDirty = true;
+            pathfinding.hasSyncedNavMesh = false;
+            agentsMover.hasSyncedNavMesh = false;
             agents.Clear();
             agentPositions.Clear();
             obstacles.Clear();

@@ -89,6 +89,7 @@
      <Compile Include="Assets/Scripts/NavMesh/AABB.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugPerformanceNavigationSystem.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessSceneResult.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/NavMeshBuilders/NavMeshTileSeam.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/DebugCorrectnessPathfinding.cs" />
      <Compile Include="Assets/Scripts/NavMesh/ObstacleUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/DebugCorrectnessAgents.cs" />

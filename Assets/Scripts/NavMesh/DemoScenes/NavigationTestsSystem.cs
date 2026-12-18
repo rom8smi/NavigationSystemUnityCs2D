@@ -588,9 +588,8 @@ namespace Rts
 
         public void RefreshNavMesh(NavigationSystem navigationSystem)
         {
-            int prevBuildVersion = navigationSystem.navMesh.buildVersion;
             navigationSystem.CreateNavMesh(navigationSystem.obstacles, navigationSystem.paddedWorldBounds, "navigation_tests_system");
-            if (navigationSystem.navMesh.buildVersion != prevBuildVersion)
+            if (navigationSystem.navMesh.lastBuildChanged)
             {
                 navigationSystem.pathfinding.CreateNodes(navigationSystem.navMesh);
             }
