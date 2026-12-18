@@ -35,11 +35,15 @@ namespace Rts
         public float frozenAgentStepFraction;
         public float denseCrowdForwardProgressRatio;
         public float arrivalFraction;
+        public float settledFraction;
         public int stepsTo50PercentArrived;
         public int stepsTo90PercentArrived;
         public long repathFailureTriggers;
 
         public long agentsInUnwalkableTriangleSteps;
+        public long agentsInUnwalkableOnSpawnSteps;
+        public long agentsInUnwalkableAfterNavMeshChangeSteps;
+        public long agentsInUnwalkableWallSqueezeSteps;
         public long agentsOutsideWorldBoundsSteps;
 
         public long cornerStuckAgentSteps;
@@ -82,10 +86,14 @@ namespace Rts
             frozenAgentStepFraction = 0.0f;
             denseCrowdForwardProgressRatio = 1.0f;
             arrivalFraction = 0.0f;
+            settledFraction = 0.0f;
             stepsTo50PercentArrived = -1;
             stepsTo90PercentArrived = -1;
             repathFailureTriggers = 0;
             agentsInUnwalkableTriangleSteps = 0;
+            agentsInUnwalkableOnSpawnSteps = 0;
+            agentsInUnwalkableAfterNavMeshChangeSteps = 0;
+            agentsInUnwalkableWallSqueezeSteps = 0;
             agentsOutsideWorldBoundsSteps = 0;
             cornerStuckAgentSteps = 0;
             cornerStuckAgentStepFraction = 0.0f;

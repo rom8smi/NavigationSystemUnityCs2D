@@ -177,6 +177,10 @@ namespace Rts
 
             if (reachedGoal)
             {
+                if (agent.waypoints.Count == 0)
+                {
+                    agent.waypoints.Add(steerTarget);
+                }
                 agent.followingPath = false;
                 agent.destinationUpdateNeeded = false;
                 agent.searchPathLater = false;
@@ -331,6 +335,53 @@ namespace Rts
             float radiiSumSqr = radiiSum * radiiSum;
             float invRadiiSum = radiiSum > 1e-6f ? (1.0f / radiiSum) : 0.0f;
 
+            bool movingVsArrivedSameGoal = false;
+            if (!isStaticI && !isStaticJ && !softPair && movingI != movingJ)
+            {
+                int arriveM = movingI ? i : j;
+                int arriveIdle = movingI ? j : i;
+                int mWaypointsCount = agents[arriveM].waypoints.Count;
+                int idleWaypointsCount = agents[arriveIdle].waypoints.Count;
+                bool idleIsArrivedSameGoal =
+                    idleWaypointsCount > 0 &&
+                    !agents[arriveIdle].destinationUpdateNeeded &&
+                    !agents[arriveIdle].searchPathLater &&
+                    (agents[arriveM].destination - agents[arriveIdle].destination).LengthSquared() <= 0.0625f;
+                bool movingToFinalGoal = false;
+                if (!agents[arriveM].destinationUpdateNeeded &&
+                    mWaypointsCount > 0 &&
+                    agents[arriveM].currentWaypointIndex + 1 >= mWaypointsCount)
+                {
+                    if (IsFlowFieldAgent(arriveM))
+                    {
+                        int slot = flowFieldManager.goalSlotByAgent[arriveM];
+                        Float2 resolvedGoal = flowFieldManager.agentResolvedGoal[arriveM];
+                        Float2 curWp = agents[arriveM].waypoints[agents[arriveM].currentWaypointIndex];
+                        if ((curWp - resolvedGoal).LengthSquared() <= 0.25f)
+                        {
+                            movingToFinalGoal = true;
+                        }
+                        else if (idleIsArrivedSameGoal)
+                        {
+                            int curTri = agents[arriveM].currentTriangle;
+                            int costCount = flowFieldManager.flowFields[slot].triangleCost.Count;
+                            if (curTri >= 0 &&
+                                curTri < costCount &&
+                                flowFieldManager.flowFields[slot].IsTriangleCovered(curTri) &&
+                                flowFieldManager.flowFields[slot].triangleCost[curTri] <= 40.0f)
+                            {
+                                movingToFinalGoal = true;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        movingToFinalGoal = true;
+                    }
+                }
+                movingVsArrivedSameGoal = movingToFinalGoal && idleIsArrivedSameGoal;
+            }
+
             byte pairFlags = 0;
             if (isStaticI)
             {
@@ -344,7 +395,11 @@ namespace Rts
             {
                 pairFlags |= 4;
             }
-            if (movingI && !isStaticJ && !movingJ)
+            if (movingVsArrivedSameGoal)
+            {
+                pairFlags |= movingI ? (byte)32 : (byte)64;
+            }
+            else if (movingI && !isStaticJ && !movingJ)
             {
                 pairFlags |= 8;
             }
@@ -384,11 +439,21 @@ namespace Rts
                 float overlapRatio = pen * invRadiiSum;
                 float shareI = 0.5f;
                 float shareJ = 0.5f;
-                if ((pairFlags & 27) != 0)
+                if ((pairFlags & 123) != 0)
                 {
                     float wI = isStaticI ? 0.0f : 1.0f;
                     float wJ = isStaticJ ? 0.0f : 1.0f;
-                    if ((pairFlags & 8) != 0)
+                    if ((pairFlags & 32) != 0)
+                    {
+                        wI = 1.50f;
+                        wJ = 0.50f;
+                    }
+                    else if ((pairFlags & 64) != 0)
+                    {
+                        wI = 0.50f;
+                        wJ = 1.50f;
+                    }
+                    else if ((pairFlags & 8) != 0)
                     {
                         float yieldWeight = MathUtils.InterpolateClamped(overlapRatio, 0.08f, 0.18f, 0.60f, 1.00f);
                         wI = yieldWeight;
@@ -534,33 +599,7 @@ namespace Rts
                         float pathMX = pbdPathVelX[m];
                         float pathMY = pbdPathVelY[m];
 
-                        int mWaypointsCount = agents[m].waypoints.Count;
-                        int idleWaypointsCount = agents[idle].waypoints.Count;
-                        bool movingToFinalGoal = false;
-                        if (!agents[m].destinationUpdateNeeded &&
-                            mWaypointsCount > 0 &&
-                            agents[m].currentWaypointIndex + 1 >= mWaypointsCount)
-                        {
-                            if (IsFlowFieldAgent(m))
-                            {
-                                int slot = flowFieldManager.goalSlotByAgent[m];
-                                Float2 resolvedGoal = flowFieldManager.agentResolvedGoal[m];
-                                Float2 curWp = agents[m].waypoints[agents[m].currentWaypointIndex];
-                                movingToFinalGoal =
-                                    (curWp - resolvedGoal).LengthSquared() <= 0.25f &&
-                                    agents[m].currentTriangle == flowFieldManager.flowFields[slot].goalTriangle;
-                            }
-                            else
-                            {
-                                movingToFinalGoal = true;
-                            }
-                        }
-
-                        if (movingToFinalGoal &&
-                            idleWaypointsCount > 0 &&
-                            !agents[idle].destinationUpdateNeeded &&
-                            !agents[idle].searchPathLater &&
-                            (agents[m].destination - agents[idle].destination).LengthSquared() <= 0.0625f)
+                        if (movingVsArrivedSameGoal)
                         {
                             float forwardDot = -(diffMX * pathMX + diffMY * pathMY);
                             if (forwardDot > 0.35f * dist)
@@ -585,11 +624,22 @@ namespace Rts
                         {
                             sideSign = (((i + j) & 1) == 0) ? 1.0f : -1.0f;
                         }
-                        float slip = pen * (pbdOpposingSlip * 0.90f) * slipDtRatio * sideSign;
-                        pbdCorrX[m] += rightMX * (slip * shareM);
-                        pbdCorrY[m] += rightMY * (slip * shareM);
-                        pbdCorrX[idle] -= rightMX * (slip * shareIdle);
-                        pbdCorrY[idle] -= rightMY * (slip * shareIdle);
+                        if (movingVsArrivedSameGoal)
+                        {
+                            float slip = pen * (pbdOpposingSlip * 0.50f) * slipDtRatio * sideSign;
+                            pbdCorrX[m] += rightMX * (slip * 0.85f);
+                            pbdCorrY[m] += rightMY * (slip * 0.85f);
+                            pbdCorrX[idle] -= rightMX * (slip * 0.15f);
+                            pbdCorrY[idle] -= rightMY * (slip * 0.15f);
+                        }
+                        else
+                        {
+                            float slip = pen * (pbdOpposingSlip * 0.90f) * slipDtRatio * sideSign;
+                            pbdCorrX[m] += rightMX * (slip * shareM);
+                            pbdCorrY[m] += rightMY * (slip * shareM);
+                            pbdCorrX[idle] -= rightMX * (slip * shareIdle);
+                            pbdCorrY[idle] -= rightMY * (slip * shareIdle);
+                        }
                     }
                 }
             }
@@ -1519,7 +1569,7 @@ namespace Rts
                                 float overlapRatio = pen * pair.invRadiiSum;
                                 byte pairFlags = pair.flags;
 
-                                if ((pairFlags & 31) == 0)
+                                if ((pairFlags & 127) == 0)
                                 {
                                     float stiffness = MathUtils.InterpolateClamped(overlapRatio, 0.06f, 0.24f, hardMinStiffnessDt, hardMaxStiffnessDt);
                                     float pushHalf = (pen * stiffness) * 0.5f;
@@ -1550,11 +1600,21 @@ namespace Rts
 
                                     float shareI = 0.5f;
                                     float shareJ = 0.5f;
-                                    if ((pairFlags & 27) != 0)
+                                    if ((pairFlags & 123) != 0)
                                     {
                                         float wI = isStaticI ? 0.0f : 1.0f;
                                         float wJ = isStaticJ ? 0.0f : 1.0f;
-                                        if ((pairFlags & 8) != 0)
+                                        if ((pairFlags & 32) != 0)
+                                        {
+                                            wI = 1.50f;
+                                            wJ = 0.50f;
+                                        }
+                                        else if ((pairFlags & 64) != 0)
+                                        {
+                                            wI = 0.50f;
+                                            wJ = 1.50f;
+                                        }
+                                        else if ((pairFlags & 8) != 0)
                                         {
                                             float yieldWeight = MathUtils.InterpolateClamped(overlapRatio, 0.08f, 0.18f, 0.60f, 1.00f);
                                             wI = yieldWeight;
@@ -1674,7 +1734,7 @@ namespace Rts
                     float speedDeltaTime = agents[i].speed * deltaTime;
                     Float2 realized = Float2.Zero();
 
-                    if (disp.LengthSquared() < 1e-10f && !forceWalkableCheck)
+                    if (disp.LengthSquared() < 1e-10f && !forceWalkableCheck && agents[i].wallContactSteps == 0)
                     {
                         agents[i].finalVelocity = Float2.Zero();
                         if (pbdWallContact[i] != 0)
@@ -1710,12 +1770,57 @@ namespace Rts
                         }
 
                         realized = newPosition - currentPosition;
-                        if (realized.LengthSquared() > speedDeltaTime * speedDeltaTime && speedDeltaTime > 0.0f)
+                        Float2 velocitySample = realized;
+                        if (velocitySample.LengthSquared() > speedDeltaTime * speedDeltaTime && speedDeltaTime > 0.0f)
                         {
-                            realized = realized.Normalized() * speedDeltaTime;
+                            velocitySample = velocitySample.Normalized() * speedDeltaTime;
                         }
 
-                        agents[i].finalVelocity = (agents[i].finalVelocity * prevDtRatio) * velFeedbackDt + realized * (1.0f - velFeedbackDt);
+                        if (res.wasMoved && speedDeltaTime > 0.0f && realized.LengthSquared() > speedDeltaTime * speedDeltaTime)
+                        {
+                            Float2 clampedStep = realized.Normalized() * speedDeltaTime;
+                            Float2 clampedPos = currentPosition + clampedStep;
+                            bool clampedWalkable = navMesh.worldBounds.IsInside(clampedPos) &&
+                                                   navMesh.FindUnwalkableTriangleForPoint(clampedPos) == -1;
+                            if (clampedWalkable)
+                            {
+                                realized = clampedStep;
+                                agents[i].currentTriangle = navMesh.FindWalkableTriangleForPoint(clampedPos);
+                            }
+                            else
+                            {
+                                bool currentWalkable = navMesh.worldBounds.IsInside(currentPosition) &&
+                                                       navMesh.FindUnwalkableTriangleForPoint(currentPosition) == -1;
+                                if (!currentWalkable)
+                                {
+                                    realized = clampedStep;
+                                    agents[i].currentTriangle = -1;
+                                }
+                                else
+                                {
+                                    Float2 slideProbe = currentPosition + clampedStep * 0.45f;
+                                    GetNearestWalkablePositionResult slideRes = navMesh.TryMoveToWalkableAreaCached(slideProbe, ref agents[i].currentTriangle);
+                                    Float2 slideStep = slideRes.position - currentPosition;
+                                    bool slideValid =
+                                        slideStep.LengthSquared() <= speedDeltaTime * speedDeltaTime &&
+                                        navMesh.worldBounds.IsInside(slideRes.position) &&
+                                        navMesh.FindUnwalkableTriangleForPoint(slideRes.position) == -1;
+                                    if (slideValid)
+                                    {
+                                        realized = slideStep;
+                                        velocitySample = slideStep;
+                                    }
+                                    else
+                                    {
+                                        realized = Float2.Zero();
+                                        velocitySample = Float2.Zero();
+                                        agents[i].currentTriangle = navMesh.FindWalkableTriangleForPoint(currentPosition);
+                                    }
+                                }
+                            }
+                        }
+
+                        agents[i].finalVelocity = (agents[i].finalVelocity * prevDtRatio) * velFeedbackDt + velocitySample * (1.0f - velFeedbackDt);
                         agentPositions[i] = currentPosition + realized;
                     }
 
@@ -1728,9 +1833,15 @@ namespace Rts
                             if (pbdCrowdArriveTime[i] >= 0.22f)
                             {
                                 agents[i].followingPath = false;
+                                agents[i].destinationUpdateNeeded = false;
+                                agents[i].searchPathLater = false;
                                 agents[i].currentWaypointIndex = agents[i].waypoints.Count;
                                 agents[i].pathVelocity = Float2.Zero();
                                 agents[i].pathMovementFailuresCount = 0;
+                                if (i < flowFieldManager.goalSlotByAgent.Count)
+                                {
+                                    flowFieldManager.goalSlotByAgent[i] = -1;
+                                }
                                 pbdCrowdArriveTime[i] = 0.0f;
                             }
                         }

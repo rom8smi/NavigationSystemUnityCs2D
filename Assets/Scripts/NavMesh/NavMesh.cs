@@ -1255,6 +1255,62 @@ namespace Rts
             return allTriangulationGridSearch.FindUnwalkableTriangleForPoint(point, delaunator, allPoints, trianglesWalkability);
         }
 
+        public bool IsPointInsidePaddedWorldBounds(Float2 point, float margin)
+        {
+            return point.x >= worldBounds.minX + margin &&
+                   point.x <= worldBounds.maxX - margin &&
+                   point.y >= worldBounds.minY + margin &&
+                   point.y <= worldBounds.maxY - margin;
+        }
+
+        public bool IsPointVerifiedWalkable(Float2 point, int hintWalkableTriangle, float boundsMargin)
+        {
+            if (!IsPointInsidePaddedWorldBounds(point, boundsMargin))
+            {
+                return false;
+            }
+            int walkCount = trianglesWalkability.Count;
+            if (hintWalkableTriangle >= 0 &&
+                hintWalkableTriangle < walkCount &&
+                trianglesWalkability[hintWalkableTriangle] == -1 &&
+                IsPointStrictlyInsideTriangle(point, hintWalkableTriangle))
+            {
+                return true;
+            }
+            return FindUnwalkableTriangleForPoint(point) == -1 && FindWalkableTriangleForPoint(point) != -1;
+        }
+
+        public Float2 GetTriangleCentroid(int triangle)
+        {
+            int centroidsCount = allTriangleCentroids.Count;
+            if (triangle >= 0 && triangle < centroidsCount)
+            {
+                return allTriangleCentroids[triangle];
+            }
+            int coordBase = 6 * triangle;
+            int coordsCount = triangleCoords.Count;
+            if (coordBase >= 0 && coordBase + 5 < coordsCount)
+            {
+                return new Float2(
+                    (triangleCoords[coordBase] + triangleCoords[coordBase + 2] + triangleCoords[coordBase + 4]) * (1.0f / 3.0f),
+                    (triangleCoords[coordBase + 1] + triangleCoords[coordBase + 3] + triangleCoords[coordBase + 5]) * (1.0f / 3.0f));
+            }
+            int e0 = 3 * triangle;
+            int triIndicesCount = delaunator.triangles.Count;
+            int pointsCount = allPoints.Count;
+            if (e0 >= 0 && e0 + 2 < triIndicesCount)
+            {
+                int i0 = delaunator.triangles[e0];
+                int i1 = delaunator.triangles[e0 + 1];
+                int i2 = delaunator.triangles[e0 + 2];
+                if (i0 >= 0 && i0 < pointsCount && i1 >= 0 && i1 < pointsCount && i2 >= 0 && i2 < pointsCount)
+                {
+                    return (allPoints[i0] + allPoints[i1] + allPoints[i2]) * (1.0f / 3.0f);
+                }
+            }
+            return Float2.Zero();
+        }
+
         public GetNearestWalkablePositionResult TryMoveToWalkableArea(Float2 pPosition)
         {
             Float2 position = pPosition;
@@ -1266,7 +1322,13 @@ namespace Rts
             if (nearestWalkablePositionResult.wasMoved)
             {
                 Float2 randomInsideUnitCircle = VectorUtils.RandomInsideUnitCircle(random);
-                nearestWalkablePositionResult.position += randomInsideUnitCircle * epsilon * 0.5f;
+                Float2 jittered = nearestWalkablePositionResult.position + randomInsideUnitCircle * epsilon * 0.5f;
+                if (IsPointInsidePaddedWorldBounds(jittered, epsilon * 0.5f) &&
+                    FindUnwalkableTriangleForPoint(jittered) == -1 &&
+                    FindWalkableTriangleForPoint(jittered) != -1)
+                {
+                    nearestWalkablePositionResult.position = jittered;
+                }
             }
 
             if (wasAdjusted)
@@ -1469,15 +1531,38 @@ namespace Rts
 
                     if (nearestHullEdge != -1)
                     {
-                        Float2 relativeDirection = nearestHullEdgePoint - position;
+                        int walkableTriangle = -1;
+                        int walkCount = trianglesWalkability.Count;
+                        int t0 = Delaunator.TriangleOfEdge(nearestHullEdge);
+                        if (t0 >= 0 && t0 < walkCount && trianglesWalkability[t0] == -1)
+                        {
+                            walkableTriangle = t0;
+                        }
+                        else
+                        {
+                            int halfedgesCount = delaunator.halfedges.Count;
+                            int opp = (nearestHullEdge >= 0 && nearestHullEdge < halfedgesCount) ? delaunator.halfedges[nearestHullEdge] : -1;
+                            if (opp >= 0)
+                            {
+                                int t1 = Delaunator.TriangleOfEdge(opp);
+                                if (t1 >= 0 && t1 < walkCount && trianglesWalkability[t1] == -1)
+                                {
+                                    walkableTriangle = t1;
+                                }
+                            }
+                        }
+
+                        Float2 edgePoint = nearestHullEdgePoint;
+                        Float2 candidate = edgePoint;
+                        Float2 relativeDirection = edgePoint - position;
                         if (relativeDirection.LengthSquared() > 0.0f)
                         {
-                            nearestHullEdgePoint += relativeDirection.Normalized() * epsilon;
+                            candidate = edgePoint + relativeDirection.Normalized() * epsilon;
                         }
                         else
                         {
                             Float2 centroid = allTriangleCentroids[triangle];
-                            Float2 centroidDirection = (nearestHullEdgePoint - centroid).Normalized();
+                            Float2 centroidDirection = (edgePoint - centroid).Normalized();
 
                             int p = delaunator.triangles[nearestHullEdge];
                             int q = delaunator.triangles[Delaunator.NextHalfedge(nearestHullEdge)];
@@ -1490,8 +1575,56 @@ namespace Rts
                                 direction = -direction;
                             }
 
-                            nearestHullEdgePoint += direction * epsilon;
+                            candidate = edgePoint + direction * epsilon;
                         }
+
+                        if (!IsPointVerifiedWalkable(candidate, walkableTriangle, epsilon * 0.5f) &&
+                            walkableTriangle != -1)
+                        {
+                            Float2 walkCentroid = GetTriangleCentroid(walkableTriangle);
+                            Float2 toCentroid = walkCentroid - edgePoint;
+                            float toCentroidLenSqr = toCentroid.LengthSquared();
+                            if (toCentroidLenSqr > 1e-12f)
+                            {
+                                float toCentroidLen = MathUtils.Sqrt(toCentroidLenSqr);
+                                float initialStep = MathUtils.Min(epsilon, toCentroidLen * 0.25f);
+                                float[] fracs = new float[5] { initialStep / toCentroidLen, 0.05f, 0.25f, 0.5f, 1.0f };
+                                bool found = false;
+                                for (int f = 0; f < 5; f++)
+                                {
+                                    if (!found)
+                                    {
+                                        bool dummyAdjusted = false;
+                                        Float2 testPos = edgePoint + toCentroid * fracs[f];
+                                        testPos = VectorUtils.AdjustForBoundaries(testPos, worldBounds.minX, worldBounds.maxX, worldBounds.minY, worldBounds.maxY, epsilon * 0.5f, ref dummyAdjusted);
+                                        if (IsPointVerifiedWalkable(testPos, walkableTriangle, epsilon * 0.5f))
+                                        {
+                                            candidate = testPos;
+                                            found = true;
+                                        }
+                                    }
+                                }
+                                if (!found)
+                                {
+                                    for (int f = 0; f < 5; f++)
+                                    {
+                                        if (!found)
+                                        {
+                                            bool dummyAdjusted = false;
+                                            Float2 testPos = edgePoint + toCentroid * fracs[f];
+                                            testPos = VectorUtils.AdjustForBoundaries(testPos, worldBounds.minX, worldBounds.maxX, worldBounds.minY, worldBounds.maxY, 0.0f, ref dummyAdjusted);
+                                            if (IsPointVerifiedWalkable(testPos, walkableTriangle, 0.0f))
+                                            {
+                                                candidate = testPos;
+                                                found = true;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        nearestHullEdgePoint = candidate;
                     }
 
                     return new GetNearestWalkablePositionResult

@@ -63,7 +63,11 @@ namespace Rts
         public double denseCrowdProgressSum;
         public long repathFailureTriggers;
 
+        public int lastSampledNavMeshBuildCount;
         public long agentsInUnwalkableTriangleSteps;
+        public long agentsInUnwalkableOnSpawnSteps;
+        public long agentsInUnwalkableAfterNavMeshChangeSteps;
+        public long agentsInUnwalkableWallSqueezeSteps;
         public long agentsOutsideWorldBoundsSteps;
 
         public long cornerStuckAgentSteps;
@@ -157,7 +161,11 @@ namespace Rts
             denseCrowdProgressSum = 0.0;
             repathFailureTriggers = 0;
 
+            lastSampledNavMeshBuildCount = -1;
             agentsInUnwalkableTriangleSteps = 0;
+            agentsInUnwalkableOnSpawnSteps = 0;
+            agentsInUnwalkableAfterNavMeshChangeSteps = 0;
+            agentsInUnwalkableWallSqueezeSteps = 0;
             agentsOutsideWorldBoundsSteps = 0;
 
             cornerStuckAgentSteps = 0;
@@ -348,6 +356,9 @@ namespace Rts
             CorrectnessStepSnapshot outSnapshot)
         {
             stepsObserved++;
+            bool navMeshChangedThisSample =
+                (lastSampledNavMeshBuildCount != -1 &&
+                 navigationSystem.navMeshBuildCount != lastSampledNavMeshBuildCount);
             int agentsCount = navigationSystem.agents.Count;
             int typesCount = navigationSystem.agentTypes.Count;
             int windowCap = config.slidingWindowSteps > 2 ? config.slidingWindowSteps : 2;
@@ -714,6 +725,48 @@ namespace Rts
                     {
                         agentsInUnwalkableTriangleSteps++;
                         stepUnwalkableAgents++;
+                        if (trackers[i].unwalkableCause == 0)
+                        {
+                            if (!trackers[i].hasPrevious)
+                            {
+                                trackers[i].unwalkableCause = 1;
+                            }
+                            else if (navMeshChangedThisSample)
+                            {
+                                trackers[i].unwalkableCause = 2;
+                            }
+                            else
+                            {
+                                trackers[i].unwalkableCause = 3;
+                            }
+                        }
+
+                        if (trackers[i].unwalkableCause == 1)
+                        {
+                            agentsInUnwalkableOnSpawnSteps++;
+                        }
+                        else if (trackers[i].unwalkableCause == 2)
+                        {
+                            agentsInUnwalkableAfterNavMeshChangeSteps++;
+                        }
+                        else
+                        {
+                            agentsInUnwalkableWallSqueezeSteps++;
+                            CorrectnessAnomaly anomaly = new CorrectnessAnomaly();
+                            anomaly.category = "unwalkable_wall_squeeze";
+                            anomaly.sceneName = sceneName;
+                            anomaly.step = step;
+                            anomaly.severity = 1.0f;
+                            anomaly.detail = "agent=" + i.ToString(CultureInfo.InvariantCulture) +
+                                             " following=" + (navigationSystem.agents[i].followingPath ? "1" : "0") +
+                                             " wall_steps=" + navigationSystem.agents[i].wallContactSteps.ToString(CultureInfo.InvariantCulture) +
+                                             " pos=(" + pos.x.ToString(CultureInfo.InvariantCulture) + "," + pos.y.ToString(CultureInfo.InvariantCulture) + ")";
+                            anomalies.Add(anomaly);
+                        }
+                    }
+                    else
+                    {
+                        trackers[i].unwalkableCause = 0;
                     }
 
                     // Arrival detection
@@ -1128,6 +1181,7 @@ namespace Rts
             outSnapshot.frozenFraction = stepActiveWindowAgents > 0 ? (float)stepFrozenAgents / (float)stepActiveWindowAgents : 0.0f;
             outSnapshot.arrivalFraction = stepArrivalFrac;
             outSnapshot.unwalkableAgents = stepUnwalkableAgents;
+            lastSampledNavMeshBuildCount = navigationSystem.navMeshBuildCount;
         }
 
         public void FinalizeReport(
@@ -1223,6 +1277,7 @@ namespace Rts
             int typesCount = navigationSystem.agentTypes.Count;
             int dynamicCount = 0;
             int arrivedCount = 0;
+            int settledCount = 0;
             for (int i = 0; i < agentsCount; i++)
             {
                 int typeI = navigationSystem.agents[i].agentTypeIndex;
@@ -1236,14 +1291,24 @@ namespace Rts
                     {
                         arrivedCount++;
                     }
+                    if (!navigationSystem.agents[i].followingPath &&
+                        !navigationSystem.agents[i].destinationUpdateNeeded &&
+                        !navigationSystem.agents[i].searchPathLater)
+                    {
+                        settledCount++;
+                    }
                 }
             }
 
             report.arrivalFraction = dynamicCount > 0 ? (float)arrivedCount / (float)dynamicCount : 0.0f;
+            report.settledFraction = dynamicCount > 0 ? (float)settledCount / (float)dynamicCount : 0.0f;
             report.stepsTo50PercentArrived = stepsTo50PercentArrived;
             report.stepsTo90PercentArrived = stepsTo90PercentArrived;
             report.repathFailureTriggers = repathFailureTriggers;
             report.agentsInUnwalkableTriangleSteps = agentsInUnwalkableTriangleSteps;
+            report.agentsInUnwalkableOnSpawnSteps = agentsInUnwalkableOnSpawnSteps;
+            report.agentsInUnwalkableAfterNavMeshChangeSteps = agentsInUnwalkableAfterNavMeshChangeSteps;
+            report.agentsInUnwalkableWallSqueezeSteps = agentsInUnwalkableWallSqueezeSteps;
             report.agentsOutsideWorldBoundsSteps = agentsOutsideWorldBoundsSteps;
 
             report.cornerStuckAgentSteps = cornerStuckAgentSteps;

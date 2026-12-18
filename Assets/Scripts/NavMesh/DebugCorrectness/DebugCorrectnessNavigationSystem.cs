@@ -515,10 +515,14 @@ namespace Rts
                 json.Append("        \"frozen_agent_step_fraction\": " + scene.agents.frozenAgentStepFraction.ToString("F6", inv) + ",\n");
                 json.Append("        \"dense_crowd_forward_progress_ratio\": " + scene.agents.denseCrowdForwardProgressRatio.ToString("F6", inv) + ",\n");
                 json.Append("        \"arrival_fraction\": " + scene.agents.arrivalFraction.ToString("F6", inv) + ",\n");
+                json.Append("        \"settled_fraction\": " + scene.agents.settledFraction.ToString("F6", inv) + ",\n");
                 json.Append("        \"steps_to_50_percent_arrived\": " + scene.agents.stepsTo50PercentArrived.ToString(inv) + ",\n");
                 json.Append("        \"steps_to_90_percent_arrived\": " + scene.agents.stepsTo90PercentArrived.ToString(inv) + ",\n");
                 json.Append("        \"repath_failure_triggers\": " + scene.agents.repathFailureTriggers.ToString(inv) + ",\n");
                 json.Append("        \"agents_in_unwalkable_triangle_steps\": " + scene.agents.agentsInUnwalkableTriangleSteps.ToString(inv) + ",\n");
+                json.Append("        \"agents_in_unwalkable_on_spawn_steps\": " + scene.agents.agentsInUnwalkableOnSpawnSteps.ToString(inv) + ",\n");
+                json.Append("        \"agents_in_unwalkable_after_nav_mesh_change_steps\": " + scene.agents.agentsInUnwalkableAfterNavMeshChangeSteps.ToString(inv) + ",\n");
+                json.Append("        \"agents_in_unwalkable_wall_squeeze_steps\": " + scene.agents.agentsInUnwalkableWallSqueezeSteps.ToString(inv) + ",\n");
                 json.Append("        \"agents_outside_world_bounds_steps\": " + scene.agents.agentsOutsideWorldBoundsSteps.ToString(inv) + ",\n");
                 json.Append("        \"corner_stuck_agent_steps\": " + scene.agents.cornerStuckAgentSteps.ToString(inv) + ",\n");
                 json.Append("        \"corner_stuck_agent_step_fraction\": " + scene.agents.cornerStuckAgentStepFraction.ToString("F6", inv) + ",\n");

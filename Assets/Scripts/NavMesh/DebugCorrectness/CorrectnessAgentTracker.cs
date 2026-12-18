@@ -33,6 +33,7 @@ namespace Rts
         public int cornerStuckStartStep;
         public Float2 cornerStuckWaypoint;
         public bool cornerStuckRepathObserved;
+        public int unwalkableCause;
 
         public CorrectnessAgentTracker()
         {
@@ -65,6 +66,7 @@ namespace Rts
             cornerStuckStartStep = -1;
             cornerStuckWaypoint = Float2.Zero();
             cornerStuckRepathObserved = false;
+            unwalkableCause = 0;
         }
     }
 }

@@ -130,7 +130,7 @@ namespace Rts
                 if (finalVelocity.LengthSquared() < 1e-8f)
                 {
                     finalVelocity = Float2.Zero();
-                    if (!forceWalkableCheck)
+                    if (!forceWalkableCheck && agents[i].wallContactSteps == 0)
                     {
                         agents[i].finalVelocity = Float2.Zero();
                         dampedCrowdArriveTime[i] = 0.0f;
@@ -154,12 +154,6 @@ namespace Rts
             if (getNearestWalkablePositionResult.wasMoved)
             {
                 newPosition = getNearestWalkablePositionResult.position;
-                finalVelocity = newPosition - currentPosition;
-
-                if (finalVelocity.LengthSquared() > speedDeltaTime * speedDeltaTime)
-                {
-                    finalVelocity = finalVelocity.Normalized() * speedDeltaTime;
-                }
                 agents[i].wallContactSteps++;
             }
             else
@@ -167,8 +161,62 @@ namespace Rts
                 agents[i].wallContactSteps = 0;
             }
 
-            agents[i].finalVelocity = finalVelocity;
-            agentPositions[i] += finalVelocity;
+            Float2 realized = newPosition - currentPosition;
+            Float2 velocitySample = realized;
+            if (speedDeltaTime > 0.0f && velocitySample.LengthSquared() > speedDeltaTime * speedDeltaTime)
+            {
+                velocitySample = velocitySample.Normalized() * speedDeltaTime;
+            }
+
+            if (getNearestWalkablePositionResult.wasMoved &&
+                speedDeltaTime > 0.0f &&
+                realized.LengthSquared() > speedDeltaTime * speedDeltaTime)
+            {
+                Float2 clampedStep = realized.Normalized() * speedDeltaTime;
+                Float2 clampedPos = currentPosition + clampedStep;
+                bool clampedWalkable = navMesh.worldBounds.IsInside(clampedPos) &&
+                                       navMesh.FindUnwalkableTriangleForPoint(clampedPos) == -1;
+                if (clampedWalkable)
+                {
+                    realized = clampedStep;
+                    agents[i].currentTriangle = navMesh.FindWalkableTriangleForPoint(clampedPos);
+                }
+                else
+                {
+                    bool currentWalkable = navMesh.worldBounds.IsInside(currentPosition) &&
+                                           navMesh.FindUnwalkableTriangleForPoint(currentPosition) == -1;
+                    if (!currentWalkable)
+                    {
+                        realized = clampedStep;
+                        agents[i].currentTriangle = -1;
+                    }
+                    else
+                    {
+                        Float2 slideProbe = currentPosition + clampedStep * 0.45f;
+                        GetNearestWalkablePositionResult slideRes = navMesh.TryMoveToWalkableAreaCached(slideProbe, ref agents[i].currentTriangle);
+                        Float2 slideStep = slideRes.position - currentPosition;
+                        bool slideValid =
+                            slideStep.LengthSquared() <= speedDeltaTime * speedDeltaTime &&
+                            navMesh.worldBounds.IsInside(slideRes.position) &&
+                            navMesh.FindUnwalkableTriangleForPoint(slideRes.position) == -1;
+                        if (slideValid)
+                        {
+                            realized = slideStep;
+                            velocitySample = slideStep;
+                        }
+                        else
+                        {
+                            realized = Float2.Zero();
+                            velocitySample = Float2.Zero();
+                            agents[i].currentTriangle = navMesh.FindWalkableTriangleForPoint(currentPosition);
+                        }
+                    }
+                }
+            }
+
+            finalVelocity = velocitySample;
+            agents[i].finalVelocity = velocitySample;
+            agentPositions[i] = currentPosition + realized;
 
             if (agents[i].followingPath && !agents[i].destinationUpdateNeeded)
             {
@@ -575,6 +623,7 @@ namespace Rts
 
                         bool skipIdle =
                             !forceWalkableCheck &&
+                            agents[i].wallContactSteps == 0 &&
                             spatialGrid.gridAgentIsActive[i] == 0 &&
                             anyActive == 0;
 
