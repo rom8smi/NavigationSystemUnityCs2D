@@ -110,7 +110,8 @@ namespace Rts
             List<Float2> p_triangleCentroids,
             bool d = false)
         {
-            int initialTriangle = kdtree.FindNearest(position).index;
+            int initialTriangle = -1;
+            kdtree.TryFindNearest(position, out initialTriangle);
             int t = FindTriangleForPointByWalking(position, initialTriangle, p_delaunator, p_delaunatorPoints, p_triangles, p_triangleBounds, p_triangleCentroids, d);
 
             if(d)

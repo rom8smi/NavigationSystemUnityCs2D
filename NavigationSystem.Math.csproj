@@ -41,8 +41,7 @@
   </ItemGroup>
   <ItemGroup>
      <Compile Include="Assets/Scripts/Math/DuplicateUtils.cs" />
-     <Compile Include="Assets/Scripts/Math/KdTreeNeighbourResult.cs" />
-     <Compile Include="Assets/Scripts/Math/MathUtils.cs" />
+      <Compile Include="Assets/Scripts/Math/MathUtils.cs" />
      <Compile Include="Assets/Scripts/Math/Random.cs" />
      <Compile Include="Assets/Scripts/Math/Float2.cs" />
      <Compile Include="Assets/Scripts/Math/KdTreeNode.cs" />

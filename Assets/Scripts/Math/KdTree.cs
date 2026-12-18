@@ -338,37 +338,59 @@ namespace Rts
             return nodeIndex;
         }
 
-        public KdTreeNeighbourResult FindNearest(Float2 query)
+        public bool TryFindNearest(Float2 query, out int neighbourIndex)
+        {
+            float squaredDistance;
+            return TryFindNearest(query, out neighbourIndex, out squaredDistance);
+        }
+
+        public bool TryFindNearest(Float2 query, out int neighbourIndex, out float squaredDistance)
         {
             queryBuffer2[0] = query.x;
             queryBuffer2[1] = query.y;
-            return FindNearestWithMaxIndex(queryBuffer2, size);
+            return TryFindNearestWithMaxIndex(queryBuffer2, size, out neighbourIndex, out squaredDistance);
         }
 
-        public KdTreeNeighbourResult FindNearest(List<float> queryCoordinates)
+        public bool TryFindNearest(List<float> queryCoordinates, out int neighbourIndex)
         {
-            return FindNearestWithMaxIndex(queryCoordinates, size);
+            float squaredDistance;
+            return TryFindNearest(queryCoordinates, out neighbourIndex, out squaredDistance);
         }
 
-        public KdTreeNeighbourResult FindNearestWithMaxIndex(Float2 query, int maxIndex)
+        public bool TryFindNearest(List<float> queryCoordinates, out int neighbourIndex, out float squaredDistance)
+        {
+            return TryFindNearestWithMaxIndex(queryCoordinates, size, out neighbourIndex, out squaredDistance);
+        }
+
+        public bool TryFindNearestWithMaxIndex(Float2 query, int maxIndex, out int neighbourIndex)
+        {
+            float squaredDistance;
+            return TryFindNearestWithMaxIndex(query, maxIndex, out neighbourIndex, out squaredDistance);
+        }
+
+        public bool TryFindNearestWithMaxIndex(Float2 query, int maxIndex, out int neighbourIndex, out float squaredDistance)
         {
             queryBuffer2[0] = query.x;
             queryBuffer2[1] = query.y;
-            return FindNearestWithMaxIndex(queryBuffer2, maxIndex);
+            return TryFindNearestWithMaxIndex(queryBuffer2, maxIndex, out neighbourIndex, out squaredDistance);
         }
 
-        public KdTreeNeighbourResult FindNearestWithMaxIndex(List<float> queryCoordinates, int maxIndex)
+        public bool TryFindNearestWithMaxIndex(List<float> queryCoordinates, int maxIndex, out int neighbourIndex)
+        {
+            float squaredDistance;
+            return TryFindNearestWithMaxIndex(queryCoordinates, maxIndex, out neighbourIndex, out squaredDistance);
+        }
+
+        public bool TryFindNearestWithMaxIndex(List<float> queryCoordinates, int maxIndex, out int neighbourIndex, out float squaredDistance)
         {
             float bestSquaredDistance = MathUtils.FLOAT_MAX_VALUE;
             int bestIndex = -1;
 
             if (size == 0 || nodes.Count == 0 || queryCoordinates.Count < dimensions || maxIndex <= 0)
             {
-                return new KdTreeNeighbourResult
-                {
-                    index = bestIndex,
-                    sqDistance = bestSquaredDistance
-                };
+                neighbourIndex = -1;
+                squaredDistance = MathUtils.FLOAT_MAX_VALUE;
+                return false;
             }
 
             bool checkMaxIndex = maxIndex < size;
@@ -384,7 +406,7 @@ namespace Rts
             {
                 if (iterations >= maxIterations || nodeIndex < 0 || nodeIndex >= nodesCount)
                 {
-                    Debug.Log("KdTree.FindNearestWithMaxIndex traversal loop limit reached");
+                    Debug.Log("KdTree.TryFindNearestWithMaxIndex traversal loop limit reached");
                     break;
                 }
                 iterations++;
@@ -423,11 +445,11 @@ namespace Rts
                                     int coordinateOffset = i * 2;
                                     float dx = leafCoordinates[coordinateOffset] - queryX;
                                     float dy = leafCoordinates[coordinateOffset + 1] - queryY;
-                                    float squaredDistance = dx * dx + dy * dy;
+                                    float candidateSquaredDistance = dx * dx + dy * dy;
 
-                                    if (squaredDistance < bestSquaredDistance)
+                                    if (candidateSquaredDistance < bestSquaredDistance)
                                     {
-                                        bestSquaredDistance = squaredDistance;
+                                        bestSquaredDistance = candidateSquaredDistance;
                                         bestIndex = candidateIndex;
                                     }
                                 }
@@ -448,11 +470,11 @@ namespace Rts
                                     float dx = leafCoordinates[coordinateOffset] - queryX;
                                     float dy = leafCoordinates[coordinateOffset + 1] - queryY;
                                     float dz = leafCoordinates[coordinateOffset + 2] - queryZ;
-                                    float squaredDistance = dx * dx + dy * dy + dz * dz;
+                                    float candidateSquaredDistance = dx * dx + dy * dy + dz * dz;
 
-                                    if (squaredDistance < bestSquaredDistance)
+                                    if (candidateSquaredDistance < bestSquaredDistance)
                                     {
-                                        bestSquaredDistance = squaredDistance;
+                                        bestSquaredDistance = candidateSquaredDistance;
                                         bestIndex = candidateIndex;
                                     }
                                 }
@@ -466,17 +488,17 @@ namespace Rts
                                 if (!checkMaxIndex || candidateIndex < maxIndex)
                                 {
                                     int coordinateOffset = i * dimensions;
-                                    float squaredDistance = 0.0f;
+                                    float candidateSquaredDistance = 0.0f;
 
                                     for (int dimensionIndex = 0; dimensionIndex < dimensions; dimensionIndex++)
                                     {
                                         float difference = leafCoordinates[coordinateOffset + dimensionIndex] - queryCoordinates[dimensionIndex];
-                                        squaredDistance += difference * difference;
+                                        candidateSquaredDistance += difference * difference;
                                     }
 
-                                    if (squaredDistance < bestSquaredDistance)
+                                    if (candidateSquaredDistance < bestSquaredDistance)
                                     {
-                                        bestSquaredDistance = squaredDistance;
+                                        bestSquaredDistance = candidateSquaredDistance;
                                         bestIndex = candidateIndex;
                                     }
                                 }
@@ -517,7 +539,7 @@ namespace Rts
                             }
                             else
                             {
-                                Debug.Log("KdTree.FindNearestWithMaxIndex traversal stack limit reached");
+                                Debug.Log("KdTree.TryFindNearestWithMaxIndex traversal stack limit reached");
                             }
                         }
 
@@ -527,11 +549,9 @@ namespace Rts
                 }
             }
 
-            return new KdTreeNeighbourResult
-            {
-                index = bestIndex,
-                sqDistance = bestSquaredDistance
-            };
+            neighbourIndex = bestIndex;
+            squaredDistance = bestSquaredDistance;
+            return bestIndex != -1;
         }
 
         public void FindNearestsK(Float2 query, int k, List<int> neighbours)
