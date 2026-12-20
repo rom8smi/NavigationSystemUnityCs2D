@@ -10,8 +10,6 @@ namespace Rts
         public int lastCrowdSolverMode;
         public bool forceWalkableCheckNextStep;
         public bool hasSyncedNavMesh;
-        public bool collectProfileTimings;
-        public AgentsMoverProfileTimings lastProfileTimings;
 
         public CrowdSpatialGrid spatialGrid;
         public LegacyCrowdSolver legacyCrowdSolver;
@@ -28,8 +26,6 @@ namespace Rts
             lastCrowdSolverMode = crowdSolverMode;
             forceWalkableCheckNextStep = true;
             hasSyncedNavMesh = false;
-            collectProfileTimings = false;
-            lastProfileTimings = new AgentsMoverProfileTimings();
 
             spatialGrid = new CrowdSpatialGrid();
             legacyCrowdSolver = new LegacyCrowdSolver();
@@ -97,15 +93,7 @@ namespace Rts
             Pathfinding pathfinding,
             float deltaTime)
         {
-            ProfileTimer profileTimer = new ProfileTimer();
-            profileTimer.Begin(collectProfileTimings);
-            if (profileTimer.active)
-            {
-                lastProfileTimings.Clear();
-            }
-
             Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
-            profileTimer.RecordLapFloat(ref lastProfileTimings.repathMs);
 
             if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
             {
@@ -113,7 +101,6 @@ namespace Rts
             }
 
             CalculatePathVelocities(agents, agentPositions, navMesh);
-            profileTimer.RecordLapFloat(ref lastProfileTimings.calculatePathVelocitiesMs);
 
             if (agents.Count < 3)
             {
@@ -122,11 +109,9 @@ namespace Rts
             else
             {
                 BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
-                profileTimer.RecordLapFloat(ref lastProfileTimings.findNeighboursMs);
 
                 CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
             }
-            profileTimer.RecordLapFloat(ref lastProfileTimings.calculateVelocitiesFromNeighboursMs);
         }
 
         public void CalculatePathVelocities(

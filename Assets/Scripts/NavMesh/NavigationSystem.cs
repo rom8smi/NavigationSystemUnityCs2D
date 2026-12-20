@@ -5,12 +5,8 @@ namespace Rts
     public class NavigationSystem
     {
         public NavMesh navMesh;
-        public DebugNavMesh debugNavMesh;
         public Pathfinding pathfinding;
         public AgentsMover agentsMover;
-        public DebugAgentsMover debugAgentsMover;
-        public bool useDebugAgentsMover;
-        public bool useDebugNavMesh;
         public bool navMeshUpdated;
         public bool navMeshRebuildNeeded;
         public string navMeshRebuildReason;
@@ -33,13 +29,9 @@ namespace Rts
         public NavigationSystem()
         {
             navMesh = new NavMesh();
-            debugNavMesh = new DebugNavMesh();
             pathfinding = new Pathfinding();
             agentsMover = new AgentsMover();
-            debugAgentsMover = new DebugAgentsMover();
 
-            useDebugAgentsMover = false;
-            useDebugNavMesh = false;
             navMeshUpdated = false;
             navMeshRebuildNeeded = false;
             navMeshRebuildReason = "";
@@ -58,10 +50,8 @@ namespace Rts
         public NavigationSystem(List<AgentType> p_agentTypes)
         {
             navMesh = new NavMesh();
-            debugNavMesh = new DebugNavMesh();
             pathfinding = new Pathfinding();
             agentsMover = new AgentsMover();
-            debugAgentsMover = new DebugAgentsMover();
 
             agents = new List<Agent>();
             agentPositions = new List<Float2>();
@@ -73,8 +63,6 @@ namespace Rts
 
         public void Start(List<AgentType> p_agentTypes, bool p_runTests)
         {
-            useDebugAgentsMover = false;
-            useDebugNavMesh = false;
             navMeshUpdated = false;
             navMeshRebuildNeeded = false;
             navMeshRebuildReason = "";
@@ -89,16 +77,6 @@ namespace Rts
             for (int i = 0; i < agentTypesCount; i++)
             {
                 largestAgentRadius = MathUtils.Max(largestAgentRadius, agentTypes[i].radius);
-            }
-
-            if (useDebugAgentsMover)
-            {
-                debugAgentsMover.Start();
-            }
-
-            if (useDebugNavMesh)
-            {
-                debugNavMesh.Start(p_runTests);
             }
         }
 
@@ -161,14 +139,7 @@ namespace Rts
         public void CreateNavMesh(List<Obstacle> p_obstacles, AABB p_bounds, string reason)
         {
             paddedWorldBounds = p_bounds;
-            if (useDebugNavMesh)
-            {
-                debugNavMesh.Create(navMesh, p_obstacles, p_bounds, reason);
-            }
-            else
-            {
-                navMesh.Create(p_obstacles, p_bounds, reason);
-            }
+            navMesh.Create(p_obstacles, p_bounds, reason);
             navMeshUpdated = true;
             navMeshBuildCount++;
             navMeshRebuildNeeded = false;
@@ -186,14 +157,7 @@ namespace Rts
 
         public void UpdateNavMeshWalkability(List<Obstacle> p_obstacles, string reason)
         {
-            if (useDebugNavMesh)
-            {
-                debugNavMesh.UpdateWalkabilityOnly(navMesh, p_obstacles, reason);
-            }
-            else
-            {
-                navMesh.UpdateWalkabilityOnly(p_obstacles, reason);
-            }
+            navMesh.UpdateWalkabilityOnly(p_obstacles, reason);
             navMeshUpdated = true;
             navMeshBuildCount++;
             navMeshWalkabilityUpdateNeeded = false;
@@ -250,29 +214,14 @@ namespace Rts
         {
             RebuildNavMeshIfNeeded();
 
-            if (useDebugAgentsMover)
-            {
-                debugAgentsMover.MoveAgents(
-                    agentsMover,
-                    agents,
-                    agentPositions,
-                    agentTypes,
-                    largestAgentRadius,
-                    navMesh,
-                    pathfinding,
-                    deltaTime);
-            }
-            else
-            {
-                agentsMover.MoveAgents(
-                    agents,
-                    agentPositions,
-                    agentTypes,
-                    largestAgentRadius,
-                    navMesh,
-                    pathfinding,
-                    deltaTime);
-            }
+            agentsMover.MoveAgents(
+                agents,
+                agentPositions,
+                agentTypes,
+                largestAgentRadius,
+                navMesh,
+                pathfinding,
+                deltaTime);
         }
 
         public void AddAgent(Float2 position, int agentTypeIndex, float speed)

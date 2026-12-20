@@ -87,12 +87,10 @@
      <Compile Include="Assets/Scripts/NavMesh/Heap.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessConfig.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessAgentTracker.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/AgentsMoverProfileTimings.cs" />
      <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/HierarchicalGroupPersistence.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Constrainautor/BoolSet.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessNavMeshReport.cs" />
      <Compile Include="Assets/Scripts/NavMesh/AABB.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/NavMeshProfileTimings.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugPerformanceNavigationSystem.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessSceneResult.cs" />
      <Compile Include="Assets/Scripts/NavMesh/NavMeshBuilders/NavMeshTileSeam.cs" />

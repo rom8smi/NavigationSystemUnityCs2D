@@ -99,24 +99,42 @@ namespace Rts
             Pathfinding pathfinding,
             float delta)
         {
-            bool previousCollect = system.collectProfileTimings;
-            system.collectProfileTimings = true;
-            system.MoveAgents(
-                agents,
-                agentPositions,
-                agentTypes,
-                largestAgentRadius,
-                navMesh,
-                pathfinding,
-                delta);
-            system.collectProfileTimings = previousCollect;
+            float repathMs = 0.0f;
+            float calculatePathVelocitiesMs = 0.0f;
+            float findNeighboursMs = 0.0f;
+            float calculateVelocitiesFromNeighboursMs = 0.0f;
+
+            ProfileTimer profileTimer = new ProfileTimer();
+            profileTimer.Begin(true);
+
+            system.Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
+            profileTimer.RecordLapFloat(ref repathMs);
+
+            if (system.forceWalkableCheckNextStep || AgentsMover.HasAnyActiveAgent(agents, agentTypes))
+            {
+                system.CalculatePathVelocities(agents, agentPositions, navMesh);
+                profileTimer.RecordLapFloat(ref calculatePathVelocitiesMs);
+
+                if (agents.Count < 3)
+                {
+                    system.CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, delta);
+                }
+                else
+                {
+                    system.BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
+                    profileTimer.RecordLapFloat(ref findNeighboursMs);
+
+                    system.CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, delta);
+                }
+                profileTimer.RecordLapFloat(ref calculateVelocitiesFromNeighboursMs);
+            }
 
             file.Write(
                 totalTimePassed.ToString("F6", CultureInfo.InvariantCulture) + " " +
-                system.lastProfileTimings.repathMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
-                system.lastProfileTimings.calculatePathVelocitiesMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
-                system.lastProfileTimings.findNeighboursMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
-                system.lastProfileTimings.calculateVelocitiesFromNeighboursMs.ToString("F6", CultureInfo.InvariantCulture) + "\n");
+                repathMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                calculatePathVelocitiesMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                findNeighboursMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                calculateVelocitiesFromNeighboursMs.ToString("F6", CultureInfo.InvariantCulture) + "\n");
 
             float debugStepsFraction = (100.0f * numberOfDebugSteps) / numberOfDebugStepsToFinish;
             Debug.Log(debugStepsFraction.ToString("F6", CultureInfo.InvariantCulture));
