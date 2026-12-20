@@ -360,9 +360,7 @@ namespace Rts
             visibleObstacles.Clear();
 
             float navMargin = 1.0f;
-            float boundaryPad = MathUtils.Max(3.0f, tileSize * 0.02f);
-            float inset = navMargin + boundaryPad;
-            float maxDim = tileSize - 2.0f * inset;
+            float maxDim = tileSize - 2.0f * navMargin;
             float linearScale = MathUtils.Sqrt(MathUtils.Clamp(sceneScale, 0.1f, 10.0f));
             float minSize = navigationTestsScene.streamingObstacleMinSize;
             float maxSize = navigationTestsScene.streamingObstacleMaxSize;
@@ -373,6 +371,7 @@ namespace Rts
             Float2 targetHalf = navigationTestsScene.streamingTargetKeepoutHalfSize;
             float keepoutMargin = 4.0f * linearScale;
             float tileObsMargin = 2.0f * linearScale;
+            AABB worldBounds = navigationSystem.worldBounds;
 
             if (maxDim > 2.0f && targetPerTile > 0)
             {
@@ -380,9 +379,9 @@ namespace Rts
                 float clampedMax = MathUtils.Clamp(maxSize, clampedMin, maxDim);
                 int maxAttempts = targetPerTile * 4;
 
-                for (int localRow = 0; localRow < rows; localRow++)
+                for (int localRow = -1; localRow <= rows; localRow++)
                 {
-                    for (int localCol = 0; localCol < cols; localCol++)
+                    for (int localCol = -1; localCol <= cols; localCol++)
                     {
                         int worldTx = originTx + localCol;
                         int worldTy = originTy + localRow;
@@ -411,52 +410,60 @@ namespace Rts
                                 float halfW = ow * 0.5f;
                                 float halfH = oh * 0.5f;
 
-                                float xLo = tileMinX + halfW + inset;
-                                float xHi = tileMaxX - halfW - inset;
-                                float yLo = tileMinY + halfH + inset;
-                                float yHi = tileMaxY - halfH - inset;
+                                float ox = tileRandom.NextFloat(tileMinX, tileMaxX);
+                                float oy = tileRandom.NextFloat(tileMinY, tileMaxY);
+                                Float2 candCenter = new Float2(ox, oy);
 
-                                if (xHi >= xLo && yHi >= yLo)
+                                bool blocked =
+                                    NavigationTestsScene.DoesRectOverlapWithMargin(
+                                        candCenter,
+                                        halfW,
+                                        halfH,
+                                        spawnCenter,
+                                        spawnHalf.x,
+                                        spawnHalf.y,
+                                        keepoutMargin) ||
+                                    NavigationTestsScene.DoesRectOverlapWithMargin(
+                                        candCenter,
+                                        halfW,
+                                        halfH,
+                                        targetCenter,
+                                        targetHalf.x,
+                                        targetHalf.y,
+                                        keepoutMargin);
+
+                                int placedCount = placedCenters.Count;
+                                for (int k = 0; k < placedCount; k++)
                                 {
-                                    float ox = tileRandom.NextFloat(xLo, xHi);
-                                    float oy = tileRandom.NextFloat(yLo, yHi);
-                                    Float2 candCenter = new Float2(ox, oy);
-
-                                    bool blocked =
-                                        NavigationTestsScene.DoesRectOverlapWithMargin(
-                                            candCenter,
-                                            halfW,
-                                            halfH,
-                                            spawnCenter,
-                                            spawnHalf.x,
-                                            spawnHalf.y,
-                                            keepoutMargin) ||
-                                        NavigationTestsScene.DoesRectOverlapWithMargin(
-                                            candCenter,
-                                            halfW,
-                                            halfH,
-                                            targetCenter,
-                                            targetHalf.x,
-                                            targetHalf.y,
-                                            keepoutMargin);
-
-                                    int placedCount = placedCenters.Count;
-                                    for (int k = 0; k < placedCount; k++)
+                                    if (!blocked && NavigationTestsScene.DoesRectOverlapWithMargin(
+                                                        candCenter,
+                                                        halfW,
+                                                        halfH,
+                                                        placedCenters[k],
+                                                        placedHalfW[k],
+                                                        placedHalfH[k],
+                                                        tileObsMargin))
                                     {
-                                        if (!blocked && NavigationTestsScene.DoesRectOverlapWithMargin(
-                                                            candCenter,
-                                                            halfW,
-                                                            halfH,
-                                                            placedCenters[k],
-                                                            placedHalfW[k],
-                                                            placedHalfH[k],
-                                                            tileObsMargin))
-                                        {
-                                            blocked = true;
-                                        }
+                                        blocked = true;
                                     }
+                                }
 
-                                    if (!blocked)
+                                if (!blocked)
+                                {
+                                    placedCenters.Add(candCenter);
+                                    placedHalfW.Add(halfW);
+                                    placedHalfH.Add(halfH);
+                                    placed++;
+
+                                    float paddedHalfW = halfW + navMargin;
+                                    float paddedHalfH = halfH + navMargin;
+                                    bool overlapsWorldBounds =
+                                        candCenter.x + paddedHalfW > worldBounds.minX &&
+                                        candCenter.x - paddedHalfW < worldBounds.maxX &&
+                                        candCenter.y + paddedHalfH > worldBounds.minY &&
+                                        candCenter.y - paddedHalfH < worldBounds.maxY;
+
+                                    if (overlapsWorldBounds)
                                     {
                                         Float3Data candSize = new Float3Data(ow, 4.0f, oh);
                                         if (TryAddObstacle(
@@ -474,10 +481,6 @@ namespace Rts
                                                 size = candSize,
                                                 rotation = 0.0f
                                             });
-                                            placedCenters.Add(candCenter);
-                                            placedHalfW.Add(halfW);
-                                            placedHalfH.Add(halfH);
-                                            placed++;
                                         }
                                     }
                                 }
@@ -1177,13 +1180,21 @@ namespace Rts
                 MathUtils.Max(MathUtils.Abs(navigationSystem.worldBounds.minY), MathUtils.Abs(navigationSystem.worldBounds.maxY)));
             float clipLineLength = 2.0f * MathUtils.Max(100.0f, maxAbsBound);
 
-            Obstacle obstacle = navigationTestsScene.streamingEnabled
-                ? ObstacleUtils.Create(corners, isWalkable)
-                : ObstacleUtils.Create(
+            bool clipToWorldBounds =
+                !navigationTestsScene.streamingEnabled ||
+                navigationSystem.navMesh.builderMode == NavMeshBuilderMode.LEGACY;
+            Obstacle obstacle = clipToWorldBounds
+                ? ObstacleUtils.Create(
                     corners,
                     navigationSystem.worldBounds,
                     clipLineLength,
-                    isWalkable);
+                    isWalkable)
+                : ObstacleUtils.Create(corners, isWalkable);
+
+            if (obstacle.obstacleCorners.Count < 3)
+            {
+                return false;
+            }
 
             if (considerIntersection && navigationSystem.obstacles.Count > 0)
             {

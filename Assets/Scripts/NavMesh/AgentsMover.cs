@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Diagnostics;
 
 namespace Rts
 {
@@ -98,51 +97,23 @@ namespace Rts
             Pathfinding pathfinding,
             float deltaTime)
         {
-            if (collectProfileTimings)
+            ProfileTimer profileTimer = new ProfileTimer();
+            profileTimer.Begin(collectProfileTimings);
+            if (profileTimer.active)
             {
                 lastProfileTimings.Clear();
-                Stopwatch stopwatch = Stopwatch.StartNew();
-                double ticksToMs = 1000.0 / Stopwatch.Frequency;
-                double t0 = stopwatch.ElapsedTicks * ticksToMs;
-                Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
-                double t1 = stopwatch.ElapsedTicks * ticksToMs;
-                if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
-                {
-                    lastProfileTimings.repathMs = (float)(t1 - t0);
-                    return;
-                }
-                CalculatePathVelocities(agents, agentPositions, navMesh);
-                double t2 = stopwatch.ElapsedTicks * ticksToMs;
-                double t3 = t2;
-                if (agents.Count < 3)
-                {
-                    CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, deltaTime);
-                    t3 = stopwatch.ElapsedTicks * ticksToMs;
-                    lastProfileTimings.repathMs = (float)(t1 - t0);
-                    lastProfileTimings.calculatePathVelocitiesMs = (float)(t2 - t1);
-                    lastProfileTimings.findNeighboursMs = 0.0f;
-                    lastProfileTimings.calculateVelocitiesFromNeighboursMs = (float)(t3 - t2);
-                }
-                else
-                {
-                    BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
-                    t3 = stopwatch.ElapsedTicks * ticksToMs;
-                    CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
-                    double t4 = stopwatch.ElapsedTicks * ticksToMs;
-                    lastProfileTimings.repathMs = (float)(t1 - t0);
-                    lastProfileTimings.calculatePathVelocitiesMs = (float)(t2 - t1);
-                    lastProfileTimings.findNeighboursMs = (float)(t3 - t2);
-                    lastProfileTimings.calculateVelocitiesFromNeighboursMs = (float)(t4 - t3);
-                }
-                return;
             }
 
             Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
+            profileTimer.RecordLapFloat(ref lastProfileTimings.repathMs);
+
             if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
             {
                 return;
             }
+
             CalculatePathVelocities(agents, agentPositions, navMesh);
+            profileTimer.RecordLapFloat(ref lastProfileTimings.calculatePathVelocitiesMs);
 
             if (agents.Count < 3)
             {
@@ -151,8 +122,11 @@ namespace Rts
             else
             {
                 BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
+                profileTimer.RecordLapFloat(ref lastProfileTimings.findNeighboursMs);
+
                 CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
             }
+            profileTimer.RecordLapFloat(ref lastProfileTimings.calculateVelocitiesFromNeighboursMs);
         }
 
         public void CalculatePathVelocities(

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Diagnostics;
 
 namespace Rts
 {
@@ -258,26 +257,11 @@ namespace Rts
         public void Create(List<Obstacle> obstacles, AABB bounds, string reason)
         {
             worldBounds = bounds;
-            if (collectProfileTimings)
+            ProfileTimer profileTimer = new ProfileTimer();
+            profileTimer.Begin(collectProfileTimings);
+            if (profileTimer.active)
             {
                 lastProfileTimings.Clear();
-            }
-            Stopwatch stopwatch = null;
-            double ticksToMs = 0.0;
-            double tInitial = 0.0;
-            double tAddObstacles = 0.0;
-            double tDelaunator = 0.0;
-            double tConstrainautor = 0.0;
-            double tAllTriangleBounds = 0.0;
-            double tCalculateTriangleCentroids = 0.0;
-            double tCalculateEdgesAroundPointsMap = 0.0;
-            double tFindWalkableEdges = 0.0;
-            double tDone = 0.0;
-            if (collectProfileTimings)
-            {
-                stopwatch = Stopwatch.StartNew();
-                ticksToMs = 1000.0 / Stopwatch.Frequency;
-                tInitial = stopwatch.ElapsedTicks * ticksToMs;
             }
 
             if (builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
@@ -306,22 +290,17 @@ namespace Rts
                 }
 
                 unwalkableComponentsCount = builtUnwalkableComponentsCount;
-                if (collectProfileTimings)
-                {
-                    tAddObstacles = stopwatch.ElapsedTicks * ticksToMs;
-                }
+                profileTimer.RecordLapDouble(ref lastProfileTimings.addObstaclesWithConstraintsMs);
 
                 FinalizeTiledBuild();
                 builtObstaclesCount = obstacles.Count;
 
-                if (collectProfileTimings)
+                if (profileTimer.active)
                 {
-                    tDone = stopwatch.ElapsedTicks * ticksToMs;
                     lastProfileTimings.hasSample = true;
                     lastProfileTimings.allPointsCount = GetActivePointsCount();
-                    lastProfileTimings.addObstaclesWithConstraintsMs = tAddObstacles - tInitial;
-                    lastProfileTimings.resolveObstacleHullEdgesMs = tDone - tAddObstacles;
-                    lastProfileTimings.totalMs = tDone - tInitial;
+                    profileTimer.RecordLapDouble(ref lastProfileTimings.resolveObstacleHullEdgesMs);
+                    profileTimer.RecordTotalDouble(ref lastProfileTimings.totalMs);
                 }
                 return;
             }
@@ -340,42 +319,24 @@ namespace Rts
                     allPoints,
                     lastConstraintEdges,
                     out totalNumberOfWorldBoundCorners);
-                if (collectProfileTimings)
-                {
-                    tAddObstacles = stopwatch.ElapsedTicks * ticksToMs;
-                }
+                profileTimer.RecordLapDouble(ref lastProfileTimings.addObstaclesWithConstraintsMs);
 
                 delaunator.Create(allPoints);
                 delaunator.ClearTemporaryLists();
-                if (collectProfileTimings)
-                {
-                    tDelaunator = stopwatch.ElapsedTicks * ticksToMs;
-                }
+                profileTimer.RecordLapDouble(ref lastProfileTimings.delaunatorMs);
 
                 constrainautor.Create(delaunator, lastConstraintEdges, reason);
-                if (collectProfileTimings)
-                {
-                    tConstrainautor = stopwatch.ElapsedTicks * ticksToMs;
-                }
+                profileTimer.RecordLapDouble(ref lastProfileTimings.constrainautorMs);
 
                 delaunator.GetTriangles(allTriangles);
                 delaunator.GetEdges(allEdges);
 
                 CalculateTriangleCoords();
-                if (collectProfileTimings)
-                {
-                    tAllTriangleBounds = stopwatch.ElapsedTicks * ticksToMs;
-                }
+                profileTimer.RecordLapDouble(ref lastProfileTimings.allTriangleBoundsMs);
                 CalculateTriangleCentroidsArrayOnly();
-                if (collectProfileTimings)
-                {
-                    tCalculateTriangleCentroids = stopwatch.ElapsedTicks * ticksToMs;
-                }
+                profileTimer.RecordLapDouble(ref lastProfileTimings.calculateTriangleCentroidsMs);
                 CalculateEdgesAroundPointsMap();
-                if (collectProfileTimings)
-                {
-                    tCalculateEdgesAroundPointsMap = stopwatch.ElapsedTicks * ticksToMs;
-                }
+                profileTimer.RecordLapDouble(ref lastProfileTimings.calculateEdgesAroundPointsMapMs);
 
                 unwalkableComponentsCount = fixedPointBuilder.ResolveWalkabilityAndComponents(
                     delaunator,
@@ -385,26 +346,15 @@ namespace Rts
                     edgesWalkability,
                     triangleWalkableRegionIds);
                 constrainautor.ClearTemporaryListsKeepConstrainedEdges();
-                if (collectProfileTimings)
-                {
-                    tFindWalkableEdges = stopwatch.ElapsedTicks * ticksToMs;
-                }
+                profileTimer.RecordLapDouble(ref lastProfileTimings.findWalkableEdgesMs);
 
                 FinalizeNonTiledBuild(obstacles, true, true, true);
-                if (collectProfileTimings)
+                if (profileTimer.active)
                 {
-                    tDone = stopwatch.ElapsedTicks * ticksToMs;
                     lastProfileTimings.hasSample = true;
                     lastProfileTimings.allPointsCount = GetActivePointsCount();
-                    lastProfileTimings.addObstaclesWithConstraintsMs = tAddObstacles - tInitial;
-                    lastProfileTimings.delaunatorMs = tDelaunator - tAddObstacles;
-                    lastProfileTimings.constrainautorMs = tConstrainautor - tDelaunator;
-                    lastProfileTimings.allTriangleBoundsMs = tAllTriangleBounds - tConstrainautor;
-                    lastProfileTimings.calculateTriangleCentroidsMs = tCalculateTriangleCentroids - tAllTriangleBounds;
-                    lastProfileTimings.calculateEdgesAroundPointsMapMs = tCalculateEdgesAroundPointsMap - tCalculateTriangleCentroids;
-                    lastProfileTimings.findWalkableEdgesMs = tFindWalkableEdges - tCalculateEdgesAroundPointsMap;
-                    lastProfileTimings.resolveObstacleHullEdgesMs = tDone - tFindWalkableEdges;
-                    lastProfileTimings.totalMs = tDone - tInitial;
+                    profileTimer.RecordLapDouble(ref lastProfileTimings.resolveObstacleHullEdgesMs);
+                    profileTimer.RecordTotalDouble(ref lastProfileTimings.totalMs);
                 }
                 return;
             }
@@ -423,44 +373,26 @@ namespace Rts
                 lastConstraintEdges,
                 obstacleIntersections,
                 out totalNumberOfWorldBoundCorners);
-            if (collectProfileTimings)
-            {
-                tAddObstacles = stopwatch.ElapsedTicks * ticksToMs;
-            }
+            profileTimer.RecordLapDouble(ref lastProfileTimings.addObstaclesWithConstraintsMs);
 
             delaunator.Create(allPoints);
             delaunator.ClearTemporaryLists();
-            if (collectProfileTimings)
-            {
-                tDelaunator = stopwatch.ElapsedTicks * ticksToMs;
-            }
+            profileTimer.RecordLapDouble(ref lastProfileTimings.delaunatorMs);
 
             constrainautor.Create(delaunator, lastConstraintEdges, reason);
             constrainautor.ClearTemporaryLists();
-            if (collectProfileTimings)
-            {
-                tConstrainautor = stopwatch.ElapsedTicks * ticksToMs;
-            }
+            profileTimer.RecordLapDouble(ref lastProfileTimings.constrainautorMs);
 
             delaunator.GetTriangles(allTriangles);
             delaunator.GetEdges(allEdges);
 
             CalculateTriangleCoords();
-            if (collectProfileTimings)
-            {
-                tAllTriangleBounds = stopwatch.ElapsedTicks * ticksToMs;
-            }
+            profileTimer.RecordLapDouble(ref lastProfileTimings.allTriangleBoundsMs);
 
             legacyBuilder.CalculateTriangleCentroids(delaunator, allPoints, allTriangles, allTriangleCentroids);
-            if (collectProfileTimings)
-            {
-                tCalculateTriangleCentroids = stopwatch.ElapsedTicks * ticksToMs;
-            }
+            profileTimer.RecordLapDouble(ref lastProfileTimings.calculateTriangleCentroidsMs);
             CalculateEdgesAroundPointsMap();
-            if (collectProfileTimings)
-            {
-                tCalculateEdgesAroundPointsMap = stopwatch.ElapsedTicks * ticksToMs;
-            }
+            profileTimer.RecordLapDouble(ref lastProfileTimings.calculateEdgesAroundPointsMapMs);
             legacyBuilder.FindWalkableEdges(
                 obstacles,
                 worldBounds,
@@ -472,25 +404,14 @@ namespace Rts
                 totalNumberOfWorldBoundCorners,
                 trianglesWalkability,
                 edgesWalkability);
-            if (collectProfileTimings)
-            {
-                tFindWalkableEdges = stopwatch.ElapsedTicks * ticksToMs;
-            }
+            profileTimer.RecordLapDouble(ref lastProfileTimings.findWalkableEdgesMs);
             FinalizeNonTiledBuild(obstacles, true, true, false);
-            if (collectProfileTimings)
+            if (profileTimer.active)
             {
-                tDone = stopwatch.ElapsedTicks * ticksToMs;
                 lastProfileTimings.hasSample = true;
                 lastProfileTimings.allPointsCount = GetActivePointsCount();
-                lastProfileTimings.addObstaclesWithConstraintsMs = tAddObstacles - tInitial;
-                lastProfileTimings.delaunatorMs = tDelaunator - tAddObstacles;
-                lastProfileTimings.constrainautorMs = tConstrainautor - tDelaunator;
-                lastProfileTimings.allTriangleBoundsMs = tAllTriangleBounds - tConstrainautor;
-                lastProfileTimings.calculateTriangleCentroidsMs = tCalculateTriangleCentroids - tAllTriangleBounds;
-                lastProfileTimings.calculateEdgesAroundPointsMapMs = tCalculateEdgesAroundPointsMap - tCalculateTriangleCentroids;
-                lastProfileTimings.findWalkableEdgesMs = tFindWalkableEdges - tCalculateEdgesAroundPointsMap;
-                lastProfileTimings.resolveObstacleHullEdgesMs = tDone - tFindWalkableEdges;
-                lastProfileTimings.totalMs = tDone - tInitial;
+                profileTimer.RecordLapDouble(ref lastProfileTimings.resolveObstacleHullEdgesMs);
+                profileTimer.RecordTotalDouble(ref lastProfileTimings.totalMs);
             }
         }
 
@@ -579,20 +500,11 @@ namespace Rts
                 return;
             }
 
-            if (collectProfileTimings)
+            ProfileTimer profileTimer = new ProfileTimer();
+            profileTimer.Begin(collectProfileTimings);
+            if (profileTimer.active)
             {
                 lastProfileTimings.Clear();
-            }
-            Stopwatch stopwatch = null;
-            double ticksToMs = 0.0;
-            double tInitial = 0.0;
-            double tFindWalkableEdges = 0.0;
-            double tDone = 0.0;
-            if (collectProfileTimings)
-            {
-                stopwatch = Stopwatch.StartNew();
-                ticksToMs = 1000.0 / Stopwatch.Frequency;
-                tInitial = stopwatch.ElapsedTicks * ticksToMs;
             }
 
             if (builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
@@ -618,20 +530,15 @@ namespace Rts
                 }
 
                 unwalkableComponentsCount = builtUnwalkableComponentsCount;
-                if (collectProfileTimings)
-                {
-                    tFindWalkableEdges = stopwatch.ElapsedTicks * ticksToMs;
-                }
+                profileTimer.RecordLapDouble(ref lastProfileTimings.findWalkableEdgesMs);
 
                 FinalizeTiledBuild();
-                if (collectProfileTimings)
+                if (profileTimer.active)
                 {
-                    tDone = stopwatch.ElapsedTicks * ticksToMs;
                     lastProfileTimings.hasSample = true;
                     lastProfileTimings.allPointsCount = GetActivePointsCount();
-                    lastProfileTimings.findWalkableEdgesMs = tFindWalkableEdges - tInitial;
-                    lastProfileTimings.resolveObstacleHullEdgesMs = tDone - tFindWalkableEdges;
-                    lastProfileTimings.totalMs = tDone - tInitial;
+                    profileTimer.RecordLapDouble(ref lastProfileTimings.resolveObstacleHullEdgesMs);
+                    profileTimer.RecordTotalDouble(ref lastProfileTimings.totalMs);
                 }
                 return;
             }
@@ -646,10 +553,7 @@ namespace Rts
                     trianglesWalkability,
                     edgesWalkability,
                     triangleWalkableRegionIds);
-                if (collectProfileTimings)
-                {
-                    tFindWalkableEdges = stopwatch.ElapsedTicks * ticksToMs;
-                }
+                profileTimer.RecordLapDouble(ref lastProfileTimings.findWalkableEdgesMs);
 
                 FinalizeNonTiledBuild(obstacles, false, false, true);
             }
@@ -667,21 +571,16 @@ namespace Rts
                     totalNumberOfWorldBoundCorners,
                     trianglesWalkability,
                     edgesWalkability);
-                if (collectProfileTimings)
-                {
-                    tFindWalkableEdges = stopwatch.ElapsedTicks * ticksToMs;
-                }
+                profileTimer.RecordLapDouble(ref lastProfileTimings.findWalkableEdgesMs);
                 FinalizeNonTiledBuild(obstacles, false, false, false);
             }
 
-            if (collectProfileTimings)
+            if (profileTimer.active)
             {
-                tDone = stopwatch.ElapsedTicks * ticksToMs;
                 lastProfileTimings.hasSample = true;
                 lastProfileTimings.allPointsCount = GetActivePointsCount();
-                lastProfileTimings.findWalkableEdgesMs = tFindWalkableEdges - tInitial;
-                lastProfileTimings.resolveObstacleHullEdgesMs = tDone - tFindWalkableEdges;
-                lastProfileTimings.totalMs = tDone - tInitial;
+                profileTimer.RecordLapDouble(ref lastProfileTimings.resolveObstacleHullEdgesMs);
+                profileTimer.RecordTotalDouble(ref lastProfileTimings.totalMs);
             }
         }
 

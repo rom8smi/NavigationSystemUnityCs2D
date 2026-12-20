@@ -41,6 +41,7 @@
   </ItemGroup>
   <ItemGroup>
      <Compile Include="Assets/Scripts/Debug/Debug.cs" />
+     <Compile Include="Assets/Scripts/Debug/ProfileTimer.cs" />
      <None Include="Assets/Scripts/Debug/NavigationSystem.Debug.asmdef" />
     <Reference Include="UnityEditor.iOS.Extensions.Xcode">
         <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/PlaybackEngines/MacStandaloneSupport/UnityEditor.iOS.Extensions.Xcode.dll</HintPath>
