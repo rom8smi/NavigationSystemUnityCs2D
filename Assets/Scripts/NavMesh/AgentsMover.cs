@@ -1,66 +1,132 @@
 using System.Collections.Generic;
-using DelaunatorSharp;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class AgentsMover
     {
-        const float epsilon = 0.001f;
-
-        int findPathsIndex = 0;
+        public int findPathsIndex;
         public int maxRepathsCount;
-        float velocitySmoothingMin;
-        float velocitySmoothingMax;
-        public int localAvoidancePowerFactor;
-        public int maxLocalAvoidanceNeighbours;
-        public Delaunator triangulation;
+        public int crowdSolverMode;
+        public int lastCrowdSolverMode;
+        public bool forceWalkableCheckNextStep;
+        public bool hasSyncedNavMesh;
+        public bool collectProfileTimings;
+        public AgentsMoverProfileTimings lastProfileTimings;
 
-        public bool useKdTreeForNeighbours = false;
+        public CrowdSpatialGrid spatialGrid;
+        public LegacyCrowdSolver legacyCrowdSolver;
+        public DampedCrowdSolver dampedCrowdSolver;
+        public PbdCrowdSolver pbdCrowdSolver;
+        public HierarchicalCrowdSolver hierarchicalCrowdSolver;
+        public HierarchicalGroupCrowdSolver hierarchicalGroupCrowdSolver;
 
         public AgentsMover()
         {
-            triangulation = new Delaunator();
+            findPathsIndex = 0;
+            maxRepathsCount = 40;
+            crowdSolverMode = CrowdSolverMode.HIERARCHICAL_GROUPS;
+            lastCrowdSolverMode = crowdSolverMode;
+            forceWalkableCheckNextStep = true;
+            hasSyncedNavMesh = false;
+            collectProfileTimings = false;
+            lastProfileTimings = new AgentsMoverProfileTimings();
+
+            spatialGrid = new CrowdSpatialGrid();
+            legacyCrowdSolver = new LegacyCrowdSolver();
+            dampedCrowdSolver = new DampedCrowdSolver();
+            pbdCrowdSolver = new PbdCrowdSolver();
+            hierarchicalCrowdSolver = new HierarchicalCrowdSolver();
+            hierarchicalGroupCrowdSolver = new HierarchicalGroupCrowdSolver();
         }
 
-        public void SetVelocitySmoothing(float p_velocitySmoothingMin, float p_velocitySmoothingMax)
+        public void SyncAgentTriangleCacheWithNavMesh(
+            List<Agent> agents,
+            NavMesh navMesh)
         {
-            velocitySmoothingMin = p_velocitySmoothingMin;
-            velocitySmoothingMax = p_velocitySmoothingMax;
+            if (!hasSyncedNavMesh || navMesh.agentsMoverTriangleCacheDirty)
+            {
+                int agentsCount = agents.Count;
+                for (int i = 0; i < agentsCount; i++)
+                {
+                    agents[i].currentTriangle = -1;
+                    if (agents[i].searchPathLater)
+                    {
+                        agents[i].searchPathLater = false;
+                        agents[i].destinationUpdateNeeded = true;
+                        agents[i].pathMovementFailuresCount = 0;
+                    }
+                }
+                hasSyncedNavMesh = true;
+                navMesh.agentsMoverTriangleCacheDirty = false;
+            }
+        }
+
+        public static bool HasAnyActiveAgent(List<Agent> agents, List<AgentType> agentTypes)
+        {
+            int agentsCount = agents.Count;
+            int typesCount = agentTypes.Count;
+            for (int i = 0; i < agentsCount; i++)
+            {
+                int typeIndex = agents[i].agentTypeIndex;
+                if (typeIndex >= 0 && typeIndex < typesCount)
+                {
+                    if (!agentTypes[typeIndex].isStatic)
+                    {
+                        if (agents[i].followingPath ||
+                            agents[i].destinationUpdateNeeded ||
+                            agents[i].searchPathLater ||
+                            agents[i].pathVelocity.LengthSquared() > 0.0f ||
+                            agents[i].powerFactorSum > 0.0f ||
+                            agents[i].finalVelocity.LengthSquared() > 1e-8f ||
+                            agents[i].wallContactSteps > 0)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
         }
 
         public void MoveAgents(
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<List<int>> agentNeighbours,
-            List<int> agentNeighbourCounts,
             List<AgentType> agentTypes,
             float largestAgentRadius,
             NavMesh navMesh,
             Pathfinding pathfinding,
             float deltaTime)
         {
-            Repath(agents, agentPositions, pathfinding, navMesh);
-            CalculatePathVelocities(agents, agentPositions, navMesh);
-
-            if (useKdTreeForNeighbours)
+            ProfileTimer profileTimer = new ProfileTimer();
+            profileTimer.Begin(collectProfileTimings);
+            if (profileTimer.active)
             {
-                FindNeighboursWithKdTree(agents, agentPositions, agentNeighbours, agentNeighbourCounts, agentTypes);
+                lastProfileTimings.Clear();
+            }
+
+            Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
+            profileTimer.RecordLapFloat(ref lastProfileTimings.repathMs);
+
+            if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
+            {
+                return;
+            }
+
+            CalculatePathVelocities(agents, agentPositions, navMesh);
+            profileTimer.RecordLapFloat(ref lastProfileTimings.calculatePathVelocitiesMs);
+
+            if (agents.Count < 3)
+            {
+                CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, deltaTime);
             }
             else
             {
-                if (agentPositions.Count < 3)
-                {
-                    FindNeighboursDirect(agents, agentPositions, agentNeighbours, agentNeighbourCounts, largestAgentRadius);
-                }
-                else
-                {
-                    triangulation.Create(agentPositions);
-                    FindNeighboursWithTriangulation(agentNeighbours, agentNeighbourCounts);
-                }
-            }
+                BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
+                profileTimer.RecordLapFloat(ref lastProfileTimings.findNeighboursMs);
 
-            CalculateVelocitiesFromNeighbours(agents, agentPositions, agentNeighbours, agentNeighbourCounts, agentTypes, navMesh, deltaTime);
+                CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
+            }
+            profileTimer.RecordLapFloat(ref lastProfileTimings.calculateVelocitiesFromNeighboursMs);
         }
 
         public void CalculatePathVelocities(
@@ -69,496 +135,555 @@ namespace TriangulationNavigation
             NavMesh navMesh)
         {
             int agentsCount = agents.Count;
+            bool useHierarchicalFlow = (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW);
+            bool useHierarchicalGroups = (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS);
             for (int i = 0; i < agentsCount; i++)
             {
-                agents[i].pathVelocity = FollowPath(agentPositions[i], agents[i], navMesh);
+                if (agents[i].followingPath ||
+                    agents[i].destinationUpdateNeeded ||
+                    agents[i].pathVelocity.LengthSquared() > 0.0f)
+                {
+                    bool handled = false;
+                    if (useHierarchicalFlow)
+                    {
+                        handled = hierarchicalCrowdSolver.CalculateFlowFieldPathVelocity(i, agentPositions[i], agents[i], navMesh);
+                    }
+                    else if (useHierarchicalGroups)
+                    {
+                        handled = hierarchicalGroupCrowdSolver.CalculateGroupPathVelocity(i, agentPositions[i], agents[i], navMesh);
+                    }
+                    if (!handled)
+                    {
+                        agents[i].pathVelocity = FollowPath(agentPositions[i], agents[i], navMesh);
+                    }
+                }
             }
         }
 
-        public void FindNeighboursDirect(
+        public void BuildSpatialGrid(
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<List<int>> agentNeighbours,
-            List<int> agentNeighbourCounts,
+            List<AgentType> agentTypes,
             float largestAgentRadius)
         {
-            int agentNeighbourCountsSize = agentNeighbourCounts.Count;
-            for (int i = 0; i < agentNeighbourCountsSize; i++)
+            if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
             {
-                agentNeighbourCounts[i] = 0;
+                return;
             }
-
-            float maxNeighbourDistanceSquare = 4.0f * largestAgentRadius * largestAgentRadius;
-
-            int agentsCount = agents.Count;
-            for (int i = 0; i < agentsCount; i++)
-            {
-                Float2 agentPosition = agentPositions[i];
-
-                for (int j = i + 1; j < agentsCount; j++)
-                {
-                    Float2 relative = agentPosition - agentPositions[j];
-                    float distanceSquare = relative.LengthSquared();
-
-                    if (distanceSquare <= maxNeighbourDistanceSquare)
-                    {
-                        if (agentNeighbourCounts[i] < agentNeighbours[i].Count)
-                        {
-                            agentNeighbours[i][agentNeighbourCounts[i]] = j;
-                        }
-                        else
-                        {
-                            agentNeighbours[i].Add(j);
-                        }
-
-                        if (agentNeighbourCounts[j] < agentNeighbours[j].Count)
-                        {
-                            agentNeighbours[j][agentNeighbourCounts[j]] = i;
-                        }
-                        else
-                        {
-                            agentNeighbours[j].Add(i);
-                        }
-
-                        agentNeighbourCounts[i]++;
-                        agentNeighbourCounts[j]++;
-                    }
-                }
-            }
-
-            for (int i = 0; i < agentNeighbourCountsSize; i++)
-            {
-                if (agentNeighbours[i].Count > agentNeighbourCounts[i] + 2)
-                {
-                    agentNeighbours[i].Resize(agentNeighbourCounts[i]);
-                }
-            }
+            spatialGrid.BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
         }
 
-        public void FindNeighboursWithTriangulation(
-            List<List<int>> agentNeighbours,
-            List<int> agentNeighbourCounts)
-        {
-            int agentNeighbourCountsSize = agentNeighbourCounts.Count;
-            for (int i = 0; i < agentNeighbourCountsSize; i++)
-            {
-                agentNeighbourCounts[i] = 0;
-            }
-
-            for (int e = 0; e < triangulation.trianglesLen; e++)
-            {
-                if (e > triangulation.halfedges[e])
-                {
-                    int p = triangulation.triangles[e];
-                    int q = triangulation.triangles[Delaunator.NextHalfedge(e)];
-
-                    if (agentNeighbourCounts[p] < agentNeighbours[p].Count)
-                    {
-                        agentNeighbours[p][agentNeighbourCounts[p]] = q;
-                    }
-                    else
-                    {
-                        agentNeighbours[p].Add(q);
-                    }
-
-                    if (agentNeighbourCounts[q] < agentNeighbours[q].Count)
-                    {
-                        agentNeighbours[q][agentNeighbourCounts[q]] = p;
-                    }
-                    else
-                    {
-                        agentNeighbours[q].Add(p);
-                    }
-
-                    agentNeighbourCounts[p]++;
-                    agentNeighbourCounts[q]++;
-                }
-            }
-
-            for (int i = 0; i < agentNeighbourCountsSize; i++)
-            {
-                if (agentNeighbours[i].Count > agentNeighbourCounts[i] + 2)
-                {
-                    agentNeighbours[i].Resize(agentNeighbourCounts[i]);
-                }
-            }
-        }
-
-        public void FindNeighboursWithKdTree(
+        public void CalculateVelocitiesInternal(
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<List<int>> agentNeighbours,
-            List<int> agentNeighbourCounts,
-            List<AgentType> agentTypes)
+            List<AgentType> agentTypes,
+            NavMesh navMesh,
+            float deltaTime,
+            bool useSpatialGrid)
         {
-            List<List<int>> radialAgentIndices = new List<List<int>>();
-            List<List<Float2>> radialAgentPositions = new List<List<Float2>>();
-            List<int> radialAgentCounts = new List<int>();
-            List<KDTree2D> radialKdTrees = new List<KDTree2D>();
-
-            int agentTypesCount = agentTypes.Count;
-            for (int i = 0; i < agentTypesCount; i++)
+            SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
+            if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
             {
-                radialAgentIndices.Add(new List<int>());
-                radialAgentPositions.Add(new List<Float2>());
-                radialAgentCounts.Add(0);
-                radialKdTrees.Add(null);
+                return;
             }
-
-            int agentsCount = agents.Count;
-            for (int i = 0; i < agentsCount; i++)
+            if (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW)
             {
-                int agentTypeIndex = agents[i].agentTypeIndex;
-                radialAgentIndices[agentTypeIndex].Add(i);
-                radialAgentPositions[agentTypeIndex].Add(agentPositions[i]);
-                radialAgentCounts[agentTypeIndex]++;
+                hierarchicalCrowdSolver.CalculateVelocities(
+                    pbdCrowdSolver,
+                    spatialGrid,
+                    agents,
+                    agentPositions,
+                    agentTypes,
+                    navMesh,
+                    deltaTime,
+                    useSpatialGrid,
+                    forceWalkableCheckNextStep);
             }
-
-            for (int i = 0; i < agentTypesCount; i++)
+            else if (crowdSolverMode == CrowdSolverMode.PBD_CPA ||
+                     crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS)
             {
-                if (radialAgentCounts[i] > 0)
+                pbdCrowdSolver.CalculateVelocities(
+                    spatialGrid,
+                    agents,
+                    agentPositions,
+                    agentTypes,
+                    navMesh,
+                    deltaTime,
+                    useSpatialGrid,
+                    forceWalkableCheckNextStep,
+                    false,
+                    null);
+            }
+            else if (crowdSolverMode == CrowdSolverMode.DAMPED_FORCE)
+            {
+                if (useSpatialGrid)
                 {
-                    radialKdTrees[i] = KDTree2D.MakeFromPoints(radialAgentPositions[i].ToArray());
+                    dampedCrowdSolver.CalculateVelocitiesWithSpatialGrid(
+                        spatialGrid,
+                        agents,
+                        agentPositions,
+                        agentTypes,
+                        navMesh,
+                        deltaTime,
+                        forceWalkableCheckNextStep);
+                }
+                else
+                {
+                    dampedCrowdSolver.CalculateVelocitiesDirect(
+                        spatialGrid,
+                        agents,
+                        agentPositions,
+                        agentTypes,
+                        navMesh,
+                        deltaTime,
+                        forceWalkableCheckNextStep);
+                }
+            }
+            else
+            {
+                if (useSpatialGrid)
+                {
+                    legacyCrowdSolver.CalculateVelocitiesWithSpatialGrid(
+                        spatialGrid,
+                        agents,
+                        agentPositions,
+                        agentTypes,
+                        navMesh,
+                        deltaTime,
+                        forceWalkableCheckNextStep);
+                }
+                else
+                {
+                    legacyCrowdSolver.CalculateVelocitiesDirect(
+                        spatialGrid,
+                        agents,
+                        agentPositions,
+                        agentTypes,
+                        navMesh,
+                        deltaTime,
+                        forceWalkableCheckNextStep);
                 }
             }
 
-            int agentNeighbourCountsSize = agentNeighbourCounts.Count;
-            for (int i = 0; i < agentNeighbourCountsSize; i++)
-            {
-                agentNeighbourCounts[i] = 0;
-            }
-
-            List<int> relativeNeighbours = new List<int>();
-
-            for (int i = 0; i < agentsCount; i++)
-            {
-                Float2 agentPosition = agentPositions[i];
-                Float2 avoidanceVelocity = Float2.Zero();
-                int agentTypeIndex = agents[i].agentTypeIndex;
-                float radius = agentTypes[agentTypeIndex].radius;
-
-                for (int j = 0; j < agentTypesCount; j++)
-                {
-                    if (radialAgentCounts[j] > 0)
-                    {
-                        int maxNeighbours = maxLocalAvoidanceNeighbours;
-                        if (j != agentTypeIndex)
-                        {
-                            maxNeighbours = maxLocalAvoidanceNeighbours - 1;
-                        }
-
-                        float radiiSum = radius + agentTypes[j].radius;
-                        relativeNeighbours.Clear();
-                        radialKdTrees[j].FindNearestsBall(agentPosition, radiiSum, relativeNeighbours);
-
-                        int relativeNeighboursCount = relativeNeighbours.Count;
-                        for (int k = 0; k < relativeNeighboursCount; k++)
-                        {
-                            int relativeNeighbour = relativeNeighbours[k];
-                            int neighbour = radialAgentIndices[j][relativeNeighbour];
-
-                            if (neighbour != i)
-                            {
-                                if (agentNeighbourCounts[i] < agentNeighbours[i].Count)
-                                {
-                                    agentNeighbours[i][agentNeighbourCounts[i]] = neighbour;
-                                }
-                                else
-                                {
-                                    agentNeighbours[i].Add(neighbour);
-                                }
-
-                                agentNeighbourCounts[i]++;
-                            }
-                        }
-                    }
-                }
-            }
+            forceWalkableCheckNextStep = false;
         }
 
-        public void CalculateVelocitiesFromNeighbours(
+        public void CalculateVelocitiesDirect(
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<List<int>> agentNeighbours,
-            List<int> agentNeighbourCounts,
             List<AgentType> agentTypes,
             NavMesh navMesh,
             float deltaTime)
         {
-            int agentsCount = agents.Count;
-            for (int i = 0; i < agentsCount; i++)
-            {
-                Float2 agentPosition = agentPositions[i];
-                Float2 avoidanceVelocity = Float2.Zero();
-                Float2 softAvoidanceVelocity = Float2.Zero();
-                bool hasSoftAvoidance = false;
-                float powerFactorSum = 0.0f;
-                int agentTypeIndex = agents[i].agentTypeIndex;
-                float radius = agentTypes[agentTypeIndex].radius;
-
-                List<int> neighbours = agentNeighbours[i];
-                int neighboursCount = agentNeighbourCounts[i];
-
-                for (int k = 0; k < neighboursCount; k++)
-                {
-                    int neighbour = neighbours[k];
-                    int neighbourAgentTypeIndex = agents[neighbour].agentTypeIndex;
-                    float neighbourRadius = agentTypes[neighbourAgentTypeIndex].radius;
-
-                    float radiiSum = radius + neighbourRadius;
-                    float radiiSumSquare = radiiSum * radiiSum;
-
-                    Float2 relative = agentPosition - agentPositions[neighbour];
-                    float distanceSquare = relative.LengthSquared();
-
-                    if (distanceSquare < epsilon)
-                    {
-                        distanceSquare = epsilon;
-                    }
-
-                    float normalizedDistanceSquare = distanceSquare / radiiSumSquare;
-
-                    if (normalizedDistanceSquare < 1.0f)
-                    {
-                        if (agentTypes[neighbourAgentTypeIndex].softLocalAvoidance)
-                        {
-                            softAvoidanceVelocity += relative.Normalized();
-                            hasSoftAvoidance = true;
-                        }
-                        else
-                        {
-                            float powerFactor = 1.0f;
-                            for (int l = 0; l < localAvoidancePowerFactor; l++)
-                            {
-                                powerFactor *= normalizedDistanceSquare;
-                            }
-                            avoidanceVelocity += relative.Normalized() / powerFactor;
-                            powerFactorSum += 1.0f / powerFactor;
-                        }
-                    }
-                }
-
-                if (hasSoftAvoidance)
-                {
-                    softAvoidanceVelocity.Normalize();
-                    softAvoidanceVelocity = softAvoidanceVelocity * (agents[i].pathVelocity.Length() * 0.8f);
-                    avoidanceVelocity += softAvoidanceVelocity;
-                }
-
-                agents[i].localAvoidanceVelocity = avoidanceVelocity;
-                agents[i].powerFactorSum = powerFactorSum;
-
-                if (!agentTypes[agentTypeIndex].isStatic)
-                {
-                    CalculateFinalVelocities(agents, agentPositions, deltaTime, navMesh, i);
-                }
-            }
+            CalculateVelocitiesInternal(agents, agentPositions, agentTypes, navMesh, deltaTime, false);
         }
 
-        void CalculateFinalVelocities(
+        public void CalculateVelocitiesWithSpatialGrid(
             List<Agent> agents,
             List<Float2> agentPositions,
-            float deltaTime,
+            List<AgentType> agentTypes,
             NavMesh navMesh,
-            int i)
+            float deltaTime)
         {
-            float previousDensity = agents[i].density;
-            float density = 1.0f - MathUtils.Clamp01(1.0f / agents[i].powerFactorSum);
-            density = 0.9f * previousDensity + 0.1f * density;
-            agents[i].density = density;
-
-            Float2 finalVelocity = agents[i].finalVelocity;
-            float currentVelocitySmoothingFactor = MathUtils.InterpolateClamped(density, 0.0f, 1.0f, velocitySmoothingMin, velocitySmoothingMax);
-            float speedDeltaTime = agents[i].speed * deltaTime;
-
-            finalVelocity = finalVelocity * currentVelocitySmoothingFactor +
-                         (agents[i].pathVelocity + agents[i].localAvoidanceVelocity).Normalized() * (1.0f - currentVelocitySmoothingFactor) * speedDeltaTime;
-
-            Float2 currentPosition = agentPositions[i];
-            Float2 newPosition = currentPosition + finalVelocity;
-            GetNearestWalkablePositionResult getNearestWalkablePositionResult = navMesh.TryMoveToWalkableArea(newPosition);
-
-            if (getNearestWalkablePositionResult.wasMoved)
-            {
-                newPosition = getNearestWalkablePositionResult.position;
-                finalVelocity = newPosition - currentPosition;
-
-                if (finalVelocity.LengthSquared() > speedDeltaTime * speedDeltaTime)
-                {
-                    finalVelocity = finalVelocity.Normalized() * speedDeltaTime;
-                }
-            }
-            agents[i].finalVelocity = finalVelocity;
-            agentPositions[i] += finalVelocity;
+            CalculateVelocitiesInternal(agents, agentPositions, agentTypes, navMesh, deltaTime, true);
         }
 
-        void FindNearestsBall(
-            List<List<int>> allNeighbours,
-            int point,
-            List<Float2> positions,
-            List<bool> allVisited,
-            float radiusSqr,
-            List<int> neighbours,
-            List<float> relativeNeighboursDistSqr)
-        {
-            List<int> openSet = new List<int>();
-            Float2 pointPosition = positions[point];
-
-            List<int> visited = new List<int>();
-
-            int pointNeighboursCount = allNeighbours[point].Count;
-            for (int i = 0; i < pointNeighboursCount; i++)
-            {
-                int neighbour = allNeighbours[point][i];
-                openSet.Add(neighbour);
-                allVisited[neighbour] = true;
-                visited.Add(neighbour);
-            }
-
-            while (openSet.Count > 0)
-            {
-                int neighbour = openSet[openSet.Count - 1];
-                float sqrDistance = (positions[neighbour] - pointPosition).LengthSquared();
-
-                if (sqrDistance < 2.0f * radiusSqr)
-                {
-                    if (sqrDistance < radiusSqr)
-                    {
-                        neighbours.Add(neighbour);
-                        relativeNeighboursDistSqr.Add(sqrDistance);
-                    }
-
-                    int neighbourNeighboursCount = allNeighbours[neighbour].Count;
-                    for (int i = 0; i < neighbourNeighboursCount; i++)
-                    {
-                        int neighbourOfNeighbour = allNeighbours[neighbour][i];
-                        if (!allVisited[neighbourOfNeighbour])
-                        {
-                            openSet.Add(neighbourOfNeighbour);
-                            allVisited[neighbourOfNeighbour] = true;
-                            visited.Add(neighbourOfNeighbour);
-                        }
-                    }
-                }
-
-                openSet.RemoveAt(openSet.Count - 1);
-            }
-
-            int visitedCount = visited.Count;
-            for (int i = 0; i < visitedCount; i++)
-            {
-                allVisited[visited[i]] = false;
-            }
-        }
-
-        public void Repath(List<Agent> agents, List<Float2> agentPositions, Pathfinding pathfinding, NavMesh navMesh)
+        public void Repath(
+            List<Agent> agents,
+            List<Float2> agentPositions,
+            List<AgentType> agentTypes,
+            Pathfinding pathfinding,
+            NavMesh navMesh)
         {
             int repathsCount = 0;
-
             int agentsCount = agents.Count;
+            int effectiveMaxRepaths = MathUtils.Max(maxRepathsCount, agentsCount / 60);
+
+            bool leavingFlow =
+                (lastCrowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW &&
+                 crowdSolverMode != CrowdSolverMode.HIERARCHICAL_FLOW);
+            bool leavingGroups =
+                (lastCrowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS &&
+                 crowdSolverMode != CrowdSolverMode.HIERARCHICAL_GROUPS);
+            if (leavingFlow || leavingGroups)
+            {
+                for (int i = 0; i < agentsCount; i++)
+                {
+                    if (agents[i].followingPath)
+                    {
+                        agents[i].destinationUpdateNeeded = true;
+                    }
+                }
+            }
+            lastCrowdSolverMode = crowdSolverMode;
+
+            if (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW)
+            {
+                SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
+                hierarchicalCrowdSolver.PrepareMacroFlowFields(agents, agentPositions, navMesh);
+            }
+            else if (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS)
+            {
+                SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
+                bool skipPrepareGroups =
+                    !navMesh.hierarchicalGroupsNeedsSync &&
+                    hierarchicalGroupCrowdSolver.hasSyncedNavMesh &&
+                    hierarchicalGroupCrowdSolver.GetActiveGroupsCount() == 0 &&
+                    !HasAnyActiveAgent(agents, agentTypes);
+                if (!skipPrepareGroups)
+                {
+                    hierarchicalGroupCrowdSolver.PrepareGroups(agents, agentPositions, agentTypes, pathfinding, navMesh);
+                }
+            }
+
             for (int i = 0; i < agentsCount; i++)
             {
                 findPathsIndex++;
-                if (findPathsIndex >= agents.Count)
+                if (findPathsIndex >= agentsCount)
                 {
                     findPathsIndex = 0;
                 }
 
-                if (agents[findPathsIndex].followingPath)
+                if (agents[findPathsIndex].cornerRepathCooldown > 0)
                 {
-                    int currentWaypointIndex = agents[findPathsIndex].currentWaypointIndex;
-                    float remainingPathDistance = (agents[findPathsIndex].waypoints[currentWaypointIndex] - agentPositions[findPathsIndex]).Length() +
-                        PathUtils.CalculatePathLength(agents[findPathsIndex].waypoints, currentWaypointIndex);
-
-                    if (remainingPathDistance >= agents[findPathsIndex].remainingPathDistance)
-                    {
-                        agents[findPathsIndex].pathMovementFailuresCount++;
-
-                        if (agents[findPathsIndex].pathMovementFailuresCount > 50)
-                        {
-                            Float2 targetPosition = agents[findPathsIndex].destination;
-                            Path path = pathfinding.FindPath(agentPositions[findPathsIndex], targetPosition, navMesh);
-
-                            if (path.success)
-                            {
-                                agents[findPathsIndex].waypoints = path.waypoints;
-                                agents[findPathsIndex].currentWaypointIndex = 0;
-                            }
-
-                            agents[findPathsIndex].pathMovementFailuresCount = 0;
-                            repathsCount++;
-
-                            if (repathsCount >= maxRepathsCount)
-                            {
-                                return;
-                            }
-                        }
-                    }
-
-                    agents[findPathsIndex].remainingPathDistance = remainingPathDistance;
+                    agents[findPathsIndex].cornerRepathCooldown--;
                 }
-                else if (agents[findPathsIndex].searchPathLater)
-                {
-                    agents[findPathsIndex].pathMovementFailuresCount++;
 
-                    if (agents[findPathsIndex].pathMovementFailuresCount > 100)
+                bool skipAstarForHierarchical =
+                    ((crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW) &&
+                     hierarchicalCrowdSolver.IsFlowFieldAgent(findPathsIndex)) ||
+                    ((crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS) &&
+                     hierarchicalGroupCrowdSolver.IsGroupSteeredAgent(findPathsIndex));
+
+                if (!skipAstarForHierarchical)
+                {
+                    if (agents[findPathsIndex].destinationUpdateNeeded)
                     {
                         Float2 targetPosition = agents[findPathsIndex].destination;
                         Path path = pathfinding.FindPath(agentPositions[findPathsIndex], targetPosition, navMesh);
 
-                        if (path.success)
+                        if (path.success && path.waypoints.Count > 0)
                         {
                             agents[findPathsIndex].waypoints = path.waypoints;
                             agents[findPathsIndex].currentWaypointIndex = 0;
                             agents[findPathsIndex].followingPath = true;
                             agents[findPathsIndex].searchPathLater = false;
                         }
+                        else
+                        {
+                            agents[findPathsIndex].searchPathLater = true;
+                            if (agents[findPathsIndex].waypoints.Count == 0)
+                            {
+                                agents[findPathsIndex].followingPath = false;
+                            }
+                        }
 
+                        agents[findPathsIndex].destinationUpdateNeeded = false;
                         agents[findPathsIndex].pathMovementFailuresCount = 0;
+                        agents[findPathsIndex].wallContactSteps = 0;
+                        agents[findPathsIndex].cornerRepathCooldown = 0;
+                        agents[findPathsIndex].waypointLookaheadCooldown = 0;
                         repathsCount++;
 
-                        if (repathsCount >= maxRepathsCount)
+                        if (repathsCount >= effectiveMaxRepaths)
                         {
                             return;
+                        }
+                    }
+                    else
+                    {
+                        int waypointsCount = agents[findPathsIndex].waypoints.Count;
+                        int currentWaypointIndex = agents[findPathsIndex].currentWaypointIndex;
+                        if (agents[findPathsIndex].followingPath &&
+                            currentWaypointIndex >= 0 &&
+                            currentWaypointIndex < waypointsCount)
+                        {
+                            Float2 currentPos = agentPositions[findPathsIndex];
+                            float remainingPathDistance = (agents[findPathsIndex].waypoints[currentWaypointIndex] - currentPos).Length() +
+                                                          PathUtils.CalculatePathLength(agents[findPathsIndex].waypoints, currentWaypointIndex);
+
+                            if (remainingPathDistance >= agents[findPathsIndex].remainingPathDistance)
+                            {
+                                agents[findPathsIndex].pathMovementFailuresCount++;
+                            }
+
+                            bool shouldCheckCornerLos = false;
+                            if (agents[findPathsIndex].cornerRepathCooldown == 0 &&
+                                navMesh.worldBounds.IsInside(currentPos))
+                            {
+                                if (agents[findPathsIndex].wallContactSteps >= 3 &&
+                                    (agents[findPathsIndex].wallContactSteps == 3 ||
+                                     (agents[findPathsIndex].wallContactSteps % 10) == 0))
+                                {
+                                    shouldCheckCornerLos = true;
+                                }
+                                else if (agents[findPathsIndex].pathMovementFailuresCount > 0 &&
+                                         (agents[findPathsIndex].pathMovementFailuresCount % 8) == 0)
+                                {
+                                    shouldCheckCornerLos = true;
+                                }
+                            }
+
+                            bool waypointBlocked = false;
+                            if (shouldCheckCornerLos)
+                            {
+                                if (currentWaypointIndex >= 0 && currentWaypointIndex < waypointsCount)
+                                {
+                                    Float2 targetWaypoint = agents[findPathsIndex].waypoints[currentWaypointIndex];
+                                    Float2 toWaypoint = targetWaypoint - currentPos;
+                                    float distToWaypointSqr = toWaypoint.LengthSquared();
+                                    if (distToWaypointSqr > 0.25f)
+                                    {
+                                        if (!CanReachWaypointInStraightLine(currentPos, targetWaypoint, navMesh))
+                                        {
+                                            waypointBlocked = true;
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (waypointBlocked || agents[findPathsIndex].pathMovementFailuresCount > 50)
+                            {
+                                Float2 targetPosition = agents[findPathsIndex].destination;
+                                Path path = pathfinding.FindPath(currentPos, targetPosition, navMesh);
+
+                                if (path.success && path.waypoints.Count > 0)
+                                {
+                                    agents[findPathsIndex].waypoints = path.waypoints;
+                                    agents[findPathsIndex].currentWaypointIndex = 0;
+                                    remainingPathDistance = (agents[findPathsIndex].waypoints[0] - currentPos).Length() +
+                                                            PathUtils.CalculatePathLength(agents[findPathsIndex].waypoints, 0);
+                                }
+
+                                agents[findPathsIndex].pathMovementFailuresCount = 0;
+                                agents[findPathsIndex].wallContactSteps = 0;
+                                agents[findPathsIndex].waypointLookaheadCooldown = 0;
+                                if (waypointBlocked)
+                                {
+                                    agents[findPathsIndex].cornerRepathCooldown = 15;
+                                }
+
+                                agents[findPathsIndex].remainingPathDistance = remainingPathDistance;
+                                repathsCount++;
+
+                                if (repathsCount >= effectiveMaxRepaths)
+                                {
+                                    return;
+                                }
+                            }
+                            else
+                            {
+                                agents[findPathsIndex].remainingPathDistance = remainingPathDistance;
+                            }
+                        }
+                        else if (agents[findPathsIndex].searchPathLater)
+                        {
+                            agents[findPathsIndex].pathMovementFailuresCount++;
+
+                            if (agents[findPathsIndex].pathMovementFailuresCount > 30)
+                            {
+                                Float2 targetPosition = agents[findPathsIndex].destination;
+                                Path path = pathfinding.FindPath(agentPositions[findPathsIndex], targetPosition, navMesh);
+
+                                if (path.success && path.waypoints.Count > 0)
+                                {
+                                    agents[findPathsIndex].waypoints = path.waypoints;
+                                    agents[findPathsIndex].currentWaypointIndex = 0;
+                                    agents[findPathsIndex].followingPath = true;
+                                    agents[findPathsIndex].searchPathLater = false;
+                                    agents[findPathsIndex].waypointLookaheadCooldown = 0;
+                                }
+
+                                agents[findPathsIndex].pathMovementFailuresCount = 0;
+                                repathsCount++;
+
+                                if (repathsCount >= effectiveMaxRepaths)
+                                {
+                                    return;
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        Float2 FollowPath(Float2 position, Agent agent, NavMesh navMesh)
+        public static bool CanReachWaypointInStraightLine(Float2 position, Float2 targetWaypoint, NavMesh navMesh)
+        {
+            return CrowdSolverUtils.CanReachPointCleanly(position, targetWaypoint, navMesh);
+        }
+
+        public static bool HasReachedGoal(
+            Float2 position,
+            Agent agent,
+            float stopDistanceSqr,
+            NavMesh navMesh)
+        {
+            float destDistSqr = (agent.destination - position).LengthSquared();
+            if (destDistSqr <= stopDistanceSqr)
+            {
+                if (destDistSqr <= 0.01f ||
+                    navMesh.IsDestinationUnreachableOrUnwalkable(position, agent.destination) ||
+                    CanReachWaypointInStraightLine(position, agent.destination, navMesh))
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                int wpCount = agent.waypoints.Count;
+                if (wpCount > 0)
+                {
+                    Float2 lastWp = agent.waypoints[wpCount - 1];
+                    float lastWpDistSqr = (lastWp - position).LengthSquared();
+                    if (lastWpDistSqr <= stopDistanceSqr &&
+                        navMesh.IsDestinationUnreachableOrUnwalkable(position, agent.destination))
+                    {
+                        if (lastWpDistSqr <= 0.01f ||
+                            CanReachWaypointInStraightLine(position, lastWp, navMesh))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        public Float2 FollowPath(Float2 position, Agent agent, NavMesh navMesh)
         {
             if (!agent.followingPath)
             {
                 return Float2.Zero();
             }
 
-            Float2 relative = agent.waypoints[agent.currentWaypointIndex] - position;
+            if (agent.waypointLookaheadCooldown > 0)
+            {
+                agent.waypointLookaheadCooldown--;
+            }
+
             float stopDistanceSquare = MathUtils.InterpolateClamped(agent.density, 0.0f, 1.0f, 0.01f, 1.5f);
+            int waypointsCount = agent.waypoints.Count;
+            if (waypointsCount == 0)
+            {
+                if (!agent.destinationUpdateNeeded && !agent.searchPathLater)
+                {
+                    if (HasReachedGoal(position, agent, stopDistanceSquare, navMesh))
+                    {
+                        agent.followingPath = false;
+                    }
+                    else
+                    {
+                        agent.destinationUpdateNeeded = true;
+                    }
+                }
+                return Float2.Zero();
+            }
+            if (agent.currentWaypointIndex < 0 || agent.currentWaypointIndex >= waypointsCount)
+            {
+                if (!agent.destinationUpdateNeeded && !agent.searchPathLater)
+                {
+                    if (HasReachedGoal(position, agent, stopDistanceSquare, navMesh))
+                    {
+                        agent.followingPath = false;
+                    }
+                    else
+                    {
+                        agent.waypoints.Clear();
+                        agent.currentWaypointIndex = 0;
+                        agent.destinationUpdateNeeded = true;
+                    }
+                }
+                return Float2.Zero();
+            }
+            Float2 currentWaypoint = agent.waypoints[agent.currentWaypointIndex];
+            Float2 relative = currentWaypoint - position;
             float currentDistanceSqr = relative.LengthSquared();
+            int nextWaypoint = agent.currentWaypointIndex + 1;
+            bool advancedWaypoint = false;
 
             if (currentDistanceSqr < stopDistanceSquare)
             {
                 bool canNextWaypointBeReached = true;
-                int nextWaypoint = agent.currentWaypointIndex + 1;
 
-                if (nextWaypoint < agent.waypoints.Count &&
-                    currentDistanceSqr > 0.2f * stopDistanceSquare &&
-                    !navMesh.CanPointsBeReachedInStraightLine(position, agent.waypoints[nextWaypoint])
-                )
+                if (nextWaypoint < waypointsCount &&
+                    currentDistanceSqr > 0.01f)
                 {
-                    canNextWaypointBeReached = false;
+                    if (!CanReachWaypointInStraightLine(position, agent.waypoints[nextWaypoint], navMesh))
+                    {
+                        canNextWaypointBeReached = false;
+                    }
                 }
 
                 if (canNextWaypointBeReached)
                 {
                     agent.currentWaypointIndex++;
-                    if (agent.currentWaypointIndex >= agent.waypoints.Count)
+                    agent.waypointLookaheadCooldown = 0;
+                    agent.pathMovementFailuresCount = 0;
+                    advancedWaypoint = true;
+                    if (agent.currentWaypointIndex >= waypointsCount)
                     {
-                        agent.followingPath = false;
-                        return new Float2(0.0f, 0.0f);
+                        if (HasReachedGoal(position, agent, stopDistanceSquare, navMesh))
+                        {
+                            agent.followingPath = false;
+                        }
+                        else
+                        {
+                            agent.waypoints.Clear();
+                            agent.currentWaypointIndex = 0;
+                            agent.destinationUpdateNeeded = true;
+                        }
+                        return Float2.Zero();
                     }
                 }
+            }
+            else if (nextWaypoint < waypointsCount &&
+                     agent.waypointLookaheadCooldown == 0 &&
+                     navMesh.worldBounds.IsInside(position))
+            {
+                Float2 nextTarget = agent.waypoints[nextWaypoint];
+                Float2 curToNext = nextTarget - currentWaypoint;
+                Float2 curToPos = position - currentWaypoint;
+                float passedProjection = curToPos.x * curToNext.x + curToPos.y * curToNext.y;
+
+                bool shouldCheckLookahead = false;
+                if (passedProjection > 0.0f)
+                {
+                    shouldCheckLookahead = true;
+                }
+                else if (currentDistanceSqr < 144.0f)
+                {
+                    Float2 toNext = nextTarget - position;
+                    float toNextLenSqr = toNext.LengthSquared();
+                    if (toNextLenSqr > 0.01f)
+                    {
+                        float cross = relative.x * toNext.y - relative.y * toNext.x;
+                        if (cross * cross >= 0.09f * toNextLenSqr)
+                        {
+                            shouldCheckLookahead = true;
+                        }
+                    }
+                }
+
+                if (shouldCheckLookahead)
+                {
+                    if (CanReachWaypointInStraightLine(position, nextTarget, navMesh))
+                    {
+                        agent.currentWaypointIndex++;
+                        agent.waypointLookaheadCooldown = 0;
+                        agent.pathMovementFailuresCount = 0;
+                        advancedWaypoint = true;
+                    }
+                    else
+                    {
+                        agent.waypointLookaheadCooldown = 10;
+                    }
+                }
+            }
+
+            if (advancedWaypoint)
+            {
+                relative = agent.waypoints[agent.currentWaypointIndex] - position;
             }
 
             return relative.Normalized();

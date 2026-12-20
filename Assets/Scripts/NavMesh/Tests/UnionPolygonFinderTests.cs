@@ -1,9 +1,8 @@
 using UnityEngine;
-using GenericCode;
 using System.Collections.Generic;
 using System.Diagnostics;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class UnionPolygonFinderTests : MonoBehaviour
     {
@@ -34,7 +33,7 @@ namespace TriangulationNavigation
 
             int correctness = AreTheSame(allCornersWithUnionRegular, allCornersWithUnionNoBoundsCheck);
 
-            GenericCode.Debug.Log(
+            Rts.Debug.Log(
                 runningTimeRegular.ToString() + " " +
                 runningTimeNoBoundsCheck.ToString() + " " +
                 correctness.ToString()
@@ -82,11 +81,11 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < numberToSpawn; i++)
             {
-                float x = random.next_float(-worldHalfSize, worldHalfSize);
-                float y = random.next_float(-worldHalfSize, worldHalfSize);
+                float x = random.NextFloat(-worldHalfSize, worldHalfSize);
+                float y = random.NextFloat(-worldHalfSize, worldHalfSize);
 
-                float dx = random.next_float(minSize, maxSize);
-                float dy = random.next_float(minSize, maxSize);
+                float dx = random.NextFloat(minSize, maxSize);
+                float dy = random.NextFloat(minSize, maxSize);
 
                 RectangularObstacle rectangularObstacle = new RectangularObstacle
                 {

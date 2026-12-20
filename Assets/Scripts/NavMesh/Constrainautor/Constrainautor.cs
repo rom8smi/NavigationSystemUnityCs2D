@@ -1,7 +1,6 @@
 using System.Collections.Generic;
-using GenericCode;
 
-namespace DelaunatorSharp
+namespace Rts
 {
     // Ported and based on https://github.com/kninnug/Constrainautor
     public class Constrainautor
@@ -12,7 +11,7 @@ namespace DelaunatorSharp
         int inCircleComparisonMismatchCount;
         int inCircleComparisonLoggedCount;
         private BoolSet flips;
-        private BoolSet consd;
+        public BoolSet consd;
         private int loopMax;
         bool debugInCircleToleranceErrors;
 
@@ -27,6 +26,11 @@ namespace DelaunatorSharp
         }
 
         public void Create(Delaunator del, List<ConstraintEdge> edges)
+        {
+            Create(del, edges, "");
+        }
+
+        public void Create(Delaunator del, List<ConstraintEdge> edges, string reason)
         {
             int coordsCount = del.coords.Count;
             int numPoints = coordsCount / 2;
@@ -62,7 +66,7 @@ namespace DelaunatorSharp
                 }
             }
 
-            ConstrainAll(edges, del);
+            ConstrainAll(edges, del, reason);
         }
 
         public void ClearTemporaryLists()
@@ -79,7 +83,25 @@ namespace DelaunatorSharp
             consd.Clear();
         }
 
+        public void ClearTemporaryListsKeepConstrainedEdges()
+        {
+            if (inCircleComparisonMismatchCount > 0)
+            {
+                Debug.Log("Constrainautor InCircle comparison mismatches " + inCircleComparisonMismatchCount.ToString());
+            }
+
+            vertMap.Clear();
+            dirtyEdges.Clear();
+            dirtyEdgeQueued.Clear();
+            flips.Clear();
+        }
+
         public void ConstrainOne(int segP1, int segP2, Delaunator del)
+        {
+            ConstrainOne(segP1, segP2, del, "");
+        }
+
+        public void ConstrainOne(int segP1, int segP2, Delaunator del, string reason)
         {
             int start = vertMap[segP1];
             int edg = start;
@@ -91,12 +113,11 @@ namespace DelaunatorSharp
                 iLoop++;
                 if (iLoop > loopMax)
                 {
+                    Debug.Log("Constrainautor 1 loopMax " + loopMax.ToString());
                     return;
                 }
                 if (edg == -1)
                 {
-                    // This is sometimes randomly happening
-                    Debug.Log($"ConstrainOne edg == -1 {iLoop} {loopMax}");
                     return;
                 }
 
@@ -140,6 +161,7 @@ namespace DelaunatorSharp
                 iLoop++;
                 if (iLoop > loopMax)
                 {
+                    Debug.Log("Constrainautor 2 loopMax " + loopMax.ToString());
                     return;
                 }
 
@@ -150,18 +172,18 @@ namespace DelaunatorSharp
                 }
 
                 int adj = del.halfedges[edg];
-                int bot = PrevEdge(edg);
-                int top = PrevEdge(adj);
-                int rgt = NextEdge(adj);
-
-                Debug.IndexAssert(edg, del.triangles.Count, "bbb7");
-                Debug.IndexAssert(adj, del.triangles.Count, "bbb8");
+                Debug.IndexAssert(adj, del.triangles.Count, "bbb7 " + reason);
 
                 if (adj < 0)
                 {
                     return;
                 }
 
+                int bot = PrevEdge(edg);
+                int top = PrevEdge(adj);
+                int rgt = NextEdge(adj);
+
+                Debug.IndexAssert(edg, del.triangles.Count, "bbb8");
                 Debug.IndexAssert(bot, del.triangles.Count, "bbb9");
 
                 if (bot < 0)
@@ -195,55 +217,55 @@ namespace DelaunatorSharp
                     {
                         if (edg == rescan)
                         {
-                            Debug.Log("Infinite loop: non-convex quadrilateral");
                             return;
                         }
                         edg = rescan;
                         rescan = -1;
-                        continue;
+                    }
+                    else
+                    {
+                        if (IntersectSegments(segP1, segP2, del.triangles[top], del.triangles[adj], del))
+                        {
+                            edg = top;
+                        }
+                        else if (IntersectSegments(segP1, segP2, del.triangles[rgt], del.triangles[top], del))
+                        {
+                            edg = rgt;
+                        }
+                        else if (rescan == edg)
+                        {
+                            // Debug.Log("Infinite loop: no further intersect after non-convex");
+                            return;
+                        }
+                    }
+                }
+                else
+                {
+                    FlipDiagonal(edg, del);
+
+                    if (IntersectSegments(segP1, segP2, del.triangles[bot], del.triangles[top], del))
+                    {
+                        if (rescan == -1)
+                        {
+                            rescan = bot;
+                        }
+                        if (rescan == bot)
+                        {
+                            // Debug.Log("Infinite loop: flipped diagonal still intersects");
+                            return;
+                        }
                     }
 
-                    if (IntersectSegments(segP1, segP2, del.triangles[top], del.triangles[adj], del))
+                    if (del.triangles[top] == segP2)
                     {
-                        edg = top;
+                        conEdge = top;
+                        edg = rescan;
+                        rescan = -1;
                     }
                     else if (IntersectSegments(segP1, segP2, del.triangles[rgt], del.triangles[top], del))
                     {
                         edg = rgt;
                     }
-                    else if (rescan == edg)
-                    {
-                        // Debug.Log("Infinite loop: no further intersect after non-convex");
-                        return;
-                    }
-
-                    continue;
-                }
-
-                FlipDiagonal(edg, del);
-
-                if (IntersectSegments(segP1, segP2, del.triangles[bot], del.triangles[top], del))
-                {
-                    if (rescan == -1)
-                    {
-                        rescan = bot;
-                    }
-                    if (rescan == bot)
-                    {
-                        // Debug.Log("Infinite loop: flipped diagonal still intersects");
-                        return;
-                    }
-                }
-
-                if (del.triangles[top] == segP2)
-                {
-                    conEdge = top;
-                    edg = rescan;
-                    rescan = -1;
-                }
-                else if (IntersectSegments(segP1, segP2, del.triangles[rgt], del.triangles[top], del))
-                {
-                    edg = rgt;
                 }
             }
 
@@ -260,9 +282,15 @@ namespace DelaunatorSharp
 
         public void ConstrainAll(List<ConstraintEdge> edges, Delaunator del)
         {
-            for (int i = 0; i < edges.Count; i++)
+            ConstrainAll(edges, del, "");
+        }
+
+        public void ConstrainAll(List<ConstraintEdge> edges, Delaunator del, string reason)
+        {
+            int edgesCount = edges.Count;
+            for (int i = 0; i < edgesCount; i++)
             {
-                ConstrainOne(edges[i].p, edges[i].q, del);
+                ConstrainOne(edges[i].p, edges[i].q, del, reason);
             }
         }
 
@@ -290,7 +318,8 @@ namespace DelaunatorSharp
                     {
                         Debug.Log("Constrainautor dirty edge loopMax " + dirtyEdgeLoopMax.ToString());
                         dirtyEdges.Clear();
-                        for (int i = 0; i < dirtyEdgeQueued.Count; i++)
+                        int dirtyEdgeQueuedCount = dirtyEdgeQueued.Count;
+                        for (int i = 0; i < dirtyEdgeQueuedCount; i++)
                         {
                             dirtyEdgeQueued[i] = false;
                         }
@@ -302,24 +331,20 @@ namespace DelaunatorSharp
                     dirtyEdges.RemoveAt(dirtyEdgeIndex);
                     dirtyEdgeQueued[edg] = false;
 
-                    if (consd.Has(edg))
+                    if (!consd.Has(edg))
                     {
-                        continue;
-                    }
-
-                    flips.Remove(edg);
-                    Debug.IndexAssert(edg, del.halfedges.Count, "bbb19");
-                    int adj = del.halfedges[edg];
-                    if (adj == -1)
-                    {
-                        continue;
-                    }
-
-                    flips.Remove(adj);
-                    if (!IsDelaunay(edg, del))
-                    {
-                        FlipDiagonal(edg, del);
-                        flipped++;
+                        flips.Remove(edg);
+                        Debug.IndexAssert(edg, del.halfedges.Count, "bbb19");
+                        int adj = del.halfedges[edg];
+                        if (adj != -1)
+                        {
+                            flips.Remove(adj);
+                            if (!IsDelaunay(edg, del))
+                            {
+                                FlipDiagonal(edg, del);
+                                flipped++;
+                            }
+                        }
                     }
                 }
             } while (deep && flipped > 0 && dirtyEdges.Count > 0);
@@ -455,9 +480,17 @@ namespace DelaunatorSharp
             int v = del.triangles[start];
             int inc = PrevEdge(start);
             int adj = del.halfedges[inc];
+            int maxSteps = del.halfedges.Count + 1;
+            int steps = 0;
 
             while (adj != -1 && adj != start)
             {
+                if (steps >= maxSteps)
+                {
+                    Debug.Log("Constrainautor UpdateVert loop limit reached");
+                    break;
+                }
+                steps++;
                 inc = PrevEdge(adj);
                 adj = del.halfedges[inc];
             }
@@ -581,7 +614,7 @@ namespace DelaunatorSharp
             if ((x1 > 0 && y1 > 0) || (x1 < 0 && y1 < 0))
                 return false;
 
-            double epsilon = 0.0001f;
+            double epsilon = 0.00000001;
             // Check for degenerate collinear case
             // if (x0 == 0 && y0 == 0 && x1 == 0 && y1 == 0)
             if (x0 < epsilon && x0 > -epsilon &&

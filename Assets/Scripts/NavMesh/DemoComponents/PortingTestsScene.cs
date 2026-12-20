@@ -1,10 +1,8 @@
 using System.Collections.Generic;
 using System.Diagnostics;
-using DelaunatorSharp;
 using UnityEngine;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class PortingTestsScene : MonoBehaviour
     {
@@ -21,7 +19,7 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < 10000; i++)
             {
-                points.Add(new Float2(rand.next_float(0.0f, 1.0f), rand.next_float(0.0f, 1.0f)));
+                points.Add(new Float2(rand.NextFloat(0.0f, 1.0f), rand.NextFloat(0.0f, 1.0f)));
             }
 
             Delaunator delaunator = new Delaunator();
@@ -30,7 +28,7 @@ namespace TriangulationNavigation
             sw.Start();
             delaunator.Create(points);
 
-            GenericCode.Debug.Log("Number of points: " + delaunator.GetTriangles().Count + ", Calculation time: " + sw.Elapsed.TotalMilliseconds + " ms");
+            Rts.Debug.Log("Number of points: " + delaunator.GetTriangles().Count + ", Calculation time: " + sw.Elapsed.TotalMilliseconds + " ms");
             DelaunatorDebugger.DebugDelaunatorStatistics(delaunator, points);
         }
 
@@ -83,7 +81,8 @@ namespace TriangulationNavigation
 
             List<Obstacle> obstacles = new List<Obstacle>();
             
-            for(int i=0; i<rectangularObstacles.Count; i++)
+            int rectangularObstaclesCount = rectangularObstacles.Count;
+            for (int i = 0; i < rectangularObstaclesCount; i++)
             {
                 List<Float2> corners = rectangularObstacles[i].GetCorners();
                 Obstacle obstacle = ObstacleUtils.Create(corners, bounds, 2.0f * worldSize, false);
@@ -102,7 +101,7 @@ namespace TriangulationNavigation
             sw.Start();
             Path path = pathfinding.FindPath(startPosition, targetPosition, nav_mesh);
 
-            GenericCode.Debug.Log("Number of points: " + nav_mesh.allPoints.Count + " " + path.waypoints.Count + " " + sw.Elapsed.TotalMilliseconds);
+            Rts.Debug.Log("Number of points: " + nav_mesh.allPoints.Count + " " + path.waypoints.Count + " " + sw.Elapsed.TotalMilliseconds);
         }
     }
 }

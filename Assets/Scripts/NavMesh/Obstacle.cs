@@ -1,7 +1,6 @@
 using System.Collections.Generic;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public struct Obstacle
     {
@@ -15,5 +14,7 @@ namespace TriangulationNavigation
         public Float2 center;
         public float largestCornerDistance;
         public bool isWalkable;
+        public bool isWalkabilityEnabled;
+        public bool isDynamicWalkability;
     }
 }

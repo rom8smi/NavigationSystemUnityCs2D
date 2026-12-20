@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace GenericCode
+namespace Rts
 {
     public static class VectorUtils
     {
@@ -233,6 +233,48 @@ namespace GenericCode
             return true;
         }
 
+        // Based on https://stackoverflow.com/questions/51905268/how-to-find-closest-point-on-line
+        public static Float2 FindNearestPointOnLine(Float2 origin, Float2 direction, Float2 point)
+        {
+            direction.Normalize();
+            Float2 lhs = point - origin;
+
+            float dotProduct = Float2.Dot(lhs, direction);
+            return origin + direction * dotProduct;
+        }
+
+        // Based on https://gamedev.stackexchange.com/questions/172001/shortest-distance-to-chain-of-line-segments
+        public static Float2 FindNearestPointOnLineSegment(Float2 start, Float2 end, Float2 point)
+        {
+            // Shift the problem to the origin to simplify the math.
+            Float2 startToPoint = point - start;
+            Float2 startToEnd = end - start;
+
+            // Compute how far along the line is the closest approach to our point.
+            float projectedDistance = Float2.Dot(startToPoint, startToEnd) / startToEnd.LengthSquared();
+
+            // Restrict this point to within the line segment from start to end.
+            projectedDistance = MathUtils.Clamp01(projectedDistance);
+
+            // Return this point.
+            return start + startToEnd * projectedDistance;
+        }
+
+        // Based on https://stackoverflow.com/questions/51905268/how-to-find-closest-point-on-line
+        public static Float2 FindNearestPointOnLineSegment2(Float2 start, Float2 end, Float2 point)
+        {
+            //Get heading
+            Float2 startToEnd = end - start;
+            float magnitudeMax = startToEnd.Length();
+            startToEnd.Normalize();
+
+            //Do projection from the point but clamp it
+            Float2 startToPoint = point - start;
+            float dotP = Float2.Dot(startToPoint, startToEnd);
+            dotP = MathUtils.Clamp(dotP, 0f, magnitudeMax);
+            return start + startToEnd * dotP;
+        }
+
         // Based on https://stackoverflow.com/questions/2049582/how-to-determine-if-a-point-is-in-a-2d-triangle
         public static bool PointInTriangle(Float2 p, Float2 p0, Float2 p1, Float2 p2)
         {
@@ -258,12 +300,18 @@ namespace GenericCode
         // Based on https://stackoverflow.com/questions/217578/how-can-i-determine-whether-a-2d-point-is-within-a-polygon
         public static bool IsPointInPolygon(Float2 p, List<Float2> polygon)
         {
+            int polygonSize = polygon.Count;
+            if (polygonSize == 0)
+            {
+                return false;
+            }
+
             float minX = polygon[0].x;
             float maxX = polygon[0].x;
             float minY = polygon[0].y;
             float maxY = polygon[0].y;
 
-            for (int i = 1; i < polygon.Count; i++)
+            for (int i = 1; i < polygonSize; i++)
             {
                 Float2 q = polygon[i];
                 minX = MathUtils.Min(q.x, minX);
@@ -272,20 +320,39 @@ namespace GenericCode
                 maxY = MathUtils.Max(q.y, maxY);
             }
 
-            if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY)
+            return IsPointInPolygonWithAabb(p, polygon, minX, maxX, minY, maxY);
+        }
+
+        public static bool IsPointInPolygonWithAabb(Float2 p, List<Float2> polygon, float minX, float maxX, float minY, float maxY)
+        {
+            int polygonSize = polygon.Count;
+            if (polygonSize == 0)
+            {
+                return false;
+            }
+
+            float px = p.x;
+            float py = p.y;
+
+            if (px < minX || px > maxX || py < minY || py > maxY)
             {
                 return false;
             }
 
             // https://wrf.ecse.rpi.edu/Research/Short_Notes/pnpoly.html
             bool inside = false;
-            for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+            int j = polygonSize - 1;
+            for (int i = 0; i < polygonSize; i++)
             {
-                if ((polygon[i].y > p.y) != (polygon[j].y > p.y) &&
-                    p.x < (polygon[j].x - polygon[i].x) * (p.y - polygon[i].y) / (polygon[j].y - polygon[i].y) + polygon[i].x)
+                float iy = polygon[i].y;
+                float jy = polygon[j].y;
+
+                if ((iy > py) != (jy > py) &&
+                    px < (polygon[j].x - polygon[i].x) * (py - iy) / (jy - iy) + polygon[i].x)
                 {
                     inside = !inside;
                 }
+                j = i;
             }
 
             return inside;
@@ -298,20 +365,17 @@ namespace GenericCode
         }
 
         // Based on https://stackoverflow.com/questions/49678042/get-random-point-on-a-unit-circle-circle-at-0-0
-        public static Float2 RangomOnUnitCircle(ManualRandom random)
+        public static Float2 RandomOnUnitCircle(ManualRandom random)
         {
-            var a = random.next_float(0.0f, 1.0f) * (2 * MathUtils.PI) - MathUtils.PI;
-            var x = MathUtils.Cos(a);
-            var y = MathUtils.Sin(a);
-
-            return new Float2(x, y);
+            float theta = random.NextFloat() * 2.0f * MathUtils.PI;
+            return new Float2(MathUtils.Cos(theta), MathUtils.Sin(theta));
         }
 
         // Based on https://stackoverflow.com/questions/5837572/generate-a-random-point-within-a-circle-uniformly
-        public static Float2 RangomInsideUnitCircle(ManualRandom random)
+        public static Float2 RandomInsideUnitCircle(ManualRandom random)
         {
-            float r = MathUtils.Sqrt(random.next_float(0.0f, 1.0f));
-            float theta = random.next_float(0.0f, 1.0f) * 2.0f * MathUtils.PI;
+            float r = MathUtils.Sqrt(random.NextFloat(0.0f, 1.0f));
+            float theta = random.NextFloat(0.0f, 1.0f) * 2.0f * MathUtils.PI;
 
             float x = r * MathUtils.Cos(theta);
             float y = r * MathUtils.Sin(theta);

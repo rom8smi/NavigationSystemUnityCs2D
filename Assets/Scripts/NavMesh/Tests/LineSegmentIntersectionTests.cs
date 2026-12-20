@@ -1,9 +1,8 @@
 using UnityEngine;
-using GenericCode;
 using System.Collections.Generic;
 using System.Diagnostics;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class LineSegmentIntersectionTests : MonoBehaviour
     {
@@ -66,8 +65,8 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < n; i++)
             {   
-                Float2 center = VectorUtils.RangomInsideUnitCircle(random) * 40.0f * multiplier;
-                Float2 offset = VectorUtils.RangomInsideUnitCircle(random).Normalized() * 5f;
+                Float2 center = VectorUtils.RandomInsideUnitCircle(random) * 40.0f * multiplier;
+                Float2 offset = VectorUtils.RandomInsideUnitCircle(random).Normalized() * 5f;
 
                 Float2 start = center - offset;
                 Float2 end = center + offset;
@@ -130,7 +129,7 @@ namespace TriangulationNavigation
 
             randomIntersectionsData.intersectionPoints.Clear();
 
-            GenericCode.Debug.Log($"{n} | {count1} {count2} | {t1} {t2} | {count1 == count2} {failedMatches}");
+            Rts.Debug.Log($"{n} | {count1} {count2} | {t1} {t2} | {count1 == count2} {failedMatches}");
         }
 
         void OnDrawGizmos()

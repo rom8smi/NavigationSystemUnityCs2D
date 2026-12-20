@@ -1,7 +1,9 @@
-using GenericCode;
 
-public struct GetNearestWalkablePositionResult
+namespace Rts
 {
-    public bool wasMoved;
-    public Float2 position;
+    public struct GetNearestWalkablePositionResult
+    {
+        public bool wasMoved;
+        public Float2 position;
+    }
 }

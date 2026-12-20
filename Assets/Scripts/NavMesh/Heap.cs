@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class Heap
     {
@@ -77,8 +77,23 @@ namespace TriangulationNavigation
 
         void SortDown(int item, List<PathfindingNode> pathfindingNodes)
         {
+            if (count <= 1)
+            {
+                return;
+            }
+
+            int maxSteps = count + 1;
+            int steps = 0;
+
             while (true)
             {
+                if (steps >= maxSteps || pathfindingNodes[item].heapIndex < 0 || pathfindingNodes[item].heapIndex >= count)
+                {
+                    Debug.Log("Heap.SortDown loop limit reached");
+                    return;
+                }
+                steps++;
+
                 int childIndexLeft = pathfindingNodes[item].heapIndex * 2 + 1;
                 int childIndexRight = pathfindingNodes[item].heapIndex * 2 + 2;
                 int swapIndex = 0;
@@ -113,10 +128,28 @@ namespace TriangulationNavigation
 
         void SortUp(int item, List<PathfindingNode> pathfindingNodes)
         {
+            if (pathfindingNodes[item].heapIndex <= 0 || pathfindingNodes[item].heapIndex > count)
+            {
+                return;
+            }
+
             int parentIndex = (pathfindingNodes[item].heapIndex - 1) / 2;
+            int maxSteps = count + 2;
+            int steps = 0;
 
             while (true)
             {
+                if (pathfindingNodes[item].heapIndex <= 0)
+                {
+                    break;
+                }
+                if (steps >= maxSteps)
+                {
+                    Debug.Log("Heap.SortUp loop limit reached");
+                    break;
+                }
+                steps++;
+
                 int parentItem = items[parentIndex];
                 if (CompareTo(item, parentItem, pathfindingNodes) > 0)
                 {

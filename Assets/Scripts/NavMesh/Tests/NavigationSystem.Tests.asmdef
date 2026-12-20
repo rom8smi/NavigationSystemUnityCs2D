@@ -1,0 +1,20 @@
+{
+    "name": "NavigationSystem.Tests",
+    "rootNamespace": "Rts",
+    "references": [
+        "NavigationSystem.Core",
+        "NavigationSystem.Demo",
+        "NavigationSystem.Math",
+        "NavigationSystem.Debug",
+        "NavigationSystem.File"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

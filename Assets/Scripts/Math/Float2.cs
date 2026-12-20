@@ -1,4 +1,4 @@
-namespace GenericCode
+namespace Rts
 {
     [System.Serializable]
     public struct Float2
@@ -95,6 +95,23 @@ namespace GenericCode
         public float Cross(Float2 p_v)
         {
             return x * p_v.y - y * p_v.x;
+        }
+
+        public float AngleTo(Float2 p_v)
+        {
+            return MathUtils.Atan2(Cross(p_v), Dot(this, p_v));
+        }
+
+        public Float2 Rotated(float angle)
+        {
+            float sine = MathUtils.Sin(angle);
+            float cosi = MathUtils.Cos(angle);
+            return new Float2(x * cosi - y * sine, x * sine + y * cosi);
+        }
+
+        public Float2 Project(Float2 p_to)
+        {
+            return p_to * (Dot(this, p_to) / p_to.LengthSquared());
         }
 
         public static Float2 Zero()

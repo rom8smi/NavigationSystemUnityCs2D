@@ -1,8 +1,7 @@
 using UnityEngine;
-using GenericCode;
 using System.Collections.Generic;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class KdTreeSearchBallTests : MonoBehaviour
     {
@@ -22,13 +21,13 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < nPoints; i++)
             {
-                points[i] = VectorUtils.RangomInsideUnitCircle(random) * 10.0f;
+                points[i] = VectorUtils.RandomInsideUnitCircle(random) * 10.0f;
             }
 
             int nDuplicates = 200;
             for (int i = 0; i < nDuplicates; i++)
             {
-                int duplicateIndex = random.next_int(i, nPoints - 1);
+                int duplicateIndex = random.NextInt(i, nPoints - 1);
 
                 points.Add(points[duplicateIndex]);
             }
@@ -44,7 +43,7 @@ namespace TriangulationNavigation
             int nDuplicatesFoundAfterRemoval1 = DuplicateUtils.FindDuplicatesCount(points, epsilon);
             int nDuplicatesFoundAfterRemoval2 = DuplicateUtils.FindDuplicatesCountKdTree(points, epsilon);
 
-            GenericCode.Debug.Log(
+            Rts.Debug.Log(
                 $"FindDuplicatesTest: {nDuplicatesFoundBeforeRemoval1} {nDuplicatesFoundBeforeRemoval2} |" +
                 $" {nDuplicatesFoundAfterRemoval1} {nDuplicatesFoundAfterRemoval2} |" +
                 $" {nDuplicates}");

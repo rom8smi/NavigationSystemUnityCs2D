@@ -1,16 +1,14 @@
 using System.Collections.Generic;
 using System.Diagnostics;
-using DelaunatorSharp;
 using UnityEngine;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class TriangleSearchTests : MonoBehaviour
     {
         Delaunator delaunator;
         List<Float2> delaunatorPoints;
-        List<DelaunatorSharp.Triangle> triangles;
+        List<DelaunatorTriangle> triangles;
         List<AABB> triangleBounds;
         List<Float2> triangleCentroids;
         TriangulationSearch triangulationSearch;
@@ -35,16 +33,22 @@ namespace TriangulationNavigation
                     minY = float.MaxValue,
                     maxY = float.MinValue,
                 };
-                List<int> trianglePoints = triangles[i].points;
-
-                for (int j = 0; j < trianglePoints.Count; j++)
-                {
-                    Float2 point = delaunatorPoints[trianglePoints[j]];
-                    aabb.minX = MathUtils.Min(aabb.minX, point.x);
-                    aabb.maxX = MathUtils.Max(aabb.maxX, point.x);
-                    aabb.minY = MathUtils.Min(aabb.minY, point.y);
-                    aabb.maxY = MathUtils.Max(aabb.maxY, point.y);
-                }
+                DelaunatorTriangle tri = triangles[i];
+                Float2 pt0 = delaunatorPoints[tri.p0];
+                aabb.minX = MathUtils.Min(aabb.minX, pt0.x);
+                aabb.maxX = MathUtils.Max(aabb.maxX, pt0.x);
+                aabb.minY = MathUtils.Min(aabb.minY, pt0.y);
+                aabb.maxY = MathUtils.Max(aabb.maxY, pt0.y);
+                Float2 pt1 = delaunatorPoints[tri.p1];
+                aabb.minX = MathUtils.Min(aabb.minX, pt1.x);
+                aabb.maxX = MathUtils.Max(aabb.maxX, pt1.x);
+                aabb.minY = MathUtils.Min(aabb.minY, pt1.y);
+                aabb.maxY = MathUtils.Max(aabb.maxY, pt1.y);
+                Float2 pt2 = delaunatorPoints[tri.p2];
+                aabb.minX = MathUtils.Min(aabb.minX, pt2.x);
+                aabb.maxX = MathUtils.Max(aabb.maxX, pt2.x);
+                aabb.minY = MathUtils.Min(aabb.minY, pt2.y);
+                aabb.maxY = MathUtils.Max(aabb.maxY, pt2.y);
 
                 triangleBounds.Add(aabb);
             }
@@ -54,11 +58,11 @@ namespace TriangulationNavigation
 
             for (int i = 0; i < triangles.Count; i++)
             {
-                List<int> trianglePoints = triangles[i].points;
+                DelaunatorTriangle tri = triangles[i];
 
-                Float2 p1 = delaunatorPoints[trianglePoints[0]];
-                Float2 p2 = delaunatorPoints[trianglePoints[1]];
-                Float2 p3 = delaunatorPoints[trianglePoints[2]];
+                Float2 p1 = delaunatorPoints[tri.p0];
+                Float2 p2 = delaunatorPoints[tri.p1];
+                Float2 p3 = delaunatorPoints[tri.p2];
 
                 triangleCentroids[i] = (p1 + p2 + p3) / 3.0f;
             }
@@ -206,7 +210,7 @@ namespace TriangulationNavigation
                 }
             }
 
-            GenericCode.Debug.Log(
+            Rts.Debug.Log(
                 missmatchesFindTriangleForPointWithBox + " " + missmatchesFindTriangleForPointByWalking + " " + missmatchesFindTriangleForPointByKdTree + " " + missmatchesFindTriangleForPointGrid + " " + missmatchesFindTriangleForPointGridSearch +
                 " | " + t1 + " " + (t2 - t1) + " " + (t3 - t2) + " " + (t4 - t3) + " " + (t5 - t4) + " " + (t6 - t5) +
                 " | " + nVisitsFindTriangleForPoint + " " + nVisitsFindTriangleForPointWithBox + " " + visitsDirectWalking + " " + visitsWithKdTree + " " + visitsGrid);
@@ -219,10 +223,10 @@ namespace TriangulationNavigation
             {
                 nVisitsFindTriangleForPoint++;
 
-                List<int> trianglePoints = triangles[i].points;
-                Float2 p1 = delaunatorPoints[trianglePoints[0]];
-                Float2 p2 = delaunatorPoints[trianglePoints[1]];
-                Float2 p3 = delaunatorPoints[trianglePoints[2]];
+                DelaunatorTriangle tri = triangles[i];
+                Float2 p1 = delaunatorPoints[tri.p0];
+                Float2 p2 = delaunatorPoints[tri.p1];
+                Float2 p3 = delaunatorPoints[tri.p2];
 
                 if (VectorUtils.PointInTriangle(position, p1, p2, p3))
                 {
@@ -242,10 +246,10 @@ namespace TriangulationNavigation
 
                 if (triangleBounds[i].IsInsideOrOnTheBoundary(position))
                 {
-                    List<int> trianglePoints = triangles[i].points;
-                    Float2 p1 = delaunatorPoints[trianglePoints[0]];
-                    Float2 p2 = delaunatorPoints[trianglePoints[1]];
-                    Float2 p3 = delaunatorPoints[trianglePoints[2]];
+                    DelaunatorTriangle tri = triangles[i];
+                    Float2 p1 = delaunatorPoints[tri.p0];
+                    Float2 p2 = delaunatorPoints[tri.p1];
+                    Float2 p3 = delaunatorPoints[tri.p2];
 
                     if (VectorUtils.PointInTriangle(position, p1, p2, p3))
                     {

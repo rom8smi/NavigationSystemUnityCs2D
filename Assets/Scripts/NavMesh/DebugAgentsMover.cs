@@ -1,104 +1,154 @@
 using System.Collections.Generic;
-using System.Diagnostics;
-using UnityEngine;
-using GenericCode;
+using System.Globalization;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class DebugAgentsMover
     {
-        bool debugIntoFile = true;
-        string fileName = "DebugAgentsMover";
-        int currentCount = 10;
-        int maxCount = 5000;
-        int iUpdate = 0;
+        public int debugCount;
+        public int debugCountPassed;
+        public float totalTimePassed;
+        public int numberOfDebugSteps;
+        public int numberOfDebugStepsToFinish;
+        public bool isFileOpen;
+        public File file;
+
+        public DebugAgentsMover()
+        {
+            debugCount = 3;
+            debugCountPassed = 0;
+            totalTimePassed = 0.0f;
+            numberOfDebugSteps = 0;
+            numberOfDebugStepsToFinish = 15000;
+            isFileOpen = false;
+            file = new File();
+        }
+
+        public void Start()
+        {
+            Start(3, 15000);
+        }
+
+        public void Start(int p_debugCount, int p_maxDebugSteps)
+        {
+            debugCount = p_debugCount > 0 ? p_debugCount : 1;
+            debugCountPassed = 0;
+            totalTimePassed = 0.0f;
+            numberOfDebugSteps = 0;
+            numberOfDebugStepsToFinish = p_maxDebugSteps;
+
+            file.Open("DebugAgentsMover.dat");
+            file.Write("# time repath calculate_path_velocities find_neighbours calculate_velocities_from_neighbours \n");
+            isFileOpen = true;
+        }
 
         public void MoveAgents(
-            AgentsMover agentsMover,
+            AgentsMover system,
             List<Agent> agents,
             List<Float2> agentPositions,
-            List<List<int>> agentNeighbours,
-            List<int> agentNeighbourCounts,
             List<AgentType> agentTypes,
             float largestAgentRadius,
             NavMesh navMesh,
             Pathfinding pathfinding,
-            float deltaTime)
+            float delta)
         {
-            Stopwatch sw = new Stopwatch();
-            sw.Start();
+            debugCountPassed++;
+            totalTimePassed += delta;
 
-            agentsMover.Repath(agents, agentPositions, pathfinding, navMesh);
-
-            float t1 = (float)sw.Elapsed.TotalMilliseconds;
-
-            agentsMover.CalculatePathVelocities(agents, agentPositions, navMesh);
-
-            float t2 = (float)sw.Elapsed.TotalMilliseconds;
-            float t3 = t2;
-
-            if (agentsMover.useKdTreeForNeighbours)
+            if (numberOfDebugSteps < numberOfDebugStepsToFinish && debugCountPassed > debugCount)
             {
-                agentsMover.FindNeighboursWithKdTree(agents, agentPositions, agentNeighbours, agentNeighbourCounts, agentTypes);
-            }
-            else
-            {
-                if (agentPositions.Count < 3)
+                debugCountPassed -= debugCount;
+                numberOfDebugSteps++;
+
+                ProcessDebug(
+                    system,
+                    agents,
+                    agentPositions,
+                    agentTypes,
+                    largestAgentRadius,
+                    navMesh,
+                    pathfinding,
+                    delta);
+
+                if (numberOfDebugSteps >= numberOfDebugStepsToFinish)
                 {
-                    agentsMover.FindNeighboursDirect(agents, agentPositions, agentNeighbours, agentNeighbourCounts, largestAgentRadius);
-                }
-                else
-                {
-                    agentsMover.triangulation.Create(agentPositions);
-
-                    t3 = (float)sw.Elapsed.TotalMilliseconds;
-
-                    agentsMover.FindNeighboursWithTriangulation(agentNeighbours, agentNeighbourCounts);
-                }
-            }
-
-            float t4 = (float)sw.Elapsed.TotalMilliseconds;
-
-            agentsMover.CalculateVelocitiesFromNeighbours(agents, agentPositions, agentNeighbours, agentNeighbourCounts, agentTypes, navMesh, deltaTime);
-
-            float t5 = (float)sw.Elapsed.TotalMilliseconds;
-
-            if (debugIntoFile)
-            {
-                iUpdate++;
-
-                if (iUpdate > 2)
-                {
-                    iUpdate = 0;
-                    Write(t1, t2 - t1, t3 - t2, t4 - t3, t5 - t4);
-
-                    currentCount++;
-                    GenericCode.Debug.Log("Written: " + (currentCount * 100f / maxCount).ToString() + " %");
-
-                    if (currentCount >= maxCount)
-                    {
-                        UnityEditor.EditorApplication.isPlaying = false;
-                    }
+                    Finish();
                 }
             }
             else
             {
-                GenericCode.Debug.Log($"{t1} {t2 - t1} {t3 - t2} {t4 - t3} {t5 - t4}");
+                ProcessRegular(
+                    system,
+                    agents,
+                    agentPositions,
+                    agentTypes,
+                    largestAgentRadius,
+                    navMesh,
+                    pathfinding,
+                    delta);
             }
         }
 
-        void Write(float repathTime, float calculatePathVelocitiesTime, float triangulationCreationTime, float moveAgentsTime, float adjustAgentPositionsForObstaclesTime)
+        public void ProcessDebug(
+            AgentsMover system,
+            List<Agent> agents,
+            List<Float2> agentPositions,
+            List<AgentType> agentTypes,
+            float largestAgentRadius,
+            NavMesh navMesh,
+            Pathfinding pathfinding,
+            float delta)
         {
-            string path = System.IO.Path.Combine(Application.dataPath, fileName + ".txt");
+            bool previousCollect = system.collectProfileTimings;
+            system.collectProfileTimings = true;
+            system.MoveAgents(
+                agents,
+                agentPositions,
+                agentTypes,
+                largestAgentRadius,
+                navMesh,
+                pathfinding,
+                delta);
+            system.collectProfileTimings = previousCollect;
 
-            if (!System.IO.File.Exists(path))
+            file.Write(
+                totalTimePassed.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                system.lastProfileTimings.repathMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                system.lastProfileTimings.calculatePathVelocitiesMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                system.lastProfileTimings.findNeighboursMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                system.lastProfileTimings.calculateVelocitiesFromNeighboursMs.ToString("F6", CultureInfo.InvariantCulture) + "\n");
+
+            float debugStepsFraction = (100.0f * numberOfDebugSteps) / numberOfDebugStepsToFinish;
+            Debug.Log(debugStepsFraction.ToString("F6", CultureInfo.InvariantCulture));
+        }
+
+        public void ProcessRegular(
+            AgentsMover system,
+            List<Agent> agents,
+            List<Float2> agentPositions,
+            List<AgentType> agentTypes,
+            float largestAgentRadius,
+            NavMesh navMesh,
+            Pathfinding pathfinding,
+            float delta)
+        {
+            system.MoveAgents(
+                agents,
+                agentPositions,
+                agentTypes,
+                largestAgentRadius,
+                navMesh,
+                pathfinding,
+                delta);
+        }
+
+        public void Finish()
+        {
+            if (isFileOpen)
             {
-                string createText = $"# t repathTime calculatePathVelocitiesTime triangulationCreationTime moveAgentsTime adjustAgentPositionsForObstaclesTime\n";
-                System.IO.File.WriteAllText(path, createText);
+                file.Close();
+                isFileOpen = false;
             }
-
-            string appendText = $"{Time.time} {repathTime} {calculatePathVelocitiesTime} {triangulationCreationTime} {moveAgentsTime} {adjustAgentPositionsForObstaclesTime}\n";
-            System.IO.File.AppendAllText(path, appendText);
         }
     }
 }

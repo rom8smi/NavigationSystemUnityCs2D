@@ -1,4 +1,4 @@
-namespace DelaunatorSharp
+namespace Rts
 {
     public struct ConstraintEdge
     {

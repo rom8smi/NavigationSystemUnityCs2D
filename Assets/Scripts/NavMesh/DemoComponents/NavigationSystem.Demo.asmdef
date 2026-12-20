@@ -1,0 +1,21 @@
+{
+    "name": "NavigationSystem.Demo",
+    "rootNamespace": "Rts",
+    "references": [
+        "NavigationSystem.Core",
+        "NavigationSystem.Math",
+        "NavigationSystem.Debug",
+        "NavigationSystem.File",
+        "NavigationSystem.DemoScenes",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

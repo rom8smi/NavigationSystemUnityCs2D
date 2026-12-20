@@ -1,17 +1,19 @@
 using System.Collections.Generic;
-using GenericCode;
 
-namespace TriangulationNavigation
+namespace Rts
 {
     public class ObstaclesKdTree
     {
-        public KDTree2D kdTree;
+        public KdTree kdTree;
         public List<Float2> centers;
+        public List<int> centerNeighbours;
         float largestCornersDistance;
 
         public ObstaclesKdTree()
         {
+            kdTree = new KdTree();
             centers = new List<Float2>();
+            centerNeighbours = new List<int>();
         }
 
         public void Build(List<Obstacle> obstacles)
@@ -28,10 +30,7 @@ namespace TriangulationNavigation
                 largestCornersDistance = MathUtils.Max(largestCornersDistance, obstacles[i].largestCornerDistance);
             }
 
-            if (obstaclesCount > 0)
-            {
-                kdTree = KDTree2D.MakeFromPoints(centers.ToArray());
-            }
+            kdTree.MakeFromPoints2D(centers);
         }
 
         public bool Intersects(Obstacle obstacle, List<Obstacle> obstacles)
@@ -39,7 +38,7 @@ namespace TriangulationNavigation
             int cornersCount = obstacle.obstacleCorners.Count;
             int obstaclesCount = obstacles.Count;
 
-            if (obstacles.Count == 0 || cornersCount == 0)
+            if (obstaclesCount == 0 || cornersCount == 0)
             {
                 return false;
             }
@@ -48,23 +47,31 @@ namespace TriangulationNavigation
             float obstacleLargestCornerDistance = obstacle.largestCornerDistance;
             float distanceToSearch = largestCornersDistance + obstacleLargestCornerDistance + 0.1f;
 
-            List<int> centerNeighbours = new List<int>();
+            centerNeighbours.Clear();
             kdTree.FindNearestsBall(center, distanceToSearch, centerNeighbours);
 
-            for (int i = 0; i < centerNeighbours.Count; i++)
+            int centerNeighboursCount = centerNeighbours.Count;
+            for (int i = 0; i < centerNeighboursCount; i++)
             {
                 int neighbourIndex = centerNeighbours[i];
 
-                if (ObstacleUtils.AreObstaclesIntersecting(obstacle.obstacleCorners, obstacles[neighbourIndex].obstacleCorners))
+                Float2 neighbourCenter = obstacles[neighbourIndex].center;
+                float combinedRadius = obstacleLargestCornerDistance + obstacles[neighbourIndex].largestCornerDistance + 0.1f;
+                float centersDistanceSq = (center - neighbourCenter).LengthSquared();
+
+                if (centersDistanceSq < combinedRadius * combinedRadius)
                 {
-                    return true;
+                    if (ObstacleUtils.AreObstaclesIntersecting(obstacle.obstacleCorners, obstacles[neighbourIndex].obstacleCorners))
+                    {
+                        return true;
+                    }
                 }
             }
 
             return false;
         }
 
-        bool intersects_linear(Obstacle obstacle, List<Obstacle> obstacles)
+        public bool IntersectsLinear(Obstacle obstacle, List<Obstacle> obstacles)
         {
             Float2 centerA = obstacle.center;
             float ra = obstacle.largestCornerDistance;
