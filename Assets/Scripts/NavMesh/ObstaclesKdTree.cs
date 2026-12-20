@@ -33,6 +33,16 @@ namespace Rts
             kdTree.MakeFromPoints2D(centers);
         }
 
+        public void ShiftOrigin(Float2 delta)
+        {
+            int centersCount = centers.Count;
+            for (int i = 0; i < centersCount; i++)
+            {
+                centers[i] += delta;
+            }
+            kdTree.ShiftOrigin2D(delta);
+        }
+
         public bool Intersects(Obstacle obstacle, List<Obstacle> obstacles)
         {
             int cornersCount = obstacle.obstacleCorners.Count;

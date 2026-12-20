@@ -61,6 +61,16 @@ namespace Rts
             }
         }
 
+        public void ShiftOrigin(Float2 delta)
+        {
+            goalPosition += delta;
+            int portalsCount = trianglePortalPoint.Count;
+            for (int i = 0; i < portalsCount; i++)
+            {
+                trianglePortalPoint[i] += delta;
+            }
+        }
+
         public bool IsTriangleCovered(int tri)
         {
             int stampsCount = triangleStamp.Count;

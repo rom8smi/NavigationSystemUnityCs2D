@@ -345,6 +345,323 @@ namespace Rts
             }
         }
 
+        public void ShiftOrigin(
+            Float2 delta,
+            List<Obstacle> shiftedObstacles,
+            int staticObstaclesCount)
+        {
+            if (!hasGrid || (delta.x == 0.0f && delta.y == 0.0f))
+            {
+                return;
+            }
+
+            if (streamingEnabled)
+            {
+                int shiftTx = MathUtils.RoundToInt(delta.x / streamingTileSize);
+                int shiftTy = MathUtils.RoundToInt(delta.y / streamingTileSize);
+                float residualX = MathUtils.Abs(delta.x - (float)shiftTx * streamingTileSize);
+                float residualY = MathUtils.Abs(delta.y - (float)shiftTy * streamingTileSize);
+                if (residualX > 1.0e-4f || residualY > 1.0e-4f)
+                {
+                    hasGrid = false;
+                    slottedMeshValid = false;
+                    InvalidateStaticObstacleCache();
+                    return;
+                }
+                streamingWorldTileOriginX += shiftTx;
+                streamingWorldTileOriginY += shiftTy;
+                slottedAnchorWorldTileX += shiftTx;
+                slottedAnchorWorldTileY += shiftTy;
+
+                int tilesCountStreaming = tiles.Count;
+                for (int t = 0; t < tilesCountStreaming; t++)
+                {
+                    tiles[t].worldTileX += shiftTx;
+                    tiles[t].worldTileY += shiftTy;
+                }
+            }
+
+            cachedWorldBounds.minX += delta.x;
+            cachedWorldBounds.maxX += delta.x;
+            cachedWorldBounds.minY += delta.y;
+            cachedWorldBounds.maxY += delta.y;
+
+            originX += (double)delta.x;
+            originY += (double)delta.y;
+            slottedAnchorOriginX += (double)delta.x;
+            slottedAnchorOriginY += (double)delta.y;
+
+            int tileXCount = tileXWorld.Count;
+            for (int i = 0; i < tileXCount; i++)
+            {
+                tileXWorld[i] += delta.x;
+            }
+            int tileYCount = tileYWorld.Count;
+            for (int i = 0; i < tileYCount; i++)
+            {
+                tileYWorld[i] += delta.y;
+            }
+
+            int totalTiles = tiles.Count;
+            for (int t = 0; t < totalTiles; t++)
+            {
+                NavMeshTile tile = tiles[t];
+                tile.bounds.minX += delta.x;
+                tile.bounds.maxX += delta.x;
+                tile.bounds.minY += delta.y;
+                tile.bounds.maxY += delta.y;
+
+                int pointsCount = tile.points.Count;
+                for (int p = 0; p < pointsCount; p++)
+                {
+                    tile.points[p] += delta;
+                }
+
+                tile.delaunator.ShiftOrigin(delta);
+                tile.triangulationGridSearch.ShiftOrigin(delta);
+                tile.builder.ShiftOrigin(delta);
+            }
+
+            int obstaclesCount = shiftedObstacles.Count;
+            int clampedStaticCount = staticObstaclesCount;
+            if (clampedStaticCount < 0)
+            {
+                clampedStaticCount = 0;
+            }
+            if (clampedStaticCount > obstaclesCount)
+            {
+                clampedStaticCount = obstaclesCount;
+            }
+
+            if (hasStaticCache && cachedStaticCount == clampedStaticCount)
+            {
+                int staticAabbsCount = cachedStaticAabbs.Count;
+                for (int i = 0; i < staticAabbsCount; i++)
+                {
+                    AABB aabb = cachedStaticAabbs[i];
+                    aabb.minX += delta.x;
+                    aabb.maxX += delta.x;
+                    aabb.minY += delta.y;
+                    aabb.maxY += delta.y;
+                    cachedStaticAabbs[i] = aabb;
+                    if (i < obstaclesCount)
+                    {
+                        cachedStaticGeomHashes[i] = ComputeObstacleGeometryHash(shiftedObstacles[i]);
+                    }
+                }
+            }
+            else if (hasStaticCache)
+            {
+                InvalidateStaticObstacleCache();
+            }
+
+            bool canRefreshTileHashes =
+                hasStaticCache &&
+                hasStaticTileCache &&
+                cachedStaticCount == clampedStaticCount &&
+                cachedStaticTileCount == clampedStaticCount &&
+                cachedStaticTileOffsets.Count == totalTiles + 1 &&
+                totalTiles > 0 &&
+                tileCols > 0 &&
+                tileRows > 0;
+
+            if (canRefreshTileHashes)
+            {
+                obsGeomHashes.Resize(obstaclesCount);
+                obsWalkStates.Resize(obstaclesCount);
+                obsIsIncluded.Resize(obstaclesCount);
+                obsTileMinX.Resize(obstaclesCount);
+                obsTileMaxX.Resize(obstaclesCount);
+                obsTileMinY.Resize(obstaclesCount);
+                obsTileMaxY.Resize(obstaclesCount);
+
+                float tileWWorld = (float)(((double)boundsWidthFixed * inverseCoordinateScale) / (double)tileCols);
+                float tileHWorld = (float)(((double)boundsHeightFixed * inverseCoordinateScale) / (double)tileRows);
+                float invTileW = tileWWorld > 0.0f ? (1.0f / tileWWorld) : 0.0f;
+                float invTileH = tileHWorld > 0.0f ? (1.0f / tileHWorld) : 0.0f;
+                float overlapEps = 1.0e-3f;
+
+                tempDynamicTileCounts.Resize(totalTiles);
+                tempDynamicTileOffsets.Resize(totalTiles + 1);
+                for (int t = 0; t < totalTiles; t++)
+                {
+                    tempDynamicTileCounts[t] = 0;
+                }
+
+                for (int i = clampedStaticCount; i < obstaclesCount; i++)
+                {
+                    bool includeObstacle =
+                        shiftedObstacles[i].obstacleCorners.Count >= 3 &&
+                        (shiftedObstacles[i].isWalkabilityEnabled || shiftedObstacles[i].isDynamicWalkability);
+                    if (includeObstacle)
+                    {
+                        AABB ob = ComputeObstacleAabb(shiftedObstacles[i]);
+                        if (ob.maxX + overlapEps < cachedWorldBounds.minX ||
+                            ob.minX - overlapEps > cachedWorldBounds.maxX ||
+                            ob.maxY + overlapEps < cachedWorldBounds.minY ||
+                            ob.minY - overlapEps > cachedWorldBounds.maxY)
+                        {
+                            includeObstacle = false;
+                        }
+                        else
+                        {
+                            obsGeomHashes[i] = ComputeObstacleGeometryHash(shiftedObstacles[i]);
+                            obsWalkStates[i] = shiftedObstacles[i].isWalkabilityEnabled ? (byte)1 : (byte)0;
+
+                            int tx0 = 0;
+                            int tx1 = 0;
+                            int ty0 = 0;
+                            int ty1 = 0;
+                            ComputeTileRangeForBounds(
+                                ob.minX,
+                                ob.maxX,
+                                ob.minY,
+                                ob.maxY,
+                                cachedWorldBounds.minX,
+                                cachedWorldBounds.minY,
+                                invTileW,
+                                invTileH,
+                                overlapEps,
+                                out tx0,
+                                out tx1,
+                                out ty0,
+                                out ty1);
+
+                            obsTileMinX[i] = tx0;
+                            obsTileMaxX[i] = tx1;
+                            obsTileMinY[i] = ty0;
+                            obsTileMaxY[i] = ty1;
+
+                            for (int ty = ty0; ty <= ty1; ty++)
+                            {
+                                int rowBase = ty * tileCols;
+                                for (int tx = tx0; tx <= tx1; tx++)
+                                {
+                                    tempDynamicTileCounts[rowBase + tx]++;
+                                }
+                            }
+                        }
+                    }
+                    obsIsIncluded[i] = includeObstacle ? (byte)1 : (byte)0;
+                }
+
+                int dynamicRunning = 0;
+                tempTileWriteCursor.Resize(totalTiles);
+                for (int t = 0; t < totalTiles; t++)
+                {
+                    tempDynamicTileOffsets[t] = dynamicRunning;
+                    tempTileWriteCursor[t] = dynamicRunning;
+                    dynamicRunning += tempDynamicTileCounts[t];
+                }
+                tempDynamicTileOffsets[totalTiles] = dynamicRunning;
+
+                tempDynamicTileIndices.Resize(dynamicRunning);
+                for (int i = clampedStaticCount; i < obstaclesCount; i++)
+                {
+                    if (obsIsIncluded[i] != 0)
+                    {
+                        int tx0 = obsTileMinX[i];
+                        int tx1 = obsTileMaxX[i];
+                        int ty0 = obsTileMinY[i];
+                        int ty1 = obsTileMaxY[i];
+                        for (int ty = ty0; ty <= ty1; ty++)
+                        {
+                            int rowBase = ty * tileCols;
+                            for (int tx = tx0; tx <= tx1; tx++)
+                            {
+                                int t = rowBase + tx;
+                                int slot = tempTileWriteCursor[t];
+                                tempTileWriteCursor[t] = slot + 1;
+                                tempDynamicTileIndices[slot] = i;
+                            }
+                        }
+                    }
+                }
+
+                for (int t = 0; t < totalTiles; t++)
+                {
+                    NavMeshTile tile = tiles[t];
+                    if (tile.hasBuilt)
+                    {
+                        int sStart = cachedStaticTileOffsets[t];
+                        int sEnd = cachedStaticTileOffsets[t + 1];
+                        int sCount = sEnd - sStart;
+                        int dStart = tempDynamicTileOffsets[t];
+                        int dEnd = tempDynamicTileOffsets[t + 1];
+                        int dCount = dEnd - dStart;
+                        int count = sCount + dCount;
+
+                        if (tile.lastGeomHashes.Count == count &&
+                            tile.lastStaticObstaclesCount == sCount)
+                        {
+                            tempTileHashes.Resize(count);
+                            tempTileWalkStates.Resize(count);
+
+                            for (int k = 0; k < sCount; k++)
+                            {
+                                int obsI = cachedStaticTileIndices[sStart + k];
+                                tempTileHashes[k] = cachedStaticGeomHashes[obsI];
+                                tempTileWalkStates[k] = shiftedObstacles[obsI].isWalkabilityEnabled ? (byte)1 : (byte)0;
+                            }
+                            for (int k = 0; k < dCount; k++)
+                            {
+                                int obsI = tempDynamicTileIndices[dStart + k];
+                                tempTileHashes[sCount + k] = obsGeomHashes[obsI];
+                                tempTileWalkStates[sCount + k] = obsWalkStates[obsI];
+                            }
+
+                            tempSortIndices.Resize(count);
+                            for (int k = 0; k < count; k++)
+                            {
+                                tempSortIndices[k] = k;
+                            }
+                            for (int a = 1; a < count; a++)
+                            {
+                                int keyIdx = tempSortIndices[a];
+                                ulong keyH = tempTileHashes[keyIdx];
+                                byte keyW = tempTileWalkStates[keyIdx];
+                                int insertPos = a;
+                                for (int b = a - 1; b >= 0; b--)
+                                {
+                                    int cmpIdx = tempSortIndices[b];
+                                    ulong cmpH = tempTileHashes[cmpIdx];
+                                    byte cmpW = tempTileWalkStates[cmpIdx];
+                                    if (cmpH > keyH || (cmpH == keyH && cmpW > keyW))
+                                    {
+                                        tempSortIndices[b + 1] = cmpIdx;
+                                        insertPos = b;
+                                    }
+                                    else
+                                    {
+                                        break;
+                                    }
+                                }
+                                tempSortIndices[insertPos] = keyIdx;
+                            }
+
+                            tempSortedGeomHashes.Resize(count);
+                            tempSortedWalkStates.Resize(count);
+                            for (int k = 0; k < count; k++)
+                            {
+                                int srcIdx = tempSortIndices[k];
+                                tempSortedGeomHashes[k] = tempTileHashes[srcIdx];
+                                tempSortedWalkStates[k] = tempTileWalkStates[srcIdx];
+                            }
+
+                            tile.lastGeomHashes.Clear();
+                            tile.lastGeomHashes.AddRange(tempTileHashes);
+                            tile.lastWalkStates.Clear();
+                            tile.lastWalkStates.AddRange(tempTileWalkStates);
+                            tile.lastSortedGeomHashes.Clear();
+                            tile.lastSortedGeomHashes.AddRange(tempSortedGeomHashes);
+                            tile.lastSortedWalkStates.Clear();
+                            tile.lastSortedWalkStates.AddRange(tempSortedWalkStates);
+                        }
+                    }
+                }
+            }
+        }
+
         public void Reset()
         {
             hasGrid = false;

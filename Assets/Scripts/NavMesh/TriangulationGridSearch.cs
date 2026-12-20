@@ -35,6 +35,14 @@ namespace Rts
             tempWriteOffsets = new List<int>();
         }
 
+        public void ShiftOrigin(Float2 delta)
+        {
+            triangulationBounds.minX += delta.x;
+            triangulationBounds.maxX += delta.x;
+            triangulationBounds.minY += delta.y;
+            triangulationBounds.maxY += delta.y;
+        }
+
         public void BeginCreate(AABB p_triangulationBounds, int p_resolution)
         {
             resolution = p_resolution;

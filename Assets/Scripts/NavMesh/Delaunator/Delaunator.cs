@@ -62,6 +62,24 @@ namespace Rts
             dists = new List<double>();
         }
 
+        public void ShiftOrigin(Float2 delta)
+        {
+            if (delta.x == 0.0f && delta.y == 0.0f)
+            {
+                return;
+            }
+            double dx = (double)delta.x;
+            double dy = (double)delta.y;
+            int coordsCount = coords.Count;
+            for (int i = 0; i + 1 < coordsCount; i += 2)
+            {
+                coords[i] += dx;
+                coords[i + 1] += dy;
+            }
+            cxFinal += dx;
+            cyFinal += dy;
+        }
+
         public void Create(List<Float2> p_points)
         {
             int n = p_points.Count;

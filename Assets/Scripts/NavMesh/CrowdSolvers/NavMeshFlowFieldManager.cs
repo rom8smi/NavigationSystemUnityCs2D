@@ -296,6 +296,68 @@ namespace Rts
             }
         }
 
+        public void ShiftOrigin(Float2 delta)
+        {
+            if (delta.x == 0.0f && delta.y == 0.0f)
+            {
+                return;
+            }
+
+            int flowFieldsCount = flowFields.Count;
+            for (int i = 0; i < flowFieldsCount; i++)
+            {
+                flowFields[i].ShiftOrigin(delta);
+            }
+
+            int macroCentroidsCount = macroRegionCentroid.Count;
+            for (int i = 0; i < macroCentroidsCount; i++)
+            {
+                macroRegionCentroid[i] += delta;
+            }
+
+            int resolvedGoalsCount = agentResolvedGoal.Count;
+            for (int i = 0; i < resolvedGoalsCount; i++)
+            {
+                agentResolvedGoal[i] += delta;
+            }
+
+            int cachedDestXCount = agentCachedDestX.Count;
+            for (int i = 0; i < cachedDestXCount; i++)
+            {
+                agentCachedDestX[i] += delta.x;
+            }
+
+            int cachedDestYCount = agentCachedDestY.Count;
+            for (int i = 0; i < cachedDestYCount; i++)
+            {
+                agentCachedDestY[i] += delta.y;
+            }
+
+            int cachedResolvedCount = agentCachedResolvedGoal.Count;
+            for (int i = 0; i < cachedResolvedCount; i++)
+            {
+                agentCachedResolvedGoal[i] += delta;
+            }
+
+            int mesoTargetsCount = agentMesoCacheTarget.Count;
+            for (int i = 0; i < mesoTargetsCount; i++)
+            {
+                agentMesoCacheTarget[i] += delta;
+            }
+
+            int stuckAnchorsCount = agentStuckAnchorPos.Count;
+            for (int i = 0; i < stuckAnchorsCount; i++)
+            {
+                agentStuckAnchorPos[i] += delta;
+            }
+
+            int clusterAnchorsCount = goalClusterEntryAnchorPos.Count;
+            for (int i = 0; i < clusterAnchorsCount; i++)
+            {
+                goalClusterEntryAnchorPos[i] += delta;
+            }
+        }
+
         public void Reset()
         {
             hasSyncedNavMesh = false;

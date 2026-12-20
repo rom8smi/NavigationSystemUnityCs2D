@@ -80,6 +80,71 @@ namespace Rts
             }
         }
 
+        public void ShiftOrigin(Float2 delta)
+        {
+            if (delta.x == 0.0f && delta.y == 0.0f)
+            {
+                return;
+            }
+
+            worldBounds.minX += delta.x;
+            worldBounds.maxX += delta.x;
+            worldBounds.minY += delta.y;
+            worldBounds.maxY += delta.y;
+
+            paddedWorldBounds.minX += delta.x;
+            paddedWorldBounds.maxX += delta.x;
+            paddedWorldBounds.minY += delta.y;
+            paddedWorldBounds.maxY += delta.y;
+
+            int obstaclesCount = obstacles.Count;
+            for (int i = 0; i < obstaclesCount; i++)
+            {
+                Obstacle obstacle = obstacles[i];
+                obstacle.center += delta;
+                int cornersCount = obstacle.obstacleCorners.Count;
+                for (int c = 0; c < cornersCount; c++)
+                {
+                    obstacle.obstacleCorners[c] += delta;
+                }
+                obstacles[i] = obstacle;
+            }
+
+            int unextendedObstaclesCount = unextendedObstacles.Count;
+            for (int i = 0; i < unextendedObstaclesCount; i++)
+            {
+                Obstacle obstacle = unextendedObstacles[i];
+                obstacle.center += delta;
+                int cornersCount = obstacle.obstacleCorners.Count;
+                for (int c = 0; c < cornersCount; c++)
+                {
+                    obstacle.obstacleCorners[c] += delta;
+                }
+                unextendedObstacles[i] = obstacle;
+            }
+
+            int agentPositionsCount = agentPositions.Count;
+            for (int i = 0; i < agentPositionsCount; i++)
+            {
+                agentPositions[i] += delta;
+            }
+
+            int agentsCount = agents.Count;
+            for (int i = 0; i < agentsCount; i++)
+            {
+                agents[i].destination += delta;
+                int waypointsCount = agents[i].waypoints.Count;
+                for (int w = 0; w < waypointsCount; w++)
+                {
+                    agents[i].waypoints[w] += delta;
+                }
+            }
+
+            navMesh.ShiftOrigin(delta, obstacles);
+            pathfinding.ShiftOrigin(delta);
+            agentsMover.ShiftOrigin(delta);
+        }
+
         public void SetStaticObstaclesCount(int count)
         {
             navMesh.SetStaticObstaclesCount(count);

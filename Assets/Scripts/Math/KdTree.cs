@@ -717,5 +717,29 @@ namespace Rts
             leafCoordinates.Clear();
             leafIndices.Clear();
         }
+
+        public void ShiftOrigin2D(Float2 delta)
+        {
+            if (size == 0 || dimensions != 2)
+            {
+                return;
+            }
+            int nodesCount = nodes.Count;
+            for (int i = 0; i < nodesCount; i++)
+            {
+                KdTreeNode node = nodes[i];
+                if (node.count == 0)
+                {
+                    node.splitValue += node.axis == 0 ? delta.x : delta.y;
+                    nodes[i] = node;
+                }
+            }
+            int coordinatesCount = leafCoordinates.Count;
+            for (int i = 0; i + 1 < coordinatesCount; i += 2)
+            {
+                leafCoordinates[i] += delta.x;
+                leafCoordinates[i + 1] += delta.y;
+            }
+        }
     }
 }

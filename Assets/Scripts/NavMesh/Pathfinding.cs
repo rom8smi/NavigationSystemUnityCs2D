@@ -67,6 +67,32 @@ namespace Rts
             currentDirtyTriMark = 0;
         }
 
+        public void ShiftOrigin(Float2 delta)
+        {
+            if (delta.x == 0.0f && delta.y == 0.0f)
+            {
+                return;
+            }
+
+            int nodePositionsCount = nodePositions.Count;
+            for (int i = 0; i < nodePositionsCount; i++)
+            {
+                nodePositions[i] += delta;
+            }
+
+            int edgeACount = edgeNodePointA.Count;
+            for (int i = 0; i < edgeACount; i++)
+            {
+                edgeNodePointA[i] += delta;
+            }
+
+            int edgeBCount = edgeNodePointB.Count;
+            for (int i = 0; i < edgeBCount; i++)
+            {
+                edgeNodePointB[i] += delta;
+            }
+        }
+
         public void CreateNodes(NavMesh navMesh)
         {
             if (hasSyncedNavMesh &&

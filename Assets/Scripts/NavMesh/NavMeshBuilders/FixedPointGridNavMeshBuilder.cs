@@ -929,6 +929,17 @@ namespace Rts
             cachedStaticObstaclesCount = -1;
         }
 
+        public void ShiftOrigin(Float2 delta)
+        {
+            if (delta.x == 0.0f && delta.y == 0.0f)
+            {
+                return;
+            }
+            originX += (double)delta.x;
+            originY += (double)delta.y;
+            InvalidateStaticObstacleCache();
+        }
+
         public bool CollectSegmentGridCellsFlat(
             long ax,
             long ay,

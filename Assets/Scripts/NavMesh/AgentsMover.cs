@@ -35,6 +35,16 @@ namespace Rts
             hierarchicalGroupCrowdSolver = new HierarchicalGroupCrowdSolver();
         }
 
+        public void ShiftOrigin(Float2 delta)
+        {
+            if (delta.x == 0.0f && delta.y == 0.0f)
+            {
+                return;
+            }
+            hierarchicalCrowdSolver.ShiftOrigin(delta);
+            hierarchicalGroupCrowdSolver.ShiftOrigin(delta);
+        }
+
         public void SyncAgentTriangleCacheWithNavMesh(
             List<Agent> agents,
             NavMesh navMesh)

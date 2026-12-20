@@ -85,6 +85,63 @@ namespace Rts
             ungroupedSyncFullNeeded = true;
         }
     
+        public void ShiftOrigin(Float2 delta)
+        {
+            if (delta.x == 0.0f && delta.y == 0.0f)
+            {
+                return;
+            }
+
+            int nodesCount = nodes.Count;
+            for (int i = 0; i < nodesCount; i++)
+            {
+                HierarchicalGroupNode node = nodes[i];
+                node.centroid += delta;
+                node.destination += delta;
+                node.resolvedDestination += delta;
+                node.lockedDetourPoint += delta;
+                node.activeDetourPoint += delta;
+                node.yieldHoldTarget += delta;
+                node.lastStringPullDetour += delta;
+
+                int staticWaypointsCount = node.staticWaypoints.Count;
+                for (int w = 0; w < staticWaypointsCount; w++)
+                {
+                    node.staticWaypoints[w] += delta;
+                }
+
+                int activeWaypointsCount = node.activeWaypoints.Count;
+                for (int w = 0; w < activeWaypointsCount; w++)
+                {
+                    node.activeWaypoints[w] += delta;
+                }
+            }
+
+            int previousGroupsCount = previousGroups.Count;
+            for (int i = 0; i < previousGroupsCount; i++)
+            {
+                HierarchicalGroupPersistence previousGroup = previousGroups[i];
+                previousGroup.centroid += delta;
+                previousGroup.destination += delta;
+                previousGroup.resolvedDestination += delta;
+                previousGroup.lockedDetourPoint += delta;
+                previousGroup.activeDetourPoint += delta;
+                previousGroup.yieldHoldTarget += delta;
+
+                int staticWaypointsCount = previousGroup.staticWaypoints.Count;
+                for (int w = 0; w < staticWaypointsCount; w++)
+                {
+                    previousGroup.staticWaypoints[w] += delta;
+                }
+            }
+
+            int cachedSteerCount = agentCachedSteerTarget.Count;
+            for (int i = 0; i < cachedSteerCount; i++)
+            {
+                agentCachedSteerTarget[i] += delta;
+            }
+        }
+
         public void Reset()
         {
             currentStep = 0;

@@ -133,6 +133,44 @@ namespace Rts
             tiledFixedPointBuilder.InvalidateStaticObstacleCache();
         }
 
+        public void ShiftOrigin(Float2 delta, List<Obstacle> shiftedObstacles)
+        {
+            if (delta.x == 0.0f && delta.y == 0.0f)
+            {
+                return;
+            }
+
+            worldBounds.minX += delta.x;
+            worldBounds.maxX += delta.x;
+            worldBounds.minY += delta.y;
+            worldBounds.maxY += delta.y;
+
+            int allPointsCount = allPoints.Count;
+            for (int i = 0; i < allPointsCount; i++)
+            {
+                allPoints[i] += delta;
+            }
+
+            int centroidsCount = allTriangleCentroids.Count;
+            for (int i = 0; i < centroidsCount; i++)
+            {
+                allTriangleCentroids[i] += delta;
+            }
+
+            int triangleCoordsCount = triangleCoords.Count;
+            for (int i = 0; i + 1 < triangleCoordsCount; i += 2)
+            {
+                triangleCoords[i] += delta.x;
+                triangleCoords[i + 1] += delta.y;
+            }
+
+            delaunator.ShiftOrigin(delta);
+            allTriangulationGridSearch.ShiftOrigin(delta);
+            legacyBuilder.ShiftOrigin(delta);
+            fixedPointBuilder.ShiftOrigin(delta);
+            tiledFixedPointBuilder.ShiftOrigin(delta, shiftedObstacles, staticObstaclesCount);
+        }
+
         public void MarkFullBuildCompleted(bool resetAgentTriangleCache)
         {
             lastBuildChanged = true;

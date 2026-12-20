@@ -68,6 +68,14 @@ namespace Rts
         public List<int> obstacleWalkabilityIndices;
         public List<bool> isObstacleCornerIntersectingWithWorldBounds;
 
+        public void ShiftOrigin(Float2 delta)
+        {
+            centroidGridMinimumX += delta.x;
+            centroidGridMaximumX += delta.x;
+            centroidGridMinimumY += delta.y;
+            centroidGridMaximumY += delta.y;
+        }
+
         public LegacyNavMeshBuilder()
         {
             centroidGridResolution = 0;

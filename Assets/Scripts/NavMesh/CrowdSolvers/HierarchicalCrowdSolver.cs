@@ -16,6 +16,11 @@ namespace Rts
             flowFieldManager.Reset();
         }
 
+        public void ShiftOrigin(Float2 delta)
+        {
+            flowFieldManager.ShiftOrigin(delta);
+        }
+
         public void OnAgentsRemoved()
         {
             flowFieldManager.OnAgentsRemoved();
