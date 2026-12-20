@@ -30,7 +30,10 @@ namespace Rts
             {
                 obstacle.center += obstacle.obstacleCorners[i];
             }
-            obstacle.center = obstacle.center / obstacleCornersCount;
+            if (obstacleCornersCount > 0)
+            {
+                obstacle.center = obstacle.center / obstacleCornersCount;
+            }
 
             float largestCornerDistanceSqr = 0.0f;
             for (int i = 0; i < obstacleCornersCount; i++)
@@ -68,10 +71,10 @@ namespace Rts
                 obstacle.isCornerIntersectingWithWorldBounds.Add(false);
             }
 
-            Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, p_worldBounds.minY, 0.0f, clipLineLength);
-            Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, -p_worldBounds.maxY, MathUtils.PI, clipLineLength);
-            Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, p_worldBounds.minX, -0.5f * MathUtils.PI, clipLineLength);
-            Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, -p_worldBounds.maxX, 0.5f * MathUtils.PI, clipLineLength);
+            Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, p_worldBounds.minX, 0.0f, clipLineLength);
+            Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, -p_worldBounds.maxX, MathUtils.PI, clipLineLength);
+            Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, p_worldBounds.minY, -0.5f * MathUtils.PI, clipLineLength);
+            Clip(obstacle.obstacleCorners, obstacle.isCornerIntersectingWithWorldBounds, -p_worldBounds.maxY, 0.5f * MathUtils.PI, clipLineLength);
 
             int obstacleCornersCount = obstacle.obstacleCorners.Count;
 
@@ -85,7 +88,10 @@ namespace Rts
             {
                 obstacle.center += obstacle.obstacleCorners[i];
             }
-            obstacle.center = obstacle.center / obstacleCornersCount;
+            if (obstacleCornersCount > 0)
+            {
+                obstacle.center = obstacle.center / obstacleCornersCount;
+            }
 
             float largestCornerDistanceSqr = 0.0f;
             for (int i = 0; i < obstacleCornersCount; i++)
@@ -131,8 +137,9 @@ namespace Rts
 
                 bool isIntersecting = p_isCornerIntersectingWithWorldBounds[i1];
 
-                Float2 left = new Float2(minX, -clipLineLength);
-                Float2 right = new Float2(minX, clipLineLength);
+                float midY = 0.5f * (p1rotated.y + p2rotated.y);
+                Float2 left = new Float2(minX, midY - clipLineLength);
+                Float2 right = new Float2(minX, midY + clipLineLength);
 
                 LineSegmentsIntersectionResult lineSegmentsIntersectionResult = VectorUtils.LineSegmentsIntersection(
                     p1rotated,
