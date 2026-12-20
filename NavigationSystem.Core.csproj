@@ -43,13 +43,11 @@
      <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/NavMeshFlowField.cs" />
      <Compile Include="Assets/Scripts/NavMesh/NavMeshBuilders/NavMeshTileBorderEdge.cs" />
      <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/NavMeshFlowFieldManager.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/CrowdSolverUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/HierarchicalCrowdSolver.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/NavMeshProfileTimings.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/AgentsMoverProfileTimings.cs" />
      <Compile Include="Assets/Scripts/NavMesh/GetNearestWalkablePositionResult.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Constrainautor/ConstraintEdge.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Delaunator/DelaunatorTriangle.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/CrowdSolverUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/AgentType.cs" />
      <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/CrowdSolverMode.cs" />
      <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/PbdCrowdSolver.cs" />
@@ -89,10 +87,12 @@
      <Compile Include="Assets/Scripts/NavMesh/Heap.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessConfig.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessAgentTracker.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/AgentsMoverProfileTimings.cs" />
      <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/HierarchicalGroupPersistence.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Constrainautor/BoolSet.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessNavMeshReport.cs" />
      <Compile Include="Assets/Scripts/NavMesh/AABB.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/NavMeshProfileTimings.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugPerformanceNavigationSystem.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessSceneResult.cs" />
      <Compile Include="Assets/Scripts/NavMesh/NavMeshBuilders/NavMeshTileSeam.cs" />
