@@ -18,6 +18,7 @@
     <Compile Include="../Assets/Scripts/NavMesh/Delaunator/*.cs" />
     <Compile Include="../Assets/Scripts/NavMesh/Constrainautor/*.cs" />
     <Compile Include="../Assets/Scripts/NavMesh/DemoScenes/*.cs" />
+    <Compile Include="../Assets/Scripts/NavMesh/DemoScenes/Maze/*.cs" />
     <Compile Include="src/**/*.cs" />
   </ItemGroup>
 </Project>

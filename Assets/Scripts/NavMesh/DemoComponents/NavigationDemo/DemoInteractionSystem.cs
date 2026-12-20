@@ -72,6 +72,19 @@ namespace Rts
             manualTargetPosition = scene.manualTargetPosition;
         }
 
+        public void OnSceneRescaled(float linearRatio)
+        {
+            cachedPathPoints.Clear();
+            cachedPathStarts.Clear();
+            cachedPathCounts.Clear();
+            cachedPathDestinations.Clear();
+
+            if (hasManualTarget)
+            {
+                manualTargetPosition = manualTargetPosition * linearRatio;
+            }
+        }
+
         public void Update(
             NavigationSystem navigationSystem,
             DemoCameraController cameraController,

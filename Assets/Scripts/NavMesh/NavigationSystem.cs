@@ -313,6 +313,21 @@ namespace Rts
             agentsMover.hierarchicalCrowdSolver.Reset();
         }
 
+        public void OnAgentsRemoved()
+        {
+            agentsMover.hierarchicalGroupCrowdSolver.OnAgentsRemoved();
+            agentsMover.hierarchicalCrowdSolver.OnAgentsRemoved();
+            agentsMover.pbdCrowdSolver.OnAgentsRemoved();
+            agentsMover.forceWalkableCheckNextStep = true;
+        }
+
+        public void OnAgentsRemoved(List<int> newIndices)
+        {
+            agentsMover.hierarchicalGroupCrowdSolver.OnAgentsRemoved(newIndices);
+            agentsMover.hierarchicalCrowdSolver.OnAgentsRemoved(newIndices);
+            agentsMover.pbdCrowdSolver.OnAgentsRemoved(newIndices);
+        }
+
         public bool HasPath(int agentIndex)
         {
             return agents[agentIndex].followingPath ||
@@ -323,6 +338,7 @@ namespace Rts
         public void SetDestination(int agentIndex, Float2 destination)
         {
             agents[agentIndex].destinationUpdateNeeded = true;
+            agents[agentIndex].searchPathLater = false;
             agents[agentIndex].destination = destination;
             agents[agentIndex].wallContactSteps = 0;
             agents[agentIndex].cornerRepathCooldown = 0;
@@ -340,16 +356,21 @@ namespace Rts
             agents[agentIndex].waypointLookaheadCooldown = 0;
 
             Path path = pathfinding.FindPath(agentPositions[agentIndex], destination, navMesh);
-            if (path.success)
+            if (path.success && path.waypoints.Count > 0)
             {
                 agents[agentIndex].waypoints = path.waypoints;
                 agents[agentIndex].currentWaypointIndex = 0;
                 agents[agentIndex].followingPath = true;
                 agents[agentIndex].searchPathLater = false;
+                agents[agentIndex].destinationUpdateNeeded = false;
             }
             else
             {
+                agents[agentIndex].waypoints.Clear();
+                agents[agentIndex].currentWaypointIndex = 0;
+                agents[agentIndex].followingPath = false;
                 agents[agentIndex].searchPathLater = true;
+                agents[agentIndex].destinationUpdateNeeded = false;
             }
 
             agents[agentIndex].pathMovementFailuresCount = 0;
@@ -424,6 +445,7 @@ namespace Rts
             navMesh.pathfindingCanIncrementalSync = false;
             navMesh.flowFieldNeedsSync = true;
             navMesh.flowFieldCanIncrementalSync = false;
+            navMesh.hierarchicalGroupsNeedsSync = true;
             navMesh.agentsMoverTriangleCacheDirty = true;
             pathfinding.hasSyncedNavMesh = false;
             agentsMover.hasSyncedNavMesh = false;
@@ -433,6 +455,7 @@ namespace Rts
             unextendedObstacles.Clear();
             agentsMover.forceWalkableCheckNextStep = true;
             agentsMover.hierarchicalCrowdSolver.Reset();
+            agentsMover.hierarchicalGroupCrowdSolver.Reset();
         }
     }
 }

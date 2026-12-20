@@ -76,6 +76,10 @@ namespace Rts
         public int cornerStuckDurationMaxSteps;
         public long cornerStuckResolvedByRepath;
 
+        public long prematurePathCancellationEvents;
+        public long searchPathLaterReachableSteps;
+        public long searchPathLaterStuckEpisodes;
+
         public int stepsObserved;
         public int maxDynamicAgents;
         public int finalDynamicAgents;
@@ -173,6 +177,10 @@ namespace Rts
             cornerStuckDurationSumSteps = 0;
             cornerStuckDurationMaxSteps = 0;
             cornerStuckResolvedByRepath = 0;
+
+            prematurePathCancellationEvents = 0;
+            searchPathLaterReachableSteps = 0;
+            searchPathLaterStuckEpisodes = 0;
 
             stepsObserved = 0;
             maxDynamicAgents = 0;
@@ -284,6 +292,72 @@ namespace Rts
             }
         }
 
+        public bool HasSettledSameDestinationNeighbor(
+            int agentIndex,
+            float agentRadius,
+            Float2 position,
+            Float2 destination,
+            NavigationSystem navigationSystem)
+        {
+            int agentsCount = navigationSystem.agents.Count;
+            if (agentsCount < 2 || spatialCellHeads.Count == 0)
+            {
+                return false;
+            }
+            if (agentIndex < 0 || agentIndex >= spatialAgentCellX.Count || agentIndex >= spatialAgentCellY.Count)
+            {
+                return false;
+            }
+
+            int typesCount = navigationSystem.agentTypes.Count;
+            int cellX = spatialAgentCellX[agentIndex];
+            int cellY = spatialAgentCellY[agentIndex];
+
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int targetCx = cellX + dx;
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    int targetCy = cellY + dy;
+                    int bucket = HashCell(targetCx, targetCy, spatialBucketMask);
+                    int j = spatialCellHeads[bucket];
+                    int chainSteps = 0;
+
+                    while (j != -1)
+                    {
+                        if (chainSteps >= agentsCount || j < 0 || j >= agentsCount)
+                        {
+                            Debug.Log("DebugCorrectnessAgents settled neighbor spatial grid chain limit reached");
+                            break;
+                        }
+                        chainSteps++;
+                        if (j != agentIndex &&
+                            spatialAgentCellX[j] == targetCx &&
+                            spatialAgentCellY[j] == targetCy)
+                        {
+                            int typeJ = navigationSystem.agents[j].agentTypeIndex;
+                            bool staticJ = (typeJ >= 0 && typeJ < typesCount) ? navigationSystem.agentTypes[typeJ].isStatic : true;
+                            if (!staticJ && !navigationSystem.HasPath(j))
+                            {
+                                if ((navigationSystem.agents[j].destination - destination).LengthSquared() <= 1.0f)
+                                {
+                                    float radiusJ = (typeJ >= 0 && typeJ < typesCount) ? navigationSystem.agentTypes[typeJ].radius : 0.5f;
+                                    float maxNeighborDist = 3.0f * (agentRadius + radiusJ);
+                                    if ((navigationSystem.agentPositions[j] - position).LengthSquared() <= maxNeighborDist * maxNeighborDist)
+                                    {
+                                        return true;
+                                    }
+                                }
+                            }
+                        }
+                        j = spatialAgentNext[j];
+                    }
+                }
+            }
+
+            return false;
+        }
+
         public void CloseCornerStuckEpisode(
             int agentIndex,
             Agent agent,
@@ -390,6 +464,15 @@ namespace Rts
                         trackers[i].windowVelocities.Resize(windowCap, Float2.Zero());
                     }
                 }
+                else if (agentsCount < previousCount)
+                {
+                    for (int i = 0; i < agentsCount; i++)
+                    {
+                        trackers[i].previousHadPath = false;
+                        trackers[i].prematureCancelReported = false;
+                        trackers[i].searchPathLaterReachableStreak = 0;
+                    }
+                }
             }
             else
             {
@@ -451,6 +534,9 @@ namespace Rts
                         trackers[i].windowHead = 0;
                         trackers[i].windowCount = 0;
                     }
+                    trackers[i].previousHadPath = false;
+                    trackers[i].prematureCancelReported = false;
+                    trackers[i].searchPathLaterReachableStreak = 0;
                     trackers[i].trackedDestination = navigationSystem.agents[i].destination;
                 }
             }
@@ -787,6 +873,99 @@ namespace Rts
                     if (trackers[i].arrived)
                     {
                         stepArrivedAgents++;
+                    }
+
+                    bool hasPathNow = navigationSystem.HasPath(i);
+                    Float2 dest = navigationSystem.agents[i].destination;
+                    float agentRadius = (typeI >= 0 && typeI < typesCount) ? navigationSystem.agentTypes[typeI].radius : 0.5f;
+                    float cancelDistThresh = MathUtils.Max(config.arrivalDistanceTolerance * 1.5f, 2.0f);
+                    float strideF = (float)(stepStride > 0 ? stepStride : 1);
+                    float jumpLimit = MathUtils.Max(2.0f, expectedStepDist * strideF * 3.0f);
+                    bool slotJumped = trackers[i].hasPrevious &&
+                                      ((pos - trackers[i].previousPosition).LengthSquared() > jumpLimit * jumpLimit);
+
+                    if (trackers[i].hasPrevious &&
+                        trackers[i].previousHadPath &&
+                        !hasPathNow &&
+                        !trackers[i].prematureCancelReported &&
+                        !trackers[i].arrived &&
+                        !slotJumped &&
+                        distToDest > cancelDistThresh)
+                    {
+                        if (!navigationSystem.navMesh.IsDestinationUnreachableOrUnwalkable(pos, dest))
+                        {
+                            Float2 pulledDest = dest;
+                            if (distToDest > 1e-4f)
+                            {
+                                float pullDist = MathUtils.Min(0.05f, distToDest * 0.25f);
+                                pulledDest = dest - new Float2(toDest.x / distToDest, toDest.y / distToDest) * pullDist;
+                            }
+                            bool hasLosToDest = navigationSystem.navMesh.CanPointsBeReachedInStraightLine(pos, pulledDest);
+                            bool isCrowdSettled = hasLosToDest &&
+                                                  HasSettledSameDestinationNeighbor(i, agentRadius, pos, dest, navigationSystem);
+                            if (!isCrowdSettled)
+                            {
+                                prematurePathCancellationEvents++;
+                                trackers[i].prematureCancelReported = true;
+                                if (anomalies.Count < 2000)
+                                {
+                                    CorrectnessAnomaly anomaly = new CorrectnessAnomaly();
+                                    anomaly.category = "agent_premature_path_cancel";
+                                    anomaly.sceneName = sceneName;
+                                    anomaly.step = step;
+                                    anomaly.severity = distToDest;
+                                    anomaly.detail = "agent=" + i.ToString(CultureInfo.InvariantCulture) +
+                                                     " unit=" + navigationSystem.agents[i].unitIndex.ToString(CultureInfo.InvariantCulture) +
+                                                     " dist=" + distToDest.ToString(CultureInfo.InvariantCulture) +
+                                                     " pos=(" + pos.x.ToString(CultureInfo.InvariantCulture) + "," + pos.y.ToString(CultureInfo.InvariantCulture) +
+                                                     ") dest=(" + dest.x.ToString(CultureInfo.InvariantCulture) + "," + dest.y.ToString(CultureInfo.InvariantCulture) + ")";
+                                    anomalies.Add(anomaly);
+                                }
+                            }
+                        }
+                    }
+
+                    if (navigationSystem.agents[i].searchPathLater &&
+                        !trackers[i].arrived &&
+                        distToDest > config.arrivalDistanceTolerance)
+                    {
+                        if (!navigationSystem.navMesh.IsDestinationUnreachableOrUnwalkable(pos, dest))
+                        {
+                            searchPathLaterReachableSteps++;
+                            trackers[i].searchPathLaterReachableStreak++;
+                            if (trackers[i].searchPathLaterReachableStreak == 5)
+                            {
+                                searchPathLaterStuckEpisodes++;
+                                if (anomalies.Count < 2000)
+                                {
+                                    CorrectnessAnomaly anomaly = new CorrectnessAnomaly();
+                                    anomaly.category = "agent_search_path_later_stuck";
+                                    anomaly.sceneName = sceneName;
+                                    anomaly.step = step;
+                                    anomaly.severity = distToDest;
+                                    anomaly.detail = "agent=" + i.ToString(CultureInfo.InvariantCulture) +
+                                                     " unit=" + navigationSystem.agents[i].unitIndex.ToString(CultureInfo.InvariantCulture) +
+                                                     " dist=" + distToDest.ToString(CultureInfo.InvariantCulture) +
+                                                     " pos=(" + pos.x.ToString(CultureInfo.InvariantCulture) + "," + pos.y.ToString(CultureInfo.InvariantCulture) +
+                                                     ") dest=(" + dest.x.ToString(CultureInfo.InvariantCulture) + "," + dest.y.ToString(CultureInfo.InvariantCulture) + ")";
+                                    anomalies.Add(anomaly);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            trackers[i].searchPathLaterReachableStreak = 0;
+                        }
+                    }
+                    else
+                    {
+                        trackers[i].searchPathLaterReachableStreak = 0;
+                    }
+
+                    trackers[i].previousHadPath = hasPathNow;
+                    if (hasPathNow)
+                    {
+                        trackers[i].prematureCancelReported = false;
                     }
 
                     // Repath failure counter delta
@@ -1321,6 +1500,10 @@ namespace Rts
                 : 0.0f;
             report.cornerStuckDurationMaxSteps = cornerStuckDurationMaxSteps;
             report.cornerStuckResolvedByRepath = cornerStuckResolvedByRepath;
+
+            report.prematurePathCancellationEvents = prematurePathCancellationEvents;
+            report.searchPathLaterReachableSteps = searchPathLaterReachableSteps;
+            report.searchPathLaterStuckEpisodes = searchPathLaterStuckEpisodes;
         }
     }
 }

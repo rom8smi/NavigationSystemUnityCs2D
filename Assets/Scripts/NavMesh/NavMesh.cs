@@ -57,6 +57,7 @@ namespace Rts
         public bool pathfindingCanIncrementalSync;
         public bool flowFieldNeedsSync;
         public bool flowFieldCanIncrementalSync;
+        public bool hierarchicalGroupsNeedsSync;
         public bool agentsMoverTriangleCacheDirty;
         public List<int> hullHalfedgePosInComponent;
         public List<int> hullHeP;
@@ -120,6 +121,7 @@ namespace Rts
             pathfindingCanIncrementalSync = false;
             flowFieldNeedsSync = true;
             flowFieldCanIncrementalSync = false;
+            hierarchicalGroupsNeedsSync = true;
             agentsMoverTriangleCacheDirty = true;
             hullHalfedgePosInComponent = new List<int>();
             hullHeP = new List<int>();
@@ -140,6 +142,7 @@ namespace Rts
             pathfindingCanIncrementalSync = false;
             flowFieldNeedsSync = true;
             flowFieldCanIncrementalSync = false;
+            hierarchicalGroupsNeedsSync = true;
             if (resetAgentTriangleCache)
             {
                 agentsMoverTriangleCacheDirty = true;
@@ -167,6 +170,7 @@ namespace Rts
             {
                 flowFieldCanIncrementalSync = false;
             }
+            hierarchicalGroupsNeedsSync = true;
         }
 
         public void SetStaticObstaclesCount(int count)
@@ -1280,6 +1284,25 @@ namespace Rts
             return FindUnwalkableTriangleForPoint(point) == -1 && FindWalkableTriangleForPoint(point) != -1;
         }
 
+        public bool IsDestinationUnreachableOrUnwalkable(Float2 position, Float2 destination)
+        {
+            int destTri = FindWalkableTriangleForPoint(destination);
+            if (destTri == -1)
+            {
+                return true;
+            }
+            int posTri = FindWalkableTriangleForPoint(position);
+            int regionsCount = triangleWalkableRegionIds.Count;
+            if (posTri >= 0 &&
+                posTri < regionsCount &&
+                destTri < regionsCount &&
+                triangleWalkableRegionIds[posTri] != triangleWalkableRegionIds[destTri])
+            {
+                return true;
+            }
+            return false;
+        }
+
         public Float2 GetTriangleCentroid(int triangle)
         {
             int centroidsCount = allTriangleCentroids.Count;
@@ -1700,10 +1723,29 @@ namespace Rts
 
         public bool CanPointsBeReachedInStraightLine(Float2 a, Float2 b)
         {
+            return CanPointsBeReachedInStraightLine(a, b, -1, -1);
+        }
+
+        public bool CanPointsBeReachedInStraightLine(Float2 a, Float2 b, int startTriangleHint, int targetTriangleHint)
+        {
+            int walkabilityCount = trianglesWalkability.Count;
             Float2 segment = b - a;
             float segmentLengthSqr = segment.LengthSquared();
             if (segmentLengthSqr <= 1e-8f)
             {
+                if (startTriangleHint >= 0 &&
+                    startTriangleHint < walkabilityCount &&
+                    trianglesWalkability[startTriangleHint] == -1)
+                {
+                    int hintBase = 3 * startTriangleHint;
+                    Float2 h0 = allPoints[delaunator.triangles[hintBase]];
+                    Float2 h1 = allPoints[delaunator.triangles[hintBase + 1]];
+                    Float2 h2 = allPoints[delaunator.triangles[hintBase + 2]];
+                    if (VectorUtils.PointInTriangle(a, h0, h1, h2))
+                    {
+                        return true;
+                    }
+                }
                 return FindWalkableTriangleForPoint(a) != -1;
             }
 
@@ -1713,15 +1755,61 @@ namespace Rts
             Float2 a1 = a + direction;
             Float2 b1 = b - direction;
 
-            int triangleToVisit = FindTriangleForPoint(a1);
-            int targetTriangle = FindTriangleForPoint(b1);
+            int triangleToVisit = -1;
+            if (startTriangleHint >= 0 &&
+                startTriangleHint < walkabilityCount &&
+                trianglesWalkability[startTriangleHint] == -1)
+            {
+                int hintBase = 3 * startTriangleHint;
+                Float2 h0 = allPoints[delaunator.triangles[hintBase]];
+                Float2 h1 = allPoints[delaunator.triangles[hintBase + 1]];
+                Float2 h2 = allPoints[delaunator.triangles[hintBase + 2]];
+                if (VectorUtils.PointInTriangle(a1, h0, h1, h2))
+                {
+                    triangleToVisit = startTriangleHint;
+                }
+            }
+            if (triangleToVisit == -1)
+            {
+                triangleToVisit = FindTriangleForPoint(a1);
+            }
 
-            if (triangleToVisit == -1 || targetTriangle == -1)
+            if (triangleToVisit == -1 || trianglesWalkability[triangleToVisit] != -1)
             {
                 return false;
             }
 
-            if (trianglesWalkability[triangleToVisit] != -1 || trianglesWalkability[targetTriangle] != -1)
+            {
+                int startBase = 3 * triangleToVisit;
+                Float2 s0 = allPoints[delaunator.triangles[startBase]];
+                Float2 s1 = allPoints[delaunator.triangles[startBase + 1]];
+                Float2 s2 = allPoints[delaunator.triangles[startBase + 2]];
+                if (VectorUtils.PointInTriangle(b1, s0, s1, s2))
+                {
+                    return true;
+                }
+            }
+
+            int targetTriangle = -1;
+            if (targetTriangleHint >= 0 &&
+                targetTriangleHint < walkabilityCount &&
+                trianglesWalkability[targetTriangleHint] == -1)
+            {
+                int hintBase = 3 * targetTriangleHint;
+                Float2 h0 = allPoints[delaunator.triangles[hintBase]];
+                Float2 h1 = allPoints[delaunator.triangles[hintBase + 1]];
+                Float2 h2 = allPoints[delaunator.triangles[hintBase + 2]];
+                if (VectorUtils.PointInTriangle(b1, h0, h1, h2))
+                {
+                    targetTriangle = targetTriangleHint;
+                }
+            }
+            if (targetTriangle == -1)
+            {
+                targetTriangle = FindTriangleForPoint(b1);
+            }
+
+            if (targetTriangle == -1 || trianglesWalkability[targetTriangle] != -1)
             {
                 return false;
             }

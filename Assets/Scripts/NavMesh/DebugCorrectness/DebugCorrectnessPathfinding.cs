@@ -388,6 +388,20 @@ namespace Rts
                 outRawLength = rawLen;
             }
 
+            int rawClosedCount = scratchPathfinding.closedSet.Count;
+            for (int i = 0; i < rawClosedCount; i++)
+            {
+                int nodeIdx = scratchPathfinding.closedSet[i];
+                PathfindingNode node = scratchPathfinding.nodes[nodeIdx];
+                node.gCost = 0.0f;
+                node.hCost = 0.0f;
+                node.parent = -1;
+                node.heapIndex = -1;
+                node.isInClosedSet = false;
+                scratchPathfinding.nodes[nodeIdx] = node;
+            }
+            scratchPathfinding.openSet.Clear(scratchPathfinding.nodes);
+            scratchPathfinding.closedSet.Clear();
             scratchPathfinding.ClearPathSearch();
             return found;
         }

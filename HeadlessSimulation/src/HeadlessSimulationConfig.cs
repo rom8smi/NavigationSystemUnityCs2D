@@ -40,7 +40,7 @@ namespace Rts
             config.debugAgentsMoverInterval = 3;
             config.exportDebugNavMesh = true;
             config.measurementMode = "performance";
-            config.crowdSolver = "hierarchical";
+            config.crowdSolver = "hierarchical_groups";
             config.navMeshBuilder = "tiled_fixed_point";
             config.correctnessSampleInterval = 10;
             config.reportIntervalSeconds = 1.0f;
@@ -470,9 +470,11 @@ namespace Rts
             if (config.crowdSolver != "legacy" &&
                 config.crowdSolver != "damped" &&
                 config.crowdSolver != "pbd" &&
-                config.crowdSolver != "hierarchical")
+                config.crowdSolver != "hierarchical" &&
+                config.crowdSolver != "hierarchical_groups" &&
+                config.crowdSolver != "groups")
             {
-                outError = "Invalid --crowd-solver (expected legacy, damped, pbd, or hierarchical): " + config.crowdSolver;
+                outError = "Invalid --crowd-solver (expected legacy, damped, pbd, hierarchical, or hierarchical_groups): " + config.crowdSolver;
                 return false;
             }
             if (config.navMeshBuilder != "legacy" &&
@@ -493,7 +495,7 @@ namespace Rts
             Console.WriteLine("  --config <path>                   Load JSON settings file first");
             Console.WriteLine("  --output-dir <path>               Directory where .dat and debug.log are written");
             Console.WriteLine("  --scene <name>                    Scene name or group (default: random_dynamic_obstacles)");
-            Console.WriteLine("                                    Groups: all (12 benchmark), diagnostics (4), all_with_diagnostics (16), stress (2)");
+            Console.WriteLine("                                    Groups: all (12 benchmark), diagnostics (4), all_with_diagnostics (16), stress (2), showcase (6)");
             Console.WriteLine("                                    Benchmark: blocked_destination, blocked_destination_with_bridge,");
             Console.WriteLine("                                      central_passage, chained_obstacles, circles,");
             Console.WriteLine("                                      rectangle_spawners, rectangle_spawners_circle_obstacles,");
@@ -501,9 +503,12 @@ namespace Rts
             Console.WriteLine("                                      random_obstacles, random_rotated_obstacles, spiral");
             Console.WriteLine("                                    Diagnostics: head_on_pair, opposing_corridor,");
             Console.WriteLine("                                      building_detour, dense_crowd_crossing");
+            Console.WriteLine("                                    Showcase: streaming_terrain, multi_pass_battlefield,");
+            Console.WriteLine("                                      dynamic_town_and_gates, mixed_radius_rally,");
+            Console.WriteLine("                                      large_scale_battlefield, maze");
             Console.WriteLine("                                    Stress: large_scale_10k, large_scale_20k");
             Console.WriteLine("  --mode <mode>                     Measurement mode: performance | correctness | none (default: performance)");
-            Console.WriteLine("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd | hierarchical (default: hierarchical)");
+            Console.WriteLine("  --crowd-solver <solver>           Crowd solver: legacy | damped | pbd | hierarchical | hierarchical_groups (default: hierarchical_groups)");
             Console.WriteLine("  --nav-mesh-builder <builder>      NavMesh builder: legacy | fixed_point | tiled_fixed_point (default: tiled_fixed_point)");
             Console.WriteLine("  --correctness-sample-interval <N> Sample time-series every N steps in correctness mode (default: 10)");
             Console.WriteLine("  --steps <count>                   Number of simulation steps per scene (default: 1000)");

@@ -24,8 +24,8 @@ namespace Rts
         public void Start()
         {
             defaultOrthographicSize = 50.0f;
-            minOrthographicSize = 5.0f;
-            maxOrthographicSize = 750.0f;
+            minOrthographicSize = 2.5f;
+            maxOrthographicSize = 2500.0f;
             panDragThresholdPx = 6.0f;
             ClearPanState();
 
@@ -85,6 +85,18 @@ namespace Rts
             mainCamera.transform.position = DemoCoordinateUtils.SimToWorld(new Float2(centerX, centerY), 100.0f);
             mainCamera.transform.rotation = Quaternion.Euler(90.0f, 0.0f, 0.0f);
             ClearPanState();
+        }
+
+        public void ScaleView(float linearRatio)
+        {
+            mainCamera.orthographicSize = MathUtils.Clamp(
+                mainCamera.orthographicSize * linearRatio,
+                minOrthographicSize,
+                maxOrthographicSize);
+            Vector3 pos = mainCamera.transform.position;
+            pos.x *= linearRatio;
+            pos.z *= linearRatio;
+            mainCamera.transform.position = pos;
         }
 
         public void ApplyStreamingFollow(Float2 deltaSim)

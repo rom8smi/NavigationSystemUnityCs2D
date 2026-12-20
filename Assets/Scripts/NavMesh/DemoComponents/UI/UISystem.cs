@@ -40,6 +40,7 @@ namespace Rts
             canvasGo.AddComponent<GraphicRaycaster>();
 
             fpsCounterUISystem.Create(canvasGo.transform, uiFont);
+            fpsCounterUISystem.SetVisible(false);
 
             // Translucent selection box
             GameObject selBoxGo = new GameObject("SelectionBox");

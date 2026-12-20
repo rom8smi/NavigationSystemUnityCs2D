@@ -58,6 +58,7 @@
      <Compile Include="Assets/Scripts/NavMesh/Pathfinding.cs" />
      <Compile Include="Assets/Scripts/NavMesh/NavigationFileExport.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessAgentsReport.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/HierarchicalGroupNode.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Delaunator/Delaunator.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessPathfindingReport.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessAnomaly.cs" />
@@ -77,13 +78,15 @@
      <Compile Include="Assets/Scripts/NavMesh/PathfindingNode.cs" />
      <Compile Include="Assets/Scripts/NavMesh/AgentsMover.cs" />
      <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/DampedCrowdSolver.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/HierarchicalGroupCrowdSolver.cs" />
      <Compile Include="Assets/Scripts/NavMesh/TriangulationGridSearch.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/DebugCorrectnessNavigationSystem.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/DebugCorrectnessNavMesh.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessAgentTracker.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessStepSnapshot.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessConfig.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Heap.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessConfig.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessAgentTracker.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/HierarchicalGroupPersistence.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Constrainautor/BoolSet.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DebugCorrectness/CorrectnessNavMeshReport.cs" />
      <Compile Include="Assets/Scripts/NavMesh/AABB.cs" />

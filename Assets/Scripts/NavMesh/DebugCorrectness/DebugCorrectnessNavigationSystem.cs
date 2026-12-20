@@ -529,7 +529,10 @@ namespace Rts
                 json.Append("        \"corner_stuck_episodes\": " + scene.agents.cornerStuckEpisodes.ToString(inv) + ",\n");
                 json.Append("        \"corner_stuck_duration_mean_steps\": " + scene.agents.cornerStuckDurationMeanSteps.ToString("F6", inv) + ",\n");
                 json.Append("        \"corner_stuck_duration_max_steps\": " + scene.agents.cornerStuckDurationMaxSteps.ToString(inv) + ",\n");
-                json.Append("        \"corner_stuck_resolved_by_repath\": " + scene.agents.cornerStuckResolvedByRepath.ToString(inv) + "\n");
+                json.Append("        \"corner_stuck_resolved_by_repath\": " + scene.agents.cornerStuckResolvedByRepath.ToString(inv) + ",\n");
+                json.Append("        \"premature_path_cancellation_events\": " + scene.agents.prematurePathCancellationEvents.ToString(inv) + ",\n");
+                json.Append("        \"search_path_later_reachable_steps\": " + scene.agents.searchPathLaterReachableSteps.ToString(inv) + ",\n");
+                json.Append("        \"search_path_later_stuck_episodes\": " + scene.agents.searchPathLaterStuckEpisodes.ToString(inv) + "\n");
                 json.Append("      }\n");
                 json.Append("    }");
             }
@@ -570,9 +573,9 @@ namespace Rts
             Console.WriteLine("=== Navigation Correctness Summary ===");
             Console.WriteLine(string.Format(
                 inv,
-                "{0,-35} {1,5} {2,5} {3,6} {4,7} {5,6} {6,7} {7,7} {8,7} {9,7} {10,7} {11,7} {12,7} {13,7} {14,7} {15,6}",
-                "Scene", "EdgeE", "Pockt", "SubMax", "BloatMn", "BndDet", "OvlpFr", "SevOvlp", "PenP95", "ClsSpd", "WoblFr", "ShakeFr", "FrozeFr", "ArrivFr", "Unwlk", "CrnrSt"));
-            Console.WriteLine("-----------------------------------------------------------------------------------------------------------------------------------------------------------");
+                "{0,-35} {1,5} {2,5} {3,6} {4,7} {5,6} {6,7} {7,7} {8,7} {9,7} {10,7} {11,7} {12,7} {13,7} {14,7} {15,6} {16,6} {17,6}",
+                "Scene", "EdgeE", "Pockt", "SubMax", "BloatMn", "BndDet", "OvlpFr", "SevOvlp", "PenP95", "ClsSpd", "WoblFr", "ShakeFr", "FrozeFr", "ArrivFr", "Unwlk", "CrnrSt", "Cancel", "SplStk"));
+            Console.WriteLine("-------------------------------------------------------------------------------------------------------------------------------------------------------------------------");
 
             int scenesCount = sceneResults.Count;
             for (int i = 0; i < scenesCount; i++)
@@ -580,7 +583,7 @@ namespace Rts
                 CorrectnessSceneResult scene = sceneResults[i];
                 Console.WriteLine(string.Format(
                     inv,
-                    "{0,-35} {1,5} {2,5} {3,6:F2} {4,7:F2} {5,6} {6,7:F3} {7,7:F3} {8,7:F3} {9,7:F3} {10,7:F3} {11,7:F3} {12,7:F3} {13,7:F3} {14,7} {15,6}",
+                    "{0,-35} {1,5} {2,5} {3,6:F2} {4,7:F2} {5,6} {6,7:F3} {7,7:F3} {8,7:F3} {9,7:F3} {10,7:F3} {11,7:F3} {12,7:F3} {13,7:F3} {14,7} {15,6} {16,6} {17,6}",
                     scene.sceneName,
                     scene.navMesh.failedConstrainedEdgesCount,
                     scene.navMesh.enclosedPocketsCount,
@@ -596,7 +599,9 @@ namespace Rts
                     scene.agents.frozenAgentStepFraction,
                     scene.agents.arrivalFraction,
                     scene.agents.agentsInUnwalkableTriangleSteps,
-                    scene.agents.cornerStuckEpisodes));
+                    scene.agents.cornerStuckEpisodes,
+                    scene.agents.prematurePathCancellationEvents,
+                    scene.agents.searchPathLaterStuckEpisodes));
             }
             Console.Out.Flush();
         }

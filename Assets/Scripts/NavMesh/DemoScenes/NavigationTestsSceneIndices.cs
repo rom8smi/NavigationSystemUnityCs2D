@@ -30,5 +30,6 @@ namespace Rts
         public const int DYNAMIC_TOWN_AND_GATES = 25;
         public const int MIXED_RADIUS_RALLY = 26;
         public const int LARGE_SCALE_BATTLEFIELD = 27;
+        public const int MAZE = 28;
     }
 }

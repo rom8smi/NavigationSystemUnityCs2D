@@ -19,6 +19,9 @@ namespace Rts
         Mesh selectionMarksMesh;
         Mesh pathLinesMesh;
         Mesh pathWaypointsMesh;
+        Mesh groupPathLinesMesh;
+        Mesh groupYieldPathLinesMesh;
+        Mesh groupPathWaypointsMesh;
 
         Material groundMaterial;
         Material walkableEdgesMaterial;
@@ -26,6 +29,9 @@ namespace Rts
         Material selectionMarksMaterial;
         Material pathLinesMaterial;
         Material pathWaypointsMaterial;
+        Material groupPathLinesMaterial;
+        Material groupYieldPathLinesMaterial;
+        Material groupPathWaypointsMaterial;
         Material manualTargetMaterial;
         Material defaultObstacleMaterial;
         Material gateClosedMaterial;
@@ -69,6 +75,9 @@ namespace Rts
             selectionMarksMesh = DemoMeshBuilder.CreateDynamicMesh("SelectionMarksMesh");
             pathLinesMesh = DemoMeshBuilder.CreateDynamicMesh("PathLinesMesh");
             pathWaypointsMesh = DemoMeshBuilder.CreateDynamicMesh("PathWaypointsMesh");
+            groupPathLinesMesh = DemoMeshBuilder.CreateDynamicMesh("GroupPathLinesMesh");
+            groupYieldPathLinesMesh = DemoMeshBuilder.CreateDynamicMesh("GroupYieldPathLinesMesh");
+            groupPathWaypointsMesh = DemoMeshBuilder.CreateDynamicMesh("GroupPathWaypointsMesh");
 
             groundMaterial = CreateLitMaterial(new Color(0.5f, 0.6f, 0.2f, 1.0f), false);
             walkableEdgesMaterial = CreateUnlitMaterial(new Color(0.0f, 0.4f, 0.8f, 1.0f));
@@ -76,6 +85,9 @@ namespace Rts
             selectionMarksMaterial = CreateUnlitMaterial(new Color(1.0f, 0.95f, 0.1f, 1.0f));
             pathLinesMaterial = CreateUnlitMaterial(new Color(0.05f, 0.05f, 0.05f, 1.0f));
             pathWaypointsMaterial = CreateUnlitMaterial(new Color(0.95f, 0.15f, 0.15f, 1.0f));
+            groupPathLinesMaterial = CreateUnlitMaterial(new Color(0.05f, 0.78f, 0.95f, 1.0f));
+            groupYieldPathLinesMaterial = CreateUnlitMaterial(new Color(1.0f, 0.55f, 0.10f, 1.0f));
+            groupPathWaypointsMaterial = CreateUnlitMaterial(new Color(1.0f, 0.85f, 0.10f, 1.0f));
             manualTargetMaterial = CreateUnlitMaterial(new Color(1.0f, 0.1f, 0.8f, 1.0f));
             defaultObstacleMaterial = GetOrCreateInstancedMaterial(new Float3Data(0.53f, 0.42f, 0.235f));
             gateClosedMaterial = GetOrCreateInstancedMaterial(new Float3Data(0.32f, 0.28f, 0.34f));
@@ -313,6 +325,8 @@ namespace Rts
             }
 
             // Draw agent paths + waypoints
+            int currentSolverMode = navigationSystem.agentsMover.crowdSolverMode;
+            bool useGroupPaths = (currentSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS);
             tempPathAgentIndices.Clear();
             if (interactionSystem.showPaths)
             {
@@ -320,7 +334,10 @@ namespace Rts
                 {
                     if (navigationSystem.agents[i].followingPath)
                     {
-                        tempPathAgentIndices.Add(i);
+                        if (!useGroupPaths || !navigationSystem.agentsMover.hierarchicalGroupCrowdSolver.IsGroupSteeredAgent(i))
+                        {
+                            tempPathAgentIndices.Add(i);
+                        }
                     }
                 }
             }
@@ -340,7 +357,6 @@ namespace Rts
             interactionSystem.renderPathPoints.Clear();
             interactionSystem.renderPathStarts.Resize(pathAgentsCount);
             interactionSystem.renderPathCounts.Resize(pathAgentsCount);
-            int currentSolverMode = navigationSystem.agentsMover.crowdSolverMode;
             if (interactionSystem.cachedPathSolverMode != currentSolverMode)
             {
                 interactionSystem.cachedPathPoints.Clear();
@@ -405,6 +421,39 @@ namespace Rts
                             {
                                 interactionSystem.renderPathPoints.Add(navigationSystem.agents[idx].waypoints[w]);
                             }
+                        }
+                    }
+                }
+                else if (useGroupPaths)
+                {
+                    bool usedGroupPath = false;
+                    if (navigationSystem.agentsMover.hierarchicalGroupCrowdSolver.IsGroupSteeredAgent(idx))
+                    {
+                        int gIdx = navigationSystem.agentsMover.hierarchicalGroupCrowdSolver.agentToActiveGroup[idx];
+                        if (gIdx >= 0 &&
+                            gIdx < navigationSystem.agentsMover.hierarchicalGroupCrowdSolver.nodes.Count &&
+                            navigationSystem.agentsMover.hierarchicalGroupCrowdSolver.nodes[gIdx].hasValidPath)
+                        {
+                            HierarchicalGroupNode node = navigationSystem.agentsMover.hierarchicalGroupCrowdSolver.nodes[gIdx];
+                            int wpC = node.activeWaypoints.Count;
+                            int wpS = node.currentActiveWaypoint;
+                            if (wpS >= 0 && wpS < wpC)
+                            {
+                                for (int w = wpS; w < wpC; w++)
+                                {
+                                    interactionSystem.renderPathPoints.Add(node.activeWaypoints[w]);
+                                }
+                                usedGroupPath = true;
+                            }
+                        }
+                    }
+                    if (!usedGroupPath)
+                    {
+                        int wpCount = navigationSystem.agents[idx].waypoints.Count;
+                        int startWp = MathUtils.Max(0, navigationSystem.agents[idx].currentWaypointIndex);
+                        for (int w = startWp; w < wpCount; w++)
+                        {
+                            interactionSystem.renderPathPoints.Add(navigationSystem.agents[idx].waypoints[w]);
                         }
                     }
                 }
@@ -485,6 +534,114 @@ namespace Rts
                     Graphics.DrawMesh(pathWaypointsMesh, Matrix4x4.identity, pathWaypointsMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
                 }
             }
+
+            groupPathLinesMesh.Clear();
+            groupYieldPathLinesMesh.Clear();
+            groupPathWaypointsMesh.Clear();
+            if (useGroupPaths && interactionSystem.showPaths)
+            {
+                HierarchicalGroupCrowdSolver groupSolver = navigationSystem.agentsMover.hierarchicalGroupCrowdSolver;
+                int activeGroupsCount = groupSolver.activeGroupIndices.Count;
+                int nodesCount = groupSolver.nodes.Count;
+                if (activeGroupsCount > 0)
+                {
+                    float spanX = navigationSystem.worldBounds.maxX - navigationSystem.worldBounds.minX;
+                    float spanY = navigationSystem.worldBounds.maxY - navigationSystem.worldBounds.minY;
+                    float worldSpan = MathUtils.Max(100.0f, MathUtils.Max(spanX, spanY));
+                    float groupLineWidth = MathUtils.Max(0.55f, worldSpan * 0.0045f);
+                    float groupWpSize = MathUtils.Max(1.25f, worldSpan * 0.010f);
+
+                    // Non-yielding group paths (cyan)
+                    meshBuilder.ClearBuffers();
+                    for (int g = 0; g < activeGroupsCount; g++)
+                    {
+                        int nodeIdx = groupSolver.activeGroupIndices[g];
+                        if (nodeIdx >= 0 && nodeIdx < nodesCount)
+                        {
+                            HierarchicalGroupNode node = groupSolver.nodes[nodeIdx];
+                            if (node.hasValidPath && !node.isYielding)
+                            {
+                                int wpC = node.activeWaypoints.Count;
+                                int wpS = node.currentActiveWaypoint;
+                                if (wpS >= 0 && wpS < wpC)
+                                {
+                                    Vector3 prev = DemoCoordinateUtils.SimToWorld(node.centroid, 0.45f);
+                                    for (int w = wpS; w < wpC; w++)
+                                    {
+                                        Vector3 cur = DemoCoordinateUtils.SimToWorld(node.activeWaypoints[w], 0.45f);
+                                        meshBuilder.AppendRibbonQuad(prev, cur, groupLineWidth);
+                                        prev = cur;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (meshBuilder.tempVertices.Count > 0)
+                    {
+                        meshBuilder.ApplyToMesh(groupPathLinesMesh);
+                        Graphics.DrawMesh(groupPathLinesMesh, Matrix4x4.identity, groupPathLinesMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
+                    }
+
+                    // Yielding group paths (orange)
+                    meshBuilder.ClearBuffers();
+                    for (int g = 0; g < activeGroupsCount; g++)
+                    {
+                        int nodeIdx = groupSolver.activeGroupIndices[g];
+                        if (nodeIdx >= 0 && nodeIdx < nodesCount)
+                        {
+                            HierarchicalGroupNode node = groupSolver.nodes[nodeIdx];
+                            if (node.hasValidPath && node.isYielding)
+                            {
+                                int wpC = node.activeWaypoints.Count;
+                                int wpS = node.currentActiveWaypoint;
+                                if (wpS >= 0 && wpS < wpC)
+                                {
+                                    Vector3 prev = DemoCoordinateUtils.SimToWorld(node.centroid, 0.45f);
+                                    for (int w = wpS; w < wpC; w++)
+                                    {
+                                        Vector3 cur = DemoCoordinateUtils.SimToWorld(node.activeWaypoints[w], 0.45f);
+                                        meshBuilder.AppendRibbonQuad(prev, cur, groupLineWidth);
+                                        prev = cur;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (meshBuilder.tempVertices.Count > 0)
+                    {
+                        meshBuilder.ApplyToMesh(groupYieldPathLinesMesh);
+                        Graphics.DrawMesh(groupYieldPathLinesMesh, Matrix4x4.identity, groupYieldPathLinesMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
+                    }
+
+                    // Group path waypoints (yellow)
+                    meshBuilder.ClearBuffers();
+                    for (int g = 0; g < activeGroupsCount; g++)
+                    {
+                        int nodeIdx = groupSolver.activeGroupIndices[g];
+                        if (nodeIdx >= 0 && nodeIdx < nodesCount)
+                        {
+                            HierarchicalGroupNode node = groupSolver.nodes[nodeIdx];
+                            if (node.hasValidPath)
+                            {
+                                int wpC = node.activeWaypoints.Count;
+                                int wpS = node.currentActiveWaypoint;
+                                if (wpS >= 0 && wpS < wpC)
+                                {
+                                    for (int w = wpS; w < wpC; w++)
+                                    {
+                                        meshBuilder.AppendSquareQuad(DemoCoordinateUtils.SimToWorld(node.activeWaypoints[w], 0.48f), groupWpSize);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (meshBuilder.tempVertices.Count > 0)
+                    {
+                        meshBuilder.ApplyToMesh(groupPathWaypointsMesh);
+                        Graphics.DrawMesh(groupPathWaypointsMesh, Matrix4x4.identity, groupPathWaypointsMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
+                    }
+                }
+            }
         }
 
         public void Dispose()
@@ -505,6 +662,9 @@ namespace Rts
             DestroyMeshIfAlive(ref selectionMarksMesh);
             DestroyMeshIfAlive(ref pathLinesMesh);
             DestroyMeshIfAlive(ref pathWaypointsMesh);
+            DestroyMeshIfAlive(ref groupPathLinesMesh);
+            DestroyMeshIfAlive(ref groupYieldPathLinesMesh);
+            DestroyMeshIfAlive(ref groupPathWaypointsMesh);
 
             if (createdMaterials != null)
             {

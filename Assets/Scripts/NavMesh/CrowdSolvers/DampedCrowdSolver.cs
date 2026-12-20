@@ -224,14 +224,42 @@ namespace Rts
                 if (blockedByArrived && forwardDisp < 0.35f * speedDeltaTime)
                 {
                     dampedCrowdArriveTime[i] += deltaTime;
-                    if (dampedCrowdArriveTime[i] >= 0.22f)
-                    {
-                        agents[i].followingPath = false;
-                        agents[i].currentWaypointIndex = agents[i].waypoints.Count;
-                        agents[i].pathVelocity = Float2.Zero();
-                        agents[i].pathMovementFailuresCount = 0;
-                        dampedCrowdArriveTime[i] = 0.0f;
-                    }
+                        if (dampedCrowdArriveTime[i] >= 0.22f)
+                        {
+                            int wpCount = agents[i].waypoints.Count;
+                            Float2 lastWp = (wpCount > 0) ? agents[i].waypoints[wpCount - 1] : agents[i].destination;
+                            bool lastWpIsGoal =
+                                (wpCount > 0) &&
+                                (((lastWp - agents[i].destination).LengthSquared() <= 1.0f) ||
+                                 navMesh.IsDestinationUnreachableOrUnwalkable(agentPositions[i], agents[i].destination));
+                            bool canReachLastWp = false;
+                            if (lastWpIsGoal)
+                            {
+                                Float2 toTarget = lastWp - agentPositions[i];
+                                float toTargetLenSqr = toTarget.LengthSquared();
+                                Float2 pulledTarget = lastWp;
+                                if (toTargetLenSqr > 0.01f)
+                                {
+                                    float toTargetLen = MathUtils.Sqrt(toTargetLenSqr);
+                                    float pullDistance = MathUtils.Min(0.05f, toTargetLen * 0.25f);
+                                    pulledTarget = lastWp - toTarget * (pullDistance / toTargetLen);
+                                }
+                                canReachLastWp = navMesh.CanPointsBeReachedInStraightLine(agentPositions[i], pulledTarget);
+                            }
+
+                            if (lastWpIsGoal && canReachLastWp)
+                            {
+                                agents[i].followingPath = false;
+                                agents[i].currentWaypointIndex = wpCount;
+                                agents[i].pathVelocity = Float2.Zero();
+                                agents[i].pathMovementFailuresCount = 0;
+                            }
+                            else if (!lastWpIsGoal)
+                            {
+                                agents[i].destinationUpdateNeeded = true;
+                            }
+                            dampedCrowdArriveTime[i] = 0.0f;
+                        }
                 }
                 else
                 {
@@ -347,10 +375,12 @@ namespace Rts
                                             slipStrength = 0.26f;
                                             if (onFinalWaypointI &&
                                                 !blockedByArrived &&
+                                                agents[i].waypoints.Count > 0 &&
                                                 agents[j].waypoints.Count > 0 &&
                                                 !agents[j].destinationUpdateNeeded &&
                                                 !agents[j].searchPathLater &&
-                                                (agents[i].destination - agents[j].destination).LengthSquared() <= 0.0625f)
+                                                (agents[i].destination - agents[j].destination).LengthSquared() <= 0.0625f &&
+                                                (agents[i].waypoints[agents[i].waypoints.Count - 1] - agents[j].waypoints[agents[j].waypoints.Count - 1]).LengthSquared() <= 1.0f)
                                             {
                                                 float forwardDot = -(relative.x * pathDir.x + relative.y * pathDir.y);
                                                 if (forwardDot > 0.0f && forwardDot * forwardDot > 0.1225f * distanceSquare)
@@ -435,10 +465,12 @@ namespace Rts
                                             slipStrength = 0.26f;
                                             if (onFinalWaypointI &&
                                                 !blockedByArrived &&
+                                                agents[i].waypoints.Count > 0 &&
                                                 agents[j].waypoints.Count > 0 &&
                                                 !agents[j].destinationUpdateNeeded &&
                                                 !agents[j].searchPathLater &&
-                                                (agents[i].destination - agents[j].destination).LengthSquared() <= 0.0625f)
+                                                (agents[i].destination - agents[j].destination).LengthSquared() <= 0.0625f &&
+                                                (agents[i].waypoints[agents[i].waypoints.Count - 1] - agents[j].waypoints[agents[j].waypoints.Count - 1]).LengthSquared() <= 1.0f)
                                             {
                                                 float forwardDot = -(relative.x * pathDir.x + relative.y * pathDir.y);
                                                 if (forwardDot > 0.0f && forwardDot * forwardDot > 0.1225f * distanceSquare)
@@ -737,10 +769,12 @@ namespace Rts
                                                             slipStrength = 0.26f;
                                                             if (onFinalWaypointI &&
                                                                 !blockedByArrived &&
+                                                                agents[i].waypoints.Count > 0 &&
                                                                 agents[neighbour].waypoints.Count > 0 &&
                                                                 !agents[neighbour].destinationUpdateNeeded &&
                                                                 !agents[neighbour].searchPathLater &&
-                                                                (agents[i].destination - agents[neighbour].destination).LengthSquared() <= 0.0625f)
+                                                                (agents[i].destination - agents[neighbour].destination).LengthSquared() <= 0.0625f &&
+                                                                (agents[i].waypoints[agents[i].waypoints.Count - 1] - agents[neighbour].waypoints[agents[neighbour].waypoints.Count - 1]).LengthSquared() <= 1.0f)
                                                             {
                                                                 float forwardDot = -(relative.x * pathDir.x + relative.y * pathDir.y);
                                                                 if (forwardDot > 0.0f && forwardDot * forwardDot > 0.1225f * distanceSquare)

@@ -16,12 +16,13 @@ namespace Rts
         public DampedCrowdSolver dampedCrowdSolver;
         public PbdCrowdSolver pbdCrowdSolver;
         public HierarchicalCrowdSolver hierarchicalCrowdSolver;
+        public HierarchicalGroupCrowdSolver hierarchicalGroupCrowdSolver;
 
         public AgentsMover()
         {
             findPathsIndex = 0;
             maxRepathsCount = 40;
-            crowdSolverMode = CrowdSolverMode.HIERARCHICAL_FLOW;
+            crowdSolverMode = CrowdSolverMode.HIERARCHICAL_GROUPS;
             lastCrowdSolverMode = crowdSolverMode;
             forceWalkableCheckNextStep = true;
             hasSyncedNavMesh = false;
@@ -31,6 +32,7 @@ namespace Rts
             dampedCrowdSolver = new DampedCrowdSolver();
             pbdCrowdSolver = new PbdCrowdSolver();
             hierarchicalCrowdSolver = new HierarchicalCrowdSolver();
+            hierarchicalGroupCrowdSolver = new HierarchicalGroupCrowdSolver();
         }
 
         public void SyncAgentTriangleCacheWithNavMesh(
@@ -43,10 +45,43 @@ namespace Rts
                 for (int i = 0; i < agentsCount; i++)
                 {
                     agents[i].currentTriangle = -1;
+                    if (agents[i].searchPathLater)
+                    {
+                        agents[i].searchPathLater = false;
+                        agents[i].destinationUpdateNeeded = true;
+                        agents[i].pathMovementFailuresCount = 0;
+                    }
                 }
                 hasSyncedNavMesh = true;
                 navMesh.agentsMoverTriangleCacheDirty = false;
             }
+        }
+
+        public static bool HasAnyActiveAgent(List<Agent> agents, List<AgentType> agentTypes)
+        {
+            int agentsCount = agents.Count;
+            int typesCount = agentTypes.Count;
+            for (int i = 0; i < agentsCount; i++)
+            {
+                int typeIndex = agents[i].agentTypeIndex;
+                if (typeIndex >= 0 && typeIndex < typesCount)
+                {
+                    if (!agentTypes[typeIndex].isStatic)
+                    {
+                        if (agents[i].followingPath ||
+                            agents[i].destinationUpdateNeeded ||
+                            agents[i].searchPathLater ||
+                            agents[i].pathVelocity.LengthSquared() > 0.0f ||
+                            agents[i].powerFactorSum > 0.0f ||
+                            agents[i].finalVelocity.LengthSquared() > 1e-8f ||
+                            agents[i].wallContactSteps > 0)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
         }
 
         public void MoveAgents(
@@ -58,7 +93,11 @@ namespace Rts
             Pathfinding pathfinding,
             float deltaTime)
         {
-            Repath(agents, agentPositions, pathfinding, navMesh);
+            Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
+            if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
+            {
+                return;
+            }
             CalculatePathVelocities(agents, agentPositions, navMesh);
 
             if (agents.Count < 3)
@@ -78,13 +117,27 @@ namespace Rts
             NavMesh navMesh)
         {
             int agentsCount = agents.Count;
-            bool useHierarchical = (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW);
+            bool useHierarchicalFlow = (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW);
+            bool useHierarchicalGroups = (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS);
             for (int i = 0; i < agentsCount; i++)
             {
-                if (!useHierarchical ||
-                    !hierarchicalCrowdSolver.CalculateFlowFieldPathVelocity(i, agentPositions[i], agents[i], navMesh))
+                if (agents[i].followingPath ||
+                    agents[i].destinationUpdateNeeded ||
+                    agents[i].pathVelocity.LengthSquared() > 0.0f)
                 {
-                    agents[i].pathVelocity = FollowPath(agentPositions[i], agents[i], navMesh);
+                    bool handled = false;
+                    if (useHierarchicalFlow)
+                    {
+                        handled = hierarchicalCrowdSolver.CalculateFlowFieldPathVelocity(i, agentPositions[i], agents[i], navMesh);
+                    }
+                    else if (useHierarchicalGroups)
+                    {
+                        handled = hierarchicalGroupCrowdSolver.CalculateGroupPathVelocity(i, agentPositions[i], agents[i], navMesh);
+                    }
+                    if (!handled)
+                    {
+                        agents[i].pathVelocity = FollowPath(agentPositions[i], agents[i], navMesh);
+                    }
                 }
             }
         }
@@ -95,6 +148,10 @@ namespace Rts
             List<AgentType> agentTypes,
             float largestAgentRadius)
         {
+            if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
+            {
+                return;
+            }
             spatialGrid.BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
         }
 
@@ -106,6 +163,10 @@ namespace Rts
             float deltaTime)
         {
             SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
+            if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
+            {
+                return;
+            }
             if (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW)
             {
                 hierarchicalCrowdSolver.CalculateVelocities(
@@ -118,7 +179,8 @@ namespace Rts
                     false,
                     forceWalkableCheckNextStep);
             }
-            else if (crowdSolverMode == CrowdSolverMode.PBD_CPA)
+            else if (crowdSolverMode == CrowdSolverMode.PBD_CPA ||
+                     crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS)
             {
                 pbdCrowdSolver.CalculateVelocities(
                     spatialGrid,
@@ -164,6 +226,10 @@ namespace Rts
             float deltaTime)
         {
             SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
+            if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
+            {
+                return;
+            }
             if (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW)
             {
                 hierarchicalCrowdSolver.CalculateVelocities(
@@ -176,7 +242,8 @@ namespace Rts
                     true,
                     forceWalkableCheckNextStep);
             }
-            else if (crowdSolverMode == CrowdSolverMode.PBD_CPA)
+            else if (crowdSolverMode == CrowdSolverMode.PBD_CPA ||
+                     crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS)
             {
                 pbdCrowdSolver.CalculateVelocities(
                     spatialGrid,
@@ -214,14 +281,24 @@ namespace Rts
             forceWalkableCheckNextStep = false;
         }
 
-        public void Repath(List<Agent> agents, List<Float2> agentPositions, Pathfinding pathfinding, NavMesh navMesh)
+        public void Repath(
+            List<Agent> agents,
+            List<Float2> agentPositions,
+            List<AgentType> agentTypes,
+            Pathfinding pathfinding,
+            NavMesh navMesh)
         {
             int repathsCount = 0;
             int agentsCount = agents.Count;
             int effectiveMaxRepaths = MathUtils.Max(maxRepathsCount, agentsCount / 60);
 
-            if (lastCrowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW &&
-                crowdSolverMode != CrowdSolverMode.HIERARCHICAL_FLOW)
+            bool leavingFlow =
+                (lastCrowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW &&
+                 crowdSolverMode != CrowdSolverMode.HIERARCHICAL_FLOW);
+            bool leavingGroups =
+                (lastCrowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS &&
+                 crowdSolverMode != CrowdSolverMode.HIERARCHICAL_GROUPS);
+            if (leavingFlow || leavingGroups)
             {
                 for (int i = 0; i < agentsCount; i++)
                 {
@@ -238,6 +315,19 @@ namespace Rts
                 SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
                 hierarchicalCrowdSolver.PrepareMacroFlowFields(agents, agentPositions, navMesh);
             }
+            else if (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS)
+            {
+                SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
+                bool skipPrepareGroups =
+                    !navMesh.hierarchicalGroupsNeedsSync &&
+                    hierarchicalGroupCrowdSolver.hasSyncedNavMesh &&
+                    hierarchicalGroupCrowdSolver.GetActiveGroupsCount() == 0 &&
+                    !HasAnyActiveAgent(agents, agentTypes);
+                if (!skipPrepareGroups)
+                {
+                    hierarchicalGroupCrowdSolver.PrepareGroups(agents, agentPositions, agentTypes, pathfinding, navMesh);
+                }
+            }
 
             for (int i = 0; i < agentsCount; i++)
             {
@@ -252,18 +342,20 @@ namespace Rts
                     agents[findPathsIndex].cornerRepathCooldown--;
                 }
 
-                bool skipAstarForFlowAgent =
-                    (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW) &&
-                    hierarchicalCrowdSolver.IsFlowFieldAgent(findPathsIndex);
+                bool skipAstarForHierarchical =
+                    ((crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW) &&
+                     hierarchicalCrowdSolver.IsFlowFieldAgent(findPathsIndex)) ||
+                    ((crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS) &&
+                     hierarchicalGroupCrowdSolver.IsGroupSteeredAgent(findPathsIndex));
 
-                if (!skipAstarForFlowAgent)
+                if (!skipAstarForHierarchical)
                 {
                     if (agents[findPathsIndex].destinationUpdateNeeded)
                     {
                         Float2 targetPosition = agents[findPathsIndex].destination;
                         Path path = pathfinding.FindPath(agentPositions[findPathsIndex], targetPosition, navMesh);
 
-                        if (path.success)
+                        if (path.success && path.waypoints.Count > 0)
                         {
                             agents[findPathsIndex].waypoints = path.waypoints;
                             agents[findPathsIndex].currentWaypointIndex = 0;
@@ -273,6 +365,10 @@ namespace Rts
                         else
                         {
                             agents[findPathsIndex].searchPathLater = true;
+                            if (agents[findPathsIndex].waypoints.Count == 0)
+                            {
+                                agents[findPathsIndex].followingPath = false;
+                            }
                         }
 
                         agents[findPathsIndex].destinationUpdateNeeded = false;
@@ -344,7 +440,7 @@ namespace Rts
                                 Float2 targetPosition = agents[findPathsIndex].destination;
                                 Path path = pathfinding.FindPath(currentPos, targetPosition, navMesh);
 
-                                if (path.success)
+                                if (path.success && path.waypoints.Count > 0)
                                 {
                                     agents[findPathsIndex].waypoints = path.waypoints;
                                     agents[findPathsIndex].currentWaypointIndex = 0;
@@ -377,12 +473,12 @@ namespace Rts
                         {
                             agents[findPathsIndex].pathMovementFailuresCount++;
 
-                            if (agents[findPathsIndex].pathMovementFailuresCount > 100)
+                            if (agents[findPathsIndex].pathMovementFailuresCount > 30)
                             {
                                 Float2 targetPosition = agents[findPathsIndex].destination;
                                 Path path = pathfinding.FindPath(agentPositions[findPathsIndex], targetPosition, navMesh);
 
-                                if (path.success)
+                                if (path.success && path.waypoints.Count > 0)
                                 {
                                     agents[findPathsIndex].waypoints = path.waypoints;
                                     agents[findPathsIndex].currentWaypointIndex = 0;
@@ -419,6 +515,43 @@ namespace Rts
             return navMesh.CanPointsBeReachedInStraightLine(position, pulledTarget);
         }
 
+        public static bool HasReachedGoal(
+            Float2 position,
+            Agent agent,
+            float stopDistanceSqr,
+            NavMesh navMesh)
+        {
+            float destDistSqr = (agent.destination - position).LengthSquared();
+            if (destDistSqr <= stopDistanceSqr)
+            {
+                if (destDistSqr <= 0.01f ||
+                    navMesh.IsDestinationUnreachableOrUnwalkable(position, agent.destination) ||
+                    CanReachWaypointInStraightLine(position, agent.destination, navMesh))
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                int wpCount = agent.waypoints.Count;
+                if (wpCount > 0)
+                {
+                    Float2 lastWp = agent.waypoints[wpCount - 1];
+                    float lastWpDistSqr = (lastWp - position).LengthSquared();
+                    if (lastWpDistSqr <= stopDistanceSqr &&
+                        navMesh.IsDestinationUnreachableOrUnwalkable(position, agent.destination))
+                    {
+                        if (lastWpDistSqr <= 0.01f ||
+                            CanReachWaypointInStraightLine(position, lastWp, navMesh))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
         public Float2 FollowPath(Float2 position, Agent agent, NavMesh navMesh)
         {
             if (!agent.followingPath)
@@ -431,15 +564,42 @@ namespace Rts
                 agent.waypointLookaheadCooldown--;
             }
 
+            float stopDistanceSquare = MathUtils.InterpolateClamped(agent.density, 0.0f, 1.0f, 0.01f, 1.5f);
             int waypointsCount = agent.waypoints.Count;
-            if (waypointsCount == 0 || agent.currentWaypointIndex < 0 || agent.currentWaypointIndex >= waypointsCount)
+            if (waypointsCount == 0)
             {
-                agent.followingPath = false;
+                if (!agent.destinationUpdateNeeded && !agent.searchPathLater)
+                {
+                    if (HasReachedGoal(position, agent, stopDistanceSquare, navMesh))
+                    {
+                        agent.followingPath = false;
+                    }
+                    else
+                    {
+                        agent.destinationUpdateNeeded = true;
+                    }
+                }
+                return Float2.Zero();
+            }
+            if (agent.currentWaypointIndex < 0 || agent.currentWaypointIndex >= waypointsCount)
+            {
+                if (!agent.destinationUpdateNeeded && !agent.searchPathLater)
+                {
+                    if (HasReachedGoal(position, agent, stopDistanceSquare, navMesh))
+                    {
+                        agent.followingPath = false;
+                    }
+                    else
+                    {
+                        agent.waypoints.Clear();
+                        agent.currentWaypointIndex = 0;
+                        agent.destinationUpdateNeeded = true;
+                    }
+                }
                 return Float2.Zero();
             }
             Float2 currentWaypoint = agent.waypoints[agent.currentWaypointIndex];
             Float2 relative = currentWaypoint - position;
-            float stopDistanceSquare = MathUtils.InterpolateClamped(agent.density, 0.0f, 1.0f, 0.01f, 1.5f);
             float currentDistanceSqr = relative.LengthSquared();
             int nextWaypoint = agent.currentWaypointIndex + 1;
             bool advancedWaypoint = false;
@@ -465,7 +625,16 @@ namespace Rts
                     advancedWaypoint = true;
                     if (agent.currentWaypointIndex >= waypointsCount)
                     {
-                        agent.followingPath = false;
+                        if (HasReachedGoal(position, agent, stopDistanceSquare, navMesh))
+                        {
+                            agent.followingPath = false;
+                        }
+                        else
+                        {
+                            agent.waypoints.Clear();
+                            agent.currentWaypointIndex = 0;
+                            agent.destinationUpdateNeeded = true;
+                        }
                         return Float2.Zero();
                     }
                 }

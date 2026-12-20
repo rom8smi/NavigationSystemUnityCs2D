@@ -41,15 +41,17 @@
   </ItemGroup>
   <ItemGroup>
      <Compile Include="Assets/Scripts/Math/DuplicateUtils.cs" />
-      <Compile Include="Assets/Scripts/Math/MathUtils.cs" />
+     <Compile Include="Assets/Scripts/Math/MathUtils.cs" />
      <Compile Include="Assets/Scripts/Math/Random.cs" />
      <Compile Include="Assets/Scripts/Math/Float2.cs" />
      <Compile Include="Assets/Scripts/Math/KdTreeNode.cs" />
      <Compile Include="Assets/Scripts/Math/VectorUtils.cs" />
+     <Compile Include="Assets/Scripts/Math/SpatialParticleCluster.cs" />
      <Compile Include="Assets/Scripts/Math/HeapSort.cs" />
      <Compile Include="Assets/Scripts/Math/CollectionsUtils.cs" />
      <Compile Include="Assets/Scripts/Math/LineSegmentIntersectionResult.cs" />
      <Compile Include="Assets/Scripts/Math/KdTree.cs" />
+     <Compile Include="Assets/Scripts/Math/SpatialParticleUtils.cs" />
      <Compile Include="Assets/Scripts/Math/QuickSelect.cs" />
      <None Include="Assets/Scripts/Math/NavigationSystem.Math.asmdef" />
     <Reference Include="UnityEditor.iOS.Extensions.Xcode">

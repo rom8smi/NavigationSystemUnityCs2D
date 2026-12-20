@@ -11,16 +11,14 @@ namespace Rts
         public const int BUTTON_PATHS_TOGGLE = -11;
         public const int BUTTON_CONTROL_MODE_TOGGLE = -12;
         public const int BUTTON_NAVMESH_TOGGLE = -13;
-        public const int BUTTON_RECORD_SNAPSHOTS_TOGGLE = -14;
-        public const int BUTTON_CLEAR_RECORDINGS = -15;
         public const int BUTTON_CROWD_SOLVER_TOGGLE = -16;
         public const int BUTTON_NAVMESH_BUILDER_TOGGLE = -17;
         public const int BUTTON_OBSTACLES_TOGGLE = -18;
         public const int BUTTON_STEP_ONCE = -19;
         public const int BUTTON_RESET_SCENE = -20;
-        public const int BUTTON_LEGACY_SCENES_TOGGLE = -21;
 
         public readonly GameSpeedSliderUI gameSpeedSlider = new GameSpeedSliderUI();
+        public readonly SceneScaleSliderUI sceneScaleSlider = new SceneScaleSliderUI();
 
         readonly List<GameObject> buttonObjects = new List<GameObject>();
         readonly List<RectTransform> buttonRectTransforms = new List<RectTransform>();
@@ -28,11 +26,9 @@ namespace Rts
         readonly List<Text> buttonTexts = new List<Text>();
         readonly List<int> buttonSceneIds = new List<int>();
         readonly List<string> buttonDefaultNames = new List<string>();
-        readonly List<bool> buttonIsLegacy = new List<bool>();
 
         int controlsStartIndex;
         int sliderAfterButtonIndex;
-        public bool legacyScenesExpanded;
 
         Text telemetryText;
         float telemetryTimer;
@@ -48,8 +44,6 @@ namespace Rts
         bool lastHighlightedShowPaths;
         bool lastHighlightedShowNavMesh;
         bool lastHighlightedShowObstacles;
-        bool lastHighlightedRecording;
-        bool lastHighlightedLegacyExpanded;
         int lastHighlightedCrowdSolverMode;
         int lastHighlightedNavMeshBuilderMode;
         bool highlightsInitialized;
@@ -57,7 +51,6 @@ namespace Rts
 
         public void Create(Transform canvasTransform, Font uiFont)
         {
-            legacyScenesExpanded = false;
             telemetryTimer = 0.0f;
             telemetryFpsAccum = 0.0f;
             telemetryFpsFrames = 0;
@@ -69,59 +62,56 @@ namespace Rts
             lastHighlightedShowPaths = false;
             lastHighlightedShowNavMesh = true;
             lastHighlightedShowObstacles = true;
-            lastHighlightedRecording = false;
-            lastHighlightedLegacyExpanded = false;
             lastHighlightedCrowdSolverMode = -1;
             lastHighlightedNavMeshBuilderMode = -1;
             highlightsInitialized = false;
             pendingActionId = ACTION_NONE;
 
             gameSpeedSlider.InitDefaults();
+            sceneScaleSlider.InitDefaults();
 
-            // Showcase & Interactive scenes
-            AddMenuButtonDefinition("MultiPassBattlefield", NavigationTestsSceneIndices.MULTI_PASS_BATTLEFIELD, false);
-            AddMenuButtonDefinition("DynamicTownAndGates", NavigationTestsSceneIndices.DYNAMIC_TOWN_AND_GATES, false);
-            AddMenuButtonDefinition("MixedRadiusRally", NavigationTestsSceneIndices.MIXED_RADIUS_RALLY, false);
-            AddMenuButtonDefinition("StreamingTerrainWindow", NavigationTestsSceneIndices.STREAMING_TERRAIN, false);
-            AddMenuButtonDefinition("LargeScaleBattlefield", NavigationTestsSceneIndices.LARGE_SCALE_BATTLEFIELD, false);
-            AddMenuButtonDefinition("ManualAgentController", NavigationTestsSceneIndices.MANUAL_AGENT_CONTROLLER, false);
-            AddMenuButtonDefinition("PathsRendering", NavigationTestsSceneIndices.PATHS_RENDERING, false);
+            // Legacy scenes (top of left column)
+            AddMenuButtonDefinition("BlockedDestination", NavigationTestsSceneIndices.BLOCKED_DESTINATION);
+            AddMenuButtonDefinition("BlockedDestinationWithBridge", NavigationTestsSceneIndices.BLOCKED_DESTINATION_WITH_BRIDGE);
+            AddMenuButtonDefinition("CentralPassage", NavigationTestsSceneIndices.CENTRAL_PASSAGE);
+            AddMenuButtonDefinition("ChainedObstacles", NavigationTestsSceneIndices.CHAINED_OBSTACLES);
+            AddMenuButtonDefinition("Circles", NavigationTestsSceneIndices.CIRCLES);
+            AddMenuButtonDefinition("RectangleSpawners", NavigationTestsSceneIndices.RECTANGLE_SPAWNERS);
+            AddMenuButtonDefinition("RectangleSpawnersCircleObstacles", NavigationTestsSceneIndices.RECTANGLE_SPAWNERS_CIRCLE_OBSTACLES);
+            AddMenuButtonDefinition("RectangleSpawnersWithObstacles", NavigationTestsSceneIndices.RECTANGLE_SPAWNERS_WITH_OBSTACLES);
+            AddMenuButtonDefinition("RandomDynamicObstacles", NavigationTestsSceneIndices.RANDOM_DYNAMIC_OBSTACLES);
+            AddMenuButtonDefinition("RandomObstacles", NavigationTestsSceneIndices.RANDOM_OBSTACLES);
+            AddMenuButtonDefinition("RandomRotatedObstacles", NavigationTestsSceneIndices.RANDOM_ROTATED_OBSTACLES);
+            AddMenuButtonDefinition("Spiral", NavigationTestsSceneIndices.SPIRAL);
+            AddMenuButtonDefinition("Maze", NavigationTestsSceneIndices.MAZE);
+            AddMenuButtonDefinition("ManualAgentController", NavigationTestsSceneIndices.MANUAL_AGENT_CONTROLLER);
+            AddMenuButtonDefinition("PathsRendering", NavigationTestsSceneIndices.PATHS_RENDERING);
+            AddMenuButtonDefinition("HeadOnPair", NavigationTestsSceneIndices.HEAD_ON_PAIR);
+            AddMenuButtonDefinition("OpposingCorridor", NavigationTestsSceneIndices.OPPOSING_CORRIDOR);
+            AddMenuButtonDefinition("BuildingDetour", NavigationTestsSceneIndices.BUILDING_DETOUR);
+            AddMenuButtonDefinition("DenseCrowdCrossing", NavigationTestsSceneIndices.DENSE_CROWD_CROSSING);
 
-            // Collapsible Legacy Scenes section (hidden by default)
-            AddMenuButtonDefinition("Legacy Scenes [>]", BUTTON_LEGACY_SCENES_TOGGLE, false);
-            AddMenuButtonDefinition("BlockedDestination", NavigationTestsSceneIndices.BLOCKED_DESTINATION, true);
-            AddMenuButtonDefinition("BlockedDestinationWithBridge", NavigationTestsSceneIndices.BLOCKED_DESTINATION_WITH_BRIDGE, true);
-            AddMenuButtonDefinition("CentralPassage", NavigationTestsSceneIndices.CENTRAL_PASSAGE, true);
-            AddMenuButtonDefinition("ChainedObstacles", NavigationTestsSceneIndices.CHAINED_OBSTACLES, true);
-            AddMenuButtonDefinition("Circles", NavigationTestsSceneIndices.CIRCLES, true);
-            AddMenuButtonDefinition("RectangleSpawners", NavigationTestsSceneIndices.RECTANGLE_SPAWNERS, true);
-            AddMenuButtonDefinition("RectangleSpawnersCircleObstacles", NavigationTestsSceneIndices.RECTANGLE_SPAWNERS_CIRCLE_OBSTACLES, true);
-            AddMenuButtonDefinition("RectangleSpawnersWithObstacles", NavigationTestsSceneIndices.RECTANGLE_SPAWNERS_WITH_OBSTACLES, true);
-            AddMenuButtonDefinition("RandomDynamicObstacles", NavigationTestsSceneIndices.RANDOM_DYNAMIC_OBSTACLES, true);
-            AddMenuButtonDefinition("RandomObstacles", NavigationTestsSceneIndices.RANDOM_OBSTACLES, true);
-            AddMenuButtonDefinition("RandomRotatedObstacles", NavigationTestsSceneIndices.RANDOM_ROTATED_OBSTACLES, true);
-            AddMenuButtonDefinition("Spiral", NavigationTestsSceneIndices.SPIRAL, true);
-            AddMenuButtonDefinition("HeadOnPair", NavigationTestsSceneIndices.HEAD_ON_PAIR, true);
-            AddMenuButtonDefinition("OpposingCorridor", NavigationTestsSceneIndices.OPPOSING_CORRIDOR, true);
-            AddMenuButtonDefinition("BuildingDetour", NavigationTestsSceneIndices.BUILDING_DETOUR, true);
-            AddMenuButtonDefinition("DenseCrowdCrossing", NavigationTestsSceneIndices.DENSE_CROWD_CROSSING, true);
+            // New showcase scenes (bottom of left column)
+            AddMenuButtonDefinition("MultiPassBattlefield", NavigationTestsSceneIndices.MULTI_PASS_BATTLEFIELD);
+            AddMenuButtonDefinition("DynamicTownAndGates", NavigationTestsSceneIndices.DYNAMIC_TOWN_AND_GATES);
+            AddMenuButtonDefinition("MixedRadiusRally", NavigationTestsSceneIndices.MIXED_RADIUS_RALLY);
+            AddMenuButtonDefinition("StreamingTerrainWindow", NavigationTestsSceneIndices.STREAMING_TERRAIN);
+            AddMenuButtonDefinition("LargeScaleBattlefield", NavigationTestsSceneIndices.LARGE_SCALE_BATTLEFIELD);
 
-            // Controls section
+            // Controls section (right column)
             controlsStartIndex = buttonSceneIds.Count;
-            AddMenuButtonDefinition("Pause", BUTTON_PAUSE_TOGGLE, false);
-            AddMenuButtonDefinition("Step 1 Frame", BUTTON_STEP_ONCE, false);
-            AddMenuButtonDefinition("Reset Scene", BUTTON_RESET_SCENE, false);
+            AddMenuButtonDefinition("Pause", BUTTON_PAUSE_TOGGLE);
+            AddMenuButtonDefinition("Step 1 Frame", BUTTON_STEP_ONCE);
+            AddMenuButtonDefinition("Reset Scene", BUTTON_RESET_SCENE);
             sliderAfterButtonIndex = buttonSceneIds.Count - 1;
-            AddMenuButtonDefinition("Control: Camera", BUTTON_CONTROL_MODE_TOGGLE, false);
-            AddMenuButtonDefinition("Solver: Flow", BUTTON_CROWD_SOLVER_TOGGLE, false);
-            AddMenuButtonDefinition("NavMesh: Tiled", BUTTON_NAVMESH_BUILDER_TOGGLE, false);
-            AddMenuButtonDefinition("Show Paths", BUTTON_PATHS_TOGGLE, false);
-            AddMenuButtonDefinition("Hide NavMesh", BUTTON_NAVMESH_TOGGLE, false);
-            AddMenuButtonDefinition("Hide Obstacles", BUTTON_OBSTACLES_TOGGLE, false);
-            AddMenuButtonDefinition("Record", BUTTON_RECORD_SNAPSHOTS_TOGGLE, false);
-            AddMenuButtonDefinition("Clear Recordings", BUTTON_CLEAR_RECORDINGS, false);
-            AddMenuButtonDefinition("FileSave", NavigationTestsSceneIndices.FILE_SAVE, false);
-            AddMenuButtonDefinition("FileLoad", NavigationTestsSceneIndices.FILE_LOAD, false);
+            AddMenuButtonDefinition("Control: Camera", BUTTON_CONTROL_MODE_TOGGLE);
+            AddMenuButtonDefinition("Solver: Groups", BUTTON_CROWD_SOLVER_TOGGLE);
+            AddMenuButtonDefinition("NavMesh: Tiled", BUTTON_NAVMESH_BUILDER_TOGGLE);
+            AddMenuButtonDefinition("Show Paths", BUTTON_PATHS_TOGGLE);
+            AddMenuButtonDefinition("Hide NavMesh", BUTTON_NAVMESH_TOGGLE);
+            AddMenuButtonDefinition("Hide Obstacles", BUTTON_OBSTACLES_TOGGLE);
+            AddMenuButtonDefinition("FileSave", NavigationTestsSceneIndices.FILE_SAVE);
+            AddMenuButtonDefinition("FileLoad", NavigationTestsSceneIndices.FILE_LOAD);
 
             int buttonCount = buttonSceneIds.Count;
             for (int i = 0; i < buttonCount; i++)
@@ -165,6 +155,7 @@ namespace Rts
             }
 
             CreateTelemetryHud(canvasTransform, uiFont);
+            sceneScaleSlider.Create(canvasTransform, uiFont);
             gameSpeedSlider.Create(canvasTransform, uiFont);
             UpdateLayout();
         }
@@ -177,7 +168,7 @@ namespace Rts
             bgRect.anchorMin = new Vector2(0.0f, 1.0f);
             bgRect.anchorMax = new Vector2(0.0f, 1.0f);
             bgRect.pivot = new Vector2(0.0f, 1.0f);
-            bgRect.anchoredPosition = new Vector2(8.0f, -46.0f);
+            bgRect.anchoredPosition = new Vector2(8.0f, -8.0f);
             bgRect.sizeDelta = new Vector2(334.0f, 106.0f);
 
             Image bgImg = bgGo.AddComponent<Image>();
@@ -258,7 +249,13 @@ namespace Rts
             }
 
             string solverName = "Legacy";
-            if (navigationSystem.agentsMover.crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW)
+            string solverCountLabel = "Flow Fields: " + activeFlowFields.ToString();
+            if (navigationSystem.agentsMover.crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS)
+            {
+                solverName = "Groups";
+                solverCountLabel = "Active Groups: " + navigationSystem.agentsMover.hierarchicalGroupCrowdSolver.GetActiveGroupsCount().ToString();
+            }
+            else if (navigationSystem.agentsMover.crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW)
             {
                 solverName = "Flow";
             }
@@ -296,16 +293,15 @@ namespace Rts
             telemetryText.text =
                 "FPS: " + telemetryLastFps.ToString() + " | " + solverName + " | " + builderName + "\n" +
                 "Agents: " + dynamicCount.ToString() + " | Settled: " + settledCount.ToString() + " (" + settledPct.ToString() + "%)\n" +
-                "NavMesh Tris: " + activeTris.ToString() + " | Flow Fields: " + activeFlowFields.ToString() + "\n" +
+                "NavMesh Tris: " + activeTris.ToString() + " | " + solverCountLabel + "\n" +
                 tileLine + "\n" +
                 "Tint: Amber=Dirty  Cyan=Walk  Green=Reused";
         }
 
-        void AddMenuButtonDefinition(string label, int actionId, bool isLegacy)
+        void AddMenuButtonDefinition(string label, int actionId)
         {
             buttonDefaultNames.Add(label);
             buttonSceneIds.Add(actionId);
-            buttonIsLegacy.Add(isLegacy);
         }
 
         public void Update(Vector3 screenPos, Camera uiCamera, float scrollDeltaY)
@@ -315,6 +311,7 @@ namespace Rts
                 UpdateLayout();
             }
 
+            sceneScaleSlider.ProcessScrollWheel(screenPos, uiCamera, scrollDeltaY);
             gameSpeedSlider.ProcessScrollWheel(screenPos, uiCamera, scrollDeltaY);
         }
 
@@ -344,60 +341,85 @@ namespace Rts
             lastScreenHeight = Screen.height;
 
             float width = lastScreenWidth * 0.2f;
-            float height = lastScreenHeight * 0.028f;
-            float gap = lastScreenHeight * 0.003f;
-            float sectionGap = lastScreenHeight * 0.014f;
-            float sliderHeight = lastScreenHeight * 0.046f;
+            int totalButtonsCount = buttonRectTransforms.Count;
 
-            int count = buttonRectTransforms.Count;
-            int visibleCount = 0;
-            for (int i = 0; i < count; i++)
+            // Left column: scene scale slider + flat scenes list below telemetry HUD
+            int leftButtonsCount = controlsStartIndex;
+            float leftTopY = 122.0f;
+            float leftBottomMargin = 8.0f;
+            float leftAvailableHeight = MathUtils.Max(1.0f, lastScreenHeight - leftTopY - leftBottomMargin);
+
+            float leftButtonHeight = lastScreenHeight * 0.028f;
+            float leftButtonGap = lastScreenHeight * 0.003f;
+            float leftSliderHeight = lastScreenHeight * 0.046f;
+            float leftTotalHeight =
+                leftSliderHeight +
+                leftButtonGap +
+                leftButtonsCount * leftButtonHeight +
+                leftButtonsCount * leftButtonGap;
+
+            if (leftTotalHeight > leftAvailableHeight && leftTotalHeight > 0.0f)
             {
-                if (!buttonIsLegacy[i] || legacyScenesExpanded)
-                {
-                    visibleCount++;
-                }
+                float scale = leftAvailableHeight / leftTotalHeight;
+                leftButtonHeight *= scale;
+                leftButtonGap *= scale;
+                leftSliderHeight *= scale;
             }
 
-            float totalHeight = visibleCount * height + visibleCount * gap + sectionGap + sliderHeight;
-            float maxAllowedHeight = lastScreenHeight * 0.96f;
-            if (totalHeight > maxAllowedHeight && totalHeight > 0.0f)
+            int leftFontSize = MathUtils.Max(9, MathUtils.RoundToInt(leftButtonHeight * 0.52f));
+            float leftBeginX = 0.0f;
+            float leftCursorYTopDown = leftTopY;
+
+            sceneScaleSlider.UpdateLayout(leftBeginX, leftCursorYTopDown, width, leftSliderHeight, leftFontSize);
+            leftCursorYTopDown += leftSliderHeight + leftButtonGap;
+
+            for (int i = 0; i < leftButtonsCount; i++)
             {
-                float scale = maxAllowedHeight / totalHeight;
-                height *= scale;
-                gap *= scale;
-                sectionGap *= scale;
-                sliderHeight *= scale;
-                totalHeight = maxAllowedHeight;
+                buttonObjects[i].SetActive(true);
+                RectTransform rect = buttonRectTransforms[i];
+                rect.anchoredPosition = new Vector2(leftBeginX, -leftCursorYTopDown);
+                rect.sizeDelta = new Vector2(width, leftButtonHeight);
+                buttonTexts[i].fontSize = leftFontSize;
+                leftCursorYTopDown += leftButtonHeight + leftButtonGap;
             }
 
-            float beginX = lastScreenWidth - width;
-            float cursorYTopDown = 0.5f * lastScreenHeight - 0.5f * totalHeight;
-            int fontSize = MathUtils.Max(9, MathUtils.RoundToInt(height * 0.52f));
+            // Right column: controls & settings + game speed slider (vertically centered)
+            int rightButtonsCount = totalButtonsCount - controlsStartIndex;
+            float rightButtonHeight = lastScreenHeight * 0.032f;
+            float rightButtonGap = lastScreenHeight * 0.004f;
+            float rightSliderHeight = lastScreenHeight * 0.048f;
+            float rightTotalHeight =
+                rightButtonsCount * rightButtonHeight +
+                rightButtonsCount * rightButtonGap +
+                rightSliderHeight;
 
-            for (int i = 0; i < count; i++)
+            float rightMaxAllowedHeight = lastScreenHeight * 0.88f;
+            if (rightTotalHeight > rightMaxAllowedHeight && rightTotalHeight > 0.0f)
             {
-                bool showElement = !buttonIsLegacy[i] || legacyScenesExpanded;
-                buttonObjects[i].SetActive(showElement);
-                if (showElement)
+                float scale = rightMaxAllowedHeight / rightTotalHeight;
+                rightButtonHeight *= scale;
+                rightButtonGap *= scale;
+                rightSliderHeight *= scale;
+                rightTotalHeight = rightMaxAllowedHeight;
+            }
+
+            int rightFontSize = MathUtils.Max(9, MathUtils.RoundToInt(rightButtonHeight * 0.52f));
+            float rightBeginX = lastScreenWidth - width;
+            float rightCursorYTopDown = 0.5f * lastScreenHeight - 0.5f * rightTotalHeight;
+
+            for (int i = controlsStartIndex; i < totalButtonsCount; i++)
+            {
+                buttonObjects[i].SetActive(true);
+                RectTransform rect = buttonRectTransforms[i];
+                rect.anchoredPosition = new Vector2(rightBeginX, -rightCursorYTopDown);
+                rect.sizeDelta = new Vector2(width, rightButtonHeight);
+                buttonTexts[i].fontSize = rightFontSize;
+                rightCursorYTopDown += rightButtonHeight + rightButtonGap;
+
+                if (i == sliderAfterButtonIndex)
                 {
-                    if (i == controlsStartIndex)
-                    {
-                        cursorYTopDown += sectionGap;
-                    }
-
-                    RectTransform rect = buttonRectTransforms[i];
-                    rect.anchoredPosition = new Vector2(beginX, -cursorYTopDown);
-                    rect.sizeDelta = new Vector2(width, height);
-                    buttonTexts[i].fontSize = fontSize;
-
-                    cursorYTopDown += height + gap;
-
-                    if (i == sliderAfterButtonIndex)
-                    {
-                        gameSpeedSlider.UpdateLayout(beginX, cursorYTopDown, width, sliderHeight, fontSize);
-                        cursorYTopDown += sliderHeight + gap;
-                    }
+                    gameSpeedSlider.UpdateLayout(rightBeginX, rightCursorYTopDown, width, rightSliderHeight, rightFontSize);
+                    rightCursorYTopDown += rightSliderHeight + rightButtonGap;
                 }
             }
         }
@@ -405,7 +427,6 @@ namespace Rts
         public void UpdateVisuals(
             int currentScene,
             DemoInteractionSystem interactionSystem,
-            bool isRecording,
             int crowdSolverMode,
             int navMeshBuilderMode)
         {
@@ -416,8 +437,6 @@ namespace Rts
                 lastHighlightedShowPaths == interactionSystem.showPaths &&
                 lastHighlightedShowNavMesh == interactionSystem.showNavMesh &&
                 lastHighlightedShowObstacles == interactionSystem.showObstacles &&
-                lastHighlightedRecording == isRecording &&
-                lastHighlightedLegacyExpanded == legacyScenesExpanded &&
                 lastHighlightedCrowdSolverMode == crowdSolverMode &&
                 lastHighlightedNavMeshBuilderMode == navMeshBuilderMode)
             {
@@ -426,16 +445,15 @@ namespace Rts
 
             Color defaultColor = new Color(0.8f, 0.8f, 0.8f, 1.0f);
             Color activeSceneColor = new Color(0.65f, 0.82f, 1.0f, 1.0f);
-            Color legacyHeaderColor = new Color(0.72f, 0.74f, 0.78f, 1.0f);
             Color pausedColor = new Color(0.95f, 0.72f, 0.4f, 1.0f);
             Color controlAgentsColor = new Color(0.82f, 0.72f, 0.98f, 1.0f);
             Color solverDampedColor = new Color(0.88f, 0.90f, 0.58f, 1.0f);
             Color solverPbdColor = new Color(0.55f, 0.85f, 0.98f, 1.0f);
             Color solverFlowColor = new Color(0.84f, 0.78f, 0.96f, 1.0f);
+            Color solverGroupsColor = new Color(0.58f, 0.92f, 0.80f, 1.0f);
             Color pathsOnColor = new Color(0.62f, 0.9f, 0.72f, 1.0f);
             Color navMeshOnColor = new Color(0.62f, 0.88f, 0.92f, 1.0f);
             Color obstaclesOnColor = new Color(0.88f, 0.78f, 0.62f, 1.0f);
-            Color recordingOnColor = new Color(0.96f, 0.52f, 0.52f, 1.0f);
 
             int count = buttonSceneIds.Count;
             for (int i = 0; i < count; i++)
@@ -445,11 +463,6 @@ namespace Rts
                 {
                     buttonImages[i].color = interactionSystem.isPaused ? pausedColor : defaultColor;
                     buttonTexts[i].text = interactionSystem.isPaused ? "Resume" : "Pause";
-                }
-                else if (id == BUTTON_LEGACY_SCENES_TOGGLE)
-                {
-                    buttonImages[i].color = legacyHeaderColor;
-                    buttonTexts[i].text = legacyScenesExpanded ? "Legacy Scenes [v]" : "Legacy Scenes [>]";
                 }
                 else if (id == BUTTON_STEP_ONCE || id == BUTTON_RESET_SCENE)
                 {
@@ -462,7 +475,12 @@ namespace Rts
                 }
                 else if (id == BUTTON_CROWD_SOLVER_TOGGLE)
                 {
-                    if (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW)
+                    if (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS)
+                    {
+                        buttonImages[i].color = solverGroupsColor;
+                        buttonTexts[i].text = "Solver: Groups";
+                    }
+                    else if (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW)
                     {
                         buttonImages[i].color = solverFlowColor;
                         buttonTexts[i].text = "Solver: Flow";
@@ -516,11 +534,6 @@ namespace Rts
                     buttonImages[i].color = interactionSystem.showObstacles ? obstaclesOnColor : defaultColor;
                     buttonTexts[i].text = interactionSystem.showObstacles ? "Hide Obstacles" : "Show Obstacles";
                 }
-                else if (id == BUTTON_RECORD_SNAPSHOTS_TOGGLE)
-                {
-                    buttonImages[i].color = isRecording ? recordingOnColor : defaultColor;
-                    buttonTexts[i].text = isRecording ? "Stop Recording" : "Record";
-                }
                 else if (id == currentScene)
                 {
                     buttonImages[i].color = activeSceneColor;
@@ -537,8 +550,6 @@ namespace Rts
             lastHighlightedShowPaths = interactionSystem.showPaths;
             lastHighlightedShowNavMesh = interactionSystem.showNavMesh;
             lastHighlightedShowObstacles = interactionSystem.showObstacles;
-            lastHighlightedRecording = isRecording;
-            lastHighlightedLegacyExpanded = legacyScenesExpanded;
             lastHighlightedCrowdSolverMode = crowdSolverMode;
             lastHighlightedNavMeshBuilderMode = navMeshBuilderMode;
             highlightsInitialized = true;
@@ -559,11 +570,16 @@ namespace Rts
             {
                 return true;
             }
+            if (sceneScaleSlider.IsPointerOver(screenPos, uiCamera))
+            {
+                return true;
+            }
             return false;
         }
 
         public void Dispose()
         {
+            sceneScaleSlider.Dispose();
             gameSpeedSlider.Dispose();
         }
     }

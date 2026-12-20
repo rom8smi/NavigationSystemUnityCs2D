@@ -109,6 +109,137 @@ namespace Rts
             pbdBlockStrength.Clear();
         }
 
+        public static bool IsMonotonicCompactionMask(List<int> newIndices)
+        {
+            int count = newIndices.Count;
+            int expectedNext = 0;
+            for (int i = 0; i < count; i++)
+            {
+                int mapped = newIndices[i];
+                if (mapped != -1)
+                {
+                    if (mapped != expectedNext)
+                    {
+                        return false;
+                    }
+                    expectedNext++;
+                }
+            }
+            return true;
+        }
+
+        public void OnAgentsRemoved()
+        {
+            flowFieldManager.OnAgentsRemoved();
+            pbdCrowdArriveTime.Clear();
+            pbdBlockedByArrived.Clear();
+            pbdBlockStrength.Clear();
+            pbdBlockNx.Clear();
+            pbdBlockNy.Clear();
+            pbdLastOverlapCount.Clear();
+        }
+
+        public void OnAgentsRemoved(List<int> newIndices)
+        {
+            flowFieldManager.OnAgentsRemoved();
+            if (!IsMonotonicCompactionMask(newIndices))
+            {
+                pbdCrowdArriveTime.Clear();
+                pbdBlockedByArrived.Clear();
+                pbdBlockStrength.Clear();
+                pbdBlockNx.Clear();
+                pbdBlockNy.Clear();
+                pbdLastOverlapCount.Clear();
+                return;
+            }
+
+            int oldCount = newIndices.Count;
+
+            int arriveSize = pbdCrowdArriveTime.Count;
+            int arriveLimit = arriveSize < oldCount ? arriveSize : oldCount;
+            int arriveNewSize = 0;
+            for (int i = 0; i < arriveLimit; i++)
+            {
+                int mapped = newIndices[i];
+                if (mapped != -1)
+                {
+                    pbdCrowdArriveTime[mapped] = pbdCrowdArriveTime[i];
+                    arriveNewSize = mapped + 1;
+                }
+            }
+            pbdCrowdArriveTime.Resize(arriveNewSize);
+
+            int blockedSize = pbdBlockedByArrived.Count;
+            int blockedLimit = blockedSize < oldCount ? blockedSize : oldCount;
+            int blockedNewSize = 0;
+            for (int i = 0; i < blockedLimit; i++)
+            {
+                int mapped = newIndices[i];
+                if (mapped != -1)
+                {
+                    pbdBlockedByArrived[mapped] = pbdBlockedByArrived[i];
+                    blockedNewSize = mapped + 1;
+                }
+            }
+            pbdBlockedByArrived.Resize(blockedNewSize);
+
+            int strengthSize = pbdBlockStrength.Count;
+            int strengthLimit = strengthSize < oldCount ? strengthSize : oldCount;
+            int strengthNewSize = 0;
+            for (int i = 0; i < strengthLimit; i++)
+            {
+                int mapped = newIndices[i];
+                if (mapped != -1)
+                {
+                    pbdBlockStrength[mapped] = pbdBlockStrength[i];
+                    strengthNewSize = mapped + 1;
+                }
+            }
+            pbdBlockStrength.Resize(strengthNewSize);
+
+            int nxSize = pbdBlockNx.Count;
+            int nxLimit = nxSize < oldCount ? nxSize : oldCount;
+            int nxNewSize = 0;
+            for (int i = 0; i < nxLimit; i++)
+            {
+                int mapped = newIndices[i];
+                if (mapped != -1)
+                {
+                    pbdBlockNx[mapped] = pbdBlockNx[i];
+                    nxNewSize = mapped + 1;
+                }
+            }
+            pbdBlockNx.Resize(nxNewSize);
+
+            int nySize = pbdBlockNy.Count;
+            int nyLimit = nySize < oldCount ? nySize : oldCount;
+            int nyNewSize = 0;
+            for (int i = 0; i < nyLimit; i++)
+            {
+                int mapped = newIndices[i];
+                if (mapped != -1)
+                {
+                    pbdBlockNy[mapped] = pbdBlockNy[i];
+                    nyNewSize = mapped + 1;
+                }
+            }
+            pbdBlockNy.Resize(nyNewSize);
+
+            int overlapSize = pbdLastOverlapCount.Count;
+            int overlapLimit = overlapSize < oldCount ? overlapSize : oldCount;
+            int overlapNewSize = 0;
+            for (int i = 0; i < overlapLimit; i++)
+            {
+                int mapped = newIndices[i];
+                if (mapped != -1)
+                {
+                    pbdLastOverlapCount[mapped] = pbdLastOverlapCount[i];
+                    overlapNewSize = mapped + 1;
+                }
+            }
+            pbdLastOverlapCount.Resize(overlapNewSize);
+        }
+
         public void PrepareMacroFlowFields(
             List<Agent> agents,
             List<Float2> agentPositions,
@@ -177,17 +308,39 @@ namespace Rts
 
             if (reachedGoal)
             {
-                if (agent.waypoints.Count == 0)
+                float stopDistanceSqr = MathUtils.InterpolateClamped(agent.density, 0.0f, 1.0f, 0.01f, 1.5f);
+                float ownDestDistSqr = (agent.destination - position).LengthSquared();
+                bool destUnwalkable = navMesh.IsDestinationUnreachableOrUnwalkable(position, agent.destination);
+                bool reachedOwnDest = (ownDestDistSqr < stopDistanceSqr);
+                if (reachedOwnDest && ownDestDistSqr > 0.01f && !destUnwalkable)
                 {
-                    agent.waypoints.Add(steerTarget);
+                    Float2 toDest = agent.destination - position;
+                    float toDestLen = MathUtils.Sqrt(ownDestDistSqr);
+                    float pullDistance = MathUtils.Min(0.05f, toDestLen * 0.25f);
+                    Float2 pulledDest = agent.destination - toDest * (pullDistance / toDestLen);
+                    reachedOwnDest = navMesh.CanPointsBeReachedInStraightLine(position, pulledDest);
                 }
-                agent.followingPath = false;
-                agent.destinationUpdateNeeded = false;
+
+                if (reachedOwnDest || destUnwalkable)
+                {
+                    if (agent.waypoints.Count == 0)
+                    {
+                        agent.waypoints.Add(steerTarget);
+                    }
+                    agent.followingPath = false;
+                    agent.destinationUpdateNeeded = false;
+                    agent.searchPathLater = false;
+                    agent.pathMovementFailuresCount = 0;
+                    agent.currentWaypointIndex = agent.waypoints.Count;
+                    agent.pathVelocity = Float2.Zero();
+                    return true;
+                }
+
+                flowFieldManager.goalSlotByAgent[agentIndex] = -1;
+                agent.destinationUpdateNeeded = true;
+                agent.followingPath = true;
                 agent.searchPathLater = false;
-                agent.pathMovementFailuresCount = 0;
-                agent.currentWaypointIndex = agent.waypoints.Count;
-                agent.pathVelocity = Float2.Zero();
-                return true;
+                return false;
             }
 
             if (agent.waypoints.Count != 1)
@@ -333,6 +486,14 @@ namespace Rts
             bool movingI = !isStaticI && ((fi & 4) != 0);
             bool movingJ = !isStaticJ && ((fj & 4) != 0);
             float radiiSumSqr = radiiSum * radiiSum;
+            if (!isStaticI && !isStaticJ && !movingI && !movingJ)
+            {
+                float sleepRadii = radiiSum * 0.98f;
+                if (distSqr >= sleepRadii * sleepRadii)
+                {
+                    return;
+                }
+            }
             float invRadiiSum = radiiSum > 1e-6f ? (1.0f / radiiSum) : 0.0f;
 
             bool movingVsArrivedSameGoal = false;
@@ -658,13 +819,38 @@ namespace Rts
             int substeps = 1;
             if (deltaTime > 0.022f)
             {
-                float exactSubsteps = deltaTime * 60.0f;
-                substeps = MathUtils.Floor(exactSubsteps);
-                if (exactSubsteps > (float)substeps + 0.05f)
+                int agentsCount = agents.Count;
+                int agentTypesCount = agentTypes.Count;
+                float maxMovingStepRatio = 0.0f;
+                for (int i = 0; i < agentsCount; i++)
                 {
-                    substeps++;
+                    if (agents[i].followingPath && agents[i].speed > 0.001f)
+                    {
+                        int typeIdx = agents[i].agentTypeIndex;
+                        if (typeIdx >= 0 && typeIdx < agentTypesCount && !agentTypes[typeIdx].isStatic)
+                        {
+                            float r = agentTypes[typeIdx].radius;
+                            if (r > 1e-4f)
+                            {
+                                float ratio = (agents[i].speed * deltaTime) / r;
+                                if (ratio > maxMovingStepRatio)
+                                {
+                                    maxMovingStepRatio = ratio;
+                                }
+                            }
+                        }
+                    }
                 }
-                substeps = MathUtils.Clamp(substeps, 2, 4);
+                if (maxMovingStepRatio > 0.35f)
+                {
+                    float exactSubsteps = maxMovingStepRatio / 0.35f;
+                    substeps = MathUtils.Floor(exactSubsteps);
+                    if (exactSubsteps > (float)substeps + 0.05f)
+                    {
+                        substeps++;
+                    }
+                    substeps = MathUtils.Clamp(substeps, 2, 4);
+                }
             }
 
             float subDeltaTime = deltaTime / (float)substeps;
@@ -1136,6 +1322,17 @@ namespace Rts
                                 fwdSingle,
                                 fwdHasActive);
 
+                            bool anyFwdActive = false;
+                            for (int d = 0; d < fwdCount; d++)
+                            {
+                                if (fwdHasActive[d] != 0)
+                                {
+                                    anyFwdActive = true;
+                                }
+                            }
+
+                            if (forceWalkableCheck || bucketHasActive || anyFwdActive)
+                            {
                             for (int slotI = bStart; slotI < bEnd; slotI++)
                             {
                                 int i = spatialGrid.gridSortedAgents[slotI];
@@ -1269,6 +1466,7 @@ namespace Rts
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                         else
@@ -1571,26 +1769,29 @@ namespace Rts
 
                                 if ((pairFlags & 127) == 0)
                                 {
-                                    float stiffness = MathUtils.InterpolateClamped(overlapRatio, 0.06f, 0.24f, hardMinStiffnessDt, hardMaxStiffnessDt);
-                                    float pushHalf = (pen * stiffness) * 0.5f;
-                                    float pushX = nx * pushHalf;
-                                    float pushY = ny * pushHalf;
-
-                                    if (pbdOverlapCount[i] == 0)
+                                    if (pbdAgentIsMoving[i] != 0 || pbdAgentIsMoving[j] != 0 || overlapRatio > 0.02f)
                                     {
-                                        pbdTouchedAgents.Add(i);
-                                    }
-                                    pbdCorrX[i] += pushX;
-                                    pbdCorrY[i] += pushY;
-                                    pbdOverlapCount[i]++;
+                                        float stiffness = MathUtils.InterpolateClamped(overlapRatio, 0.06f, 0.24f, hardMinStiffnessDt, hardMaxStiffnessDt);
+                                        float pushHalf = (pen * stiffness) * 0.5f;
+                                        float pushX = nx * pushHalf;
+                                        float pushY = ny * pushHalf;
 
-                                    if (pbdOverlapCount[j] == 0)
-                                    {
-                                        pbdTouchedAgents.Add(j);
+                                        if (pbdOverlapCount[i] == 0)
+                                        {
+                                            pbdTouchedAgents.Add(i);
+                                        }
+                                        pbdCorrX[i] += pushX;
+                                        pbdCorrY[i] += pushY;
+                                        pbdOverlapCount[i]++;
+
+                                        if (pbdOverlapCount[j] == 0)
+                                        {
+                                            pbdTouchedAgents.Add(j);
+                                        }
+                                        pbdCorrX[j] -= pushX;
+                                        pbdCorrY[j] -= pushY;
+                                        pbdOverlapCount[j]++;
                                     }
-                                    pbdCorrX[j] -= pushX;
-                                    pbdCorrY[j] -= pushY;
-                                    pbdOverlapCount[j]++;
                                 }
                                 else
                                 {
@@ -1734,7 +1935,8 @@ namespace Rts
                     float speedDeltaTime = agents[i].speed * deltaTime;
                     Float2 realized = Float2.Zero();
 
-                    if (disp.LengthSquared() < 1e-10f && !forceWalkableCheck && agents[i].wallContactSteps == 0)
+                    float sleepDispSqr = (!agents[i].followingPath && pbdLastOverlapCount[i] == 0) ? 1e-6f : 1e-10f;
+                    if (disp.LengthSquared() < sleepDispSqr && !forceWalkableCheck && agents[i].wallContactSteps == 0)
                     {
                         agents[i].finalVelocity = Float2.Zero();
                         if (pbdWallContact[i] != 0)
@@ -1832,15 +2034,68 @@ namespace Rts
                             pbdCrowdArriveTime[i] += deltaTime;
                             if (pbdCrowdArriveTime[i] >= 0.22f)
                             {
-                                agents[i].followingPath = false;
-                                agents[i].destinationUpdateNeeded = false;
-                                agents[i].searchPathLater = false;
-                                agents[i].currentWaypointIndex = agents[i].waypoints.Count;
-                                agents[i].pathVelocity = Float2.Zero();
-                                agents[i].pathMovementFailuresCount = 0;
-                                if (i < flowFieldManager.goalSlotByAgent.Count)
+                                int wpCount = agents[i].waypoints.Count;
+                                Float2 lastWp = (wpCount > 0) ? agents[i].waypoints[wpCount - 1] : agents[i].destination;
+                                bool destUnwalkable = navMesh.IsDestinationUnreachableOrUnwalkable(agentPositions[i], agents[i].destination);
+                                bool lastWpIsGoal =
+                                    (wpCount > 0) &&
+                                    (((lastWp - agents[i].destination).LengthSquared() <= 1.0f) || destUnwalkable);
+                                bool flowGoalDirect = false;
+                                if (!lastWpIsGoal && IsFlowFieldAgent(i))
                                 {
-                                    flowFieldManager.goalSlotByAgent[i] = -1;
+                                    int slot = flowFieldManager.goalSlotByAgent[i];
+                                    Float2 resolvedGoal = flowFieldManager.agentResolvedGoal[i];
+                                    int curTri = agents[i].currentTriangle;
+                                    int costCount = flowFieldManager.flowFields[slot].triangleCost.Count;
+                                    if (curTri >= 0 &&
+                                        curTri < costCount &&
+                                        flowFieldManager.flowFields[slot].IsTriangleCovered(curTri) &&
+                                        flowFieldManager.flowFields[slot].triangleCost[curTri] <= 40.0f)
+                                    {
+                                        Float2 toGoal = resolvedGoal - agentPositions[i];
+                                        float toGoalLenSqr = toGoal.LengthSquared();
+                                        Float2 pulledGoal = resolvedGoal;
+                                        if (toGoalLenSqr > 0.01f)
+                                        {
+                                            float toGoalLen = MathUtils.Sqrt(toGoalLenSqr);
+                                            float pullDistance = MathUtils.Min(0.05f, toGoalLen * 0.25f);
+                                            pulledGoal = resolvedGoal - toGoal * (pullDistance / toGoalLen);
+                                        }
+                                        flowGoalDirect = navMesh.CanPointsBeReachedInStraightLine(agentPositions[i], pulledGoal);
+                                    }
+                                }
+
+                                bool canReachLastWp = false;
+                                if (lastWpIsGoal)
+                                {
+                                    Float2 toTarget = lastWp - agentPositions[i];
+                                    float toTargetLenSqr = toTarget.LengthSquared();
+                                    Float2 pulledTarget = lastWp;
+                                    if (toTargetLenSqr > 0.01f)
+                                    {
+                                        float toTargetLen = MathUtils.Sqrt(toTargetLenSqr);
+                                        float pullDistance = MathUtils.Min(0.05f, toTargetLen * 0.25f);
+                                        pulledTarget = lastWp - toTarget * (pullDistance / toTargetLen);
+                                    }
+                                    canReachLastWp = navMesh.CanPointsBeReachedInStraightLine(agentPositions[i], pulledTarget);
+                                }
+
+                                if ((lastWpIsGoal && canReachLastWp) || flowGoalDirect)
+                                {
+                                    agents[i].followingPath = false;
+                                    agents[i].destinationUpdateNeeded = false;
+                                    agents[i].searchPathLater = false;
+                                    agents[i].currentWaypointIndex = wpCount;
+                                    agents[i].pathVelocity = Float2.Zero();
+                                    agents[i].pathMovementFailuresCount = 0;
+                                    if (i < flowFieldManager.goalSlotByAgent.Count)
+                                    {
+                                        flowFieldManager.goalSlotByAgent[i] = -1;
+                                    }
+                                }
+                                else if (!lastWpIsGoal && !flowGoalDirect)
+                                {
+                                    agents[i].destinationUpdateNeeded = true;
                                 }
                                 pbdCrowdArriveTime[i] = 0.0f;
                             }

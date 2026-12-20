@@ -17,6 +17,9 @@ namespace Rts
         List<Float2> edgeNodePointA;
         List<Float2> edgeNodePointB;
         List<Float2> nodeEntryPoints;
+        List<PathfindingNode> edgeSearchNodes;
+        List<Float2> edgeSearchEntries;
+        List<int> edgeSearchTouchedStates;
         List<float> additionalCosts;
         List<bool> additionalCostsModified;
         List<int> addedAdditionalCosts;
@@ -54,6 +57,9 @@ namespace Rts
             edgeNodePointA = new List<Float2>();
             edgeNodePointB = new List<Float2>();
             nodeEntryPoints = new List<Float2>();
+            edgeSearchNodes = new List<PathfindingNode>();
+            edgeSearchEntries = new List<Float2>();
+            edgeSearchTouchedStates = new List<int>();
             additionalCosts = new List<float>();
             additionalCostsModified = new List<bool>();
             addedAdditionalCosts = new List<int>();
@@ -125,6 +131,9 @@ namespace Rts
             edgeNodePointA.Clear();
             edgeNodePointB.Clear();
             nodeEntryPoints.Clear();
+            edgeSearchNodes.Clear();
+            edgeSearchEntries.Clear();
+            edgeSearchTouchedStates.Clear();
 
             for (int i = 0; i < navMesh.allPoints.Count; i++)
             {
@@ -185,6 +194,7 @@ namespace Rts
             edgeNodePointA.Clear();
             edgeNodePointB.Clear();
             nodeEntryPoints.Clear();
+            edgeSearchTouchedStates.Clear();
             freeEdgeNodeSlots.Clear();
             nodeHeA.Clear();
             nodeHeB.Clear();
@@ -319,6 +329,29 @@ namespace Rts
             hasSyncedNavMesh = true;
             navMesh.pathfindingNeedsSync = false;
             navMesh.pathfindingCanIncrementalSync = false;
+            EnsureEdgeSearchBuffers();
+        }
+
+        public void EnsureEdgeSearchBuffers()
+        {
+            int required = nodesCount * 2 + 2;
+            int currentSize = edgeSearchNodes.Count;
+            if (currentSize < required)
+            {
+                edgeSearchNodes.Resize(required);
+                for (int i = currentSize; i < required; i++)
+                {
+                    edgeSearchNodes[i] = new PathfindingNode
+                    {
+                        gCost = 0.0f,
+                        hCost = 0.0f,
+                        parent = -1,
+                        heapIndex = -1,
+                        isInClosedSet = false
+                    };
+                }
+                edgeSearchEntries.Resize(required, Float2.Zero());
+            }
         }
 
         void AddEdgeNodeNeighbour(int nodeA, int nodeB)
@@ -442,6 +475,7 @@ namespace Rts
             nodeHeB[newSlot] = -1;
 
             nodesCount++;
+            EnsureEdgeSearchBuffers();
             return newSlot;
         }
 
@@ -509,7 +543,31 @@ namespace Rts
 
         public void UpdateNodesEdgesIncremental(NavMesh navMesh)
         {
-            openSet.Clear(nodes);
+            if (triangleEdgesMode)
+            {
+                openSet.Clear(edgeSearchNodes);
+                int touchedCount = edgeSearchTouchedStates.Count;
+                for (int i = 0; i < touchedCount; i++)
+                {
+                    int stateIdx = edgeSearchTouchedStates[i];
+                    if (stateIdx >= 0 && stateIdx < edgeSearchNodes.Count)
+                    {
+                        edgeSearchNodes[stateIdx] = new PathfindingNode
+                        {
+                            gCost = 0.0f,
+                            hCost = 0.0f,
+                            parent = -1,
+                            heapIndex = -1,
+                            isInClosedSet = false
+                        };
+                    }
+                }
+                edgeSearchTouchedStates.Clear();
+            }
+            else
+            {
+                openSet.Clear(nodes);
+            }
             ClearAdditionalCosts();
 
             int heCount = navMesh.delaunator.trianglesLen;
@@ -622,6 +680,7 @@ namespace Rts
             hasSyncedNavMesh = true;
             navMesh.pathfindingNeedsSync = false;
             navMesh.pathfindingCanIncrementalSync = false;
+            EnsureEdgeSearchBuffers();
         }
 
         public Path FindPath(Float2 startPos, Float2 targetPos, NavMesh navMesh)
@@ -801,7 +860,14 @@ namespace Rts
             {
                 if (startTriangle == targetTriangle || navMesh.CanPointsBeReachedInStraightLine(startPos, targetPos))
                 {
-                    openSet.Clear(nodes);
+                    if (triangleEdgesMode)
+                    {
+                        openSet.Clear(edgeSearchNodes);
+                    }
+                    else
+                    {
+                        openSet.Clear(nodes);
+                    }
                     closedSet.Clear();
 
                     return new Path
@@ -812,113 +878,248 @@ namespace Rts
                     };
                 }
 
-                openSet.Add(startNode, nodes);
-
-                int maxAstarIterations = nodes.Count * 4 + 64;
-                int astarIterations = 0;
-
-                while (openSet.count > 0)
+                if (triangleEdgesMode)
                 {
-                    if (astarIterations >= maxAstarIterations)
+                    EnsureEdgeSearchBuffers();
+                    int startState = nodesCount * 2;
+                    int targetState = nodesCount * 2 + 1;
+                    edgeSearchTouchedStates.Clear();
+
+                    edgeSearchNodes[startState] = new PathfindingNode
                     {
-                        Debug.Log("Pathfinding A* loop limit reached");
-                        break;
-                    }
-                    astarIterations++;
+                        gCost = 0.0f,
+                        hCost = 0.0f,
+                        parent = -1,
+                        heapIndex = -1,
+                        isInClosedSet = false
+                    };
+                    edgeSearchEntries[startState] = startPos;
+                    edgeSearchEntries[targetState] = targetPos;
+                    edgeSearchTouchedStates.Add(startState);
+                    openSet.Add(startState, edgeSearchNodes);
 
-                    int currentNode = openSet.RemoveFirst(nodes);
+                    int maxAstarIterations = (nodesCount * 2 + 2) * 4 + 64;
+                    int astarIterations = 0;
 
-                    node = nodes[currentNode];
-                    node.isInClosedSet = true;
-                    nodes[currentNode] = node;
-
-                    closedSet.Add(currentNode);
-
-                    if (currentNode == targetNode)
+                    while (openSet.count > 0)
                     {
-                        pathSuccess = true;
-                        break;
-                    }
-
-                    Float2 currentEntry = triangleEdgesMode ? nodeEntryPoints[currentNode] : nodePositions[currentNode];
-                    int neighboursCount = triangleEdgesMode ? edgeNodeNeighbourCounts[currentNode] : nodeNeighbours[currentNode].Count;
-                    int edgeNeighboursOffset = currentNode * edgeNodeNeighbourStride;
-
-                    for (int i = 0; i < neighboursCount; i++)
-                    {
-                        int neighbour = triangleEdgesMode ? edgeNodeNeighbours[edgeNeighboursOffset + i] : nodeNeighbours[currentNode][i];
-
-                        if (!nodes[neighbour].isInClosedSet)
+                        if (astarIterations >= maxAstarIterations)
                         {
-                            Float2 candidateEntry = Float2.Zero();
-                            float stepCost = 0.0f;
-                            if (triangleEdgesMode)
+                            Debug.Log("Pathfinding A* loop limit reached");
+                            break;
+                        }
+                        astarIterations++;
+
+                        int curState = openSet.RemoveFirst(edgeSearchNodes);
+                        PathfindingNode curNode = edgeSearchNodes[curState];
+                        curNode.isInClosedSet = true;
+                        edgeSearchNodes[curState] = curNode;
+
+                        if (curState == targetState)
+                        {
+                            pathSuccess = true;
+                            break;
+                        }
+
+                        int curEdge = (curState == startState) ? startNode : (curState >> 1);
+                        Float2 curEntry = edgeSearchEntries[curState];
+                        if (curEdge < nodesCount)
+                        {
+                            closedSet.Add(curEdge);
+                        }
+
+                        int parentEdge = -1;
+                        if (curState != startState)
+                        {
+                            int curParent = edgeSearchNodes[curState].parent;
+                            if (curParent >= 0 && curParent != startState)
                             {
-                                if (neighbour == targetNode)
-                                {
-                                    candidateEntry = targetPos;
-                                    stepCost = (targetPos - currentEntry).Length();
-                                }
-                                else
-                                {
-                                    candidateEntry = ComputePortalCrossingPoint(
-                                        currentEntry,
-                                        edgeNodePointA[neighbour],
-                                        edgeNodePointB[neighbour],
-                                        targetPos);
-                                    stepCost = (candidateEntry - currentEntry).Length() + 1e-4f;
-                                }
+                                parentEdge = curParent >> 1;
                             }
-                            else
+                        }
+
+                        int neighboursCount = edgeNodeNeighbourCounts[curEdge];
+                        int edgeNeighboursOffset = curEdge * edgeNodeNeighbourStride;
+
+                        for (int i = 0; i < neighboursCount; i++)
+                        {
+                            int nbEdge = edgeNodeNeighbours[edgeNeighboursOffset + i];
+                            if (nbEdge != startNode && nbEdge != parentEdge)
                             {
-                                stepCost = GetDistance(currentNode, neighbour);
-                            }
-
-                            float newMovementCostToNeighbour = nodes[currentNode].gCost + stepCost;
-                            if (newMovementCostToNeighbour + additionalCosts[currentNode] < nodes[neighbour].gCost || nodes[neighbour].heapIndex == -1)
-                            {
-                                node = nodes[neighbour];
-                                node.gCost = newMovementCostToNeighbour;
-                                nodes[neighbour] = node;
-
-                                if (triangleEdgesMode)
+                                if (nbEdge == targetNode)
                                 {
-                                    nodeEntryPoints[neighbour] = candidateEntry;
-                                }
-
-                                float hCost = 0.0f;
-                                if (triangleEdgesMode)
-                                {
-                                    if (neighbour != targetNode)
+                                    if (!edgeSearchNodes[targetState].isInClosedSet)
                                     {
-                                        hCost = DistancePointToSegment(
-                                            targetPos,
-                                            edgeNodePointA[neighbour],
-                                            edgeNodePointB[neighbour]);
+                                        float newG = edgeSearchNodes[curState].gCost + (targetPos - curEntry).Length();
+                                        if (edgeSearchNodes[targetState].heapIndex == -1 ||
+                                            newG < edgeSearchNodes[targetState].gCost)
+                                        {
+                                            PathfindingNode tgtNode = edgeSearchNodes[targetState];
+                                            bool wasUnseen = (tgtNode.heapIndex == -1);
+                                            if (wasUnseen)
+                                            {
+                                                edgeSearchTouchedStates.Add(targetState);
+                                            }
+                                            tgtNode.gCost = newG;
+                                            tgtNode.hCost = 0.0f;
+                                            tgtNode.parent = curState;
+                                            edgeSearchNodes[targetState] = tgtNode;
+
+                                            if (wasUnseen)
+                                            {
+                                                openSet.Add(targetState, edgeSearchNodes);
+                                            }
+                                            else
+                                            {
+                                                openSet.UpdateItem(targetState, edgeSearchNodes);
+                                            }
+                                        }
                                     }
                                 }
                                 else
                                 {
-                                    hCost = GetDistance(neighbour, targetNode);
-                                }
-                                if (hCost < lowestHCost)
-                                {
-                                    lowestHCostNode = neighbour;
-                                    lowestHCost = hCost;
-                                }
+                                    Float2 segA = edgeNodePointA[nbEdge];
+                                    Float2 segB = edgeNodePointB[nbEdge];
+                                    Float2 cand0 = segA;
+                                    Float2 cand1 = segB;
+                                    if ((targetPos - curEntry).LengthSquared() > 1e-8f)
+                                    {
+                                        LineSegmentsIntersectionResult intersectionResult = VectorUtils.LineSegmentsIntersection(
+                                            curEntry,
+                                            targetPos,
+                                            segA,
+                                            segB);
+                                        if (intersectionResult.intersects)
+                                        {
+                                            float distSqrA = (intersectionResult.intersection - segA).LengthSquared();
+                                            float distSqrB = (intersectionResult.intersection - segB).LengthSquared();
+                                            if (distSqrA <= distSqrB)
+                                            {
+                                                cand0 = intersectionResult.intersection;
+                                            }
+                                            else
+                                            {
+                                                cand1 = intersectionResult.intersection;
+                                            }
+                                        }
+                                    }
 
-                                node = nodes[neighbour];
-                                node.hCost = hCost;
-                                node.parent = currentNode;
-                                nodes[neighbour] = node;
+                                    for (int side = 0; side < 2; side++)
+                                    {
+                                        Float2 cand = (side == 0) ? cand0 : cand1;
+                                        int nbState = (nbEdge << 1) | side;
+                                        if (!edgeSearchNodes[nbState].isInClosedSet)
+                                        {
+                                            float stepCost = (cand - curEntry).Length() + 1e-4f;
+                                            float newG = edgeSearchNodes[curState].gCost + stepCost;
+                                            float newH = (targetPos - cand).Length();
+                                            float newF = newG + newH;
+                                            float oldF = edgeSearchNodes[nbState].gCost + edgeSearchNodes[nbState].hCost;
 
-                                if (nodes[neighbour].heapIndex == -1)
-                                {
-                                    openSet.Add(neighbour, nodes);
+                                            if (edgeSearchNodes[nbState].heapIndex == -1 ||
+                                                newF + additionalCosts[curEdge] < oldF)
+                                            {
+                                                PathfindingNode nbNode = edgeSearchNodes[nbState];
+                                                bool wasUnseen = (nbNode.heapIndex == -1);
+                                                if (wasUnseen)
+                                                {
+                                                    edgeSearchTouchedStates.Add(nbState);
+                                                }
+                                                nbNode.gCost = newG;
+                                                nbNode.hCost = newH;
+                                                nbNode.parent = curState;
+                                                edgeSearchNodes[nbState] = nbNode;
+                                                edgeSearchEntries[nbState] = cand;
+
+                                                if (newH < lowestHCost)
+                                                {
+                                                    lowestHCost = newH;
+                                                    lowestHCostNode = nbEdge;
+                                                }
+
+                                                if (wasUnseen)
+                                                {
+                                                    openSet.Add(nbState, edgeSearchNodes);
+                                                }
+                                                else
+                                                {
+                                                    openSet.UpdateItem(nbState, edgeSearchNodes);
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                else
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    openSet.Add(startNode, nodes);
+
+                    int maxAstarIterations = nodes.Count * 4 + 64;
+                    int astarIterations = 0;
+
+                    while (openSet.count > 0)
+                    {
+                        if (astarIterations >= maxAstarIterations)
+                        {
+                            Debug.Log("Pathfinding A* loop limit reached");
+                            break;
+                        }
+                        astarIterations++;
+
+                        int currentNode = openSet.RemoveFirst(nodes);
+
+                        node = nodes[currentNode];
+                        node.isInClosedSet = true;
+                        nodes[currentNode] = node;
+
+                        closedSet.Add(currentNode);
+
+                        if (currentNode == targetNode)
+                        {
+                            pathSuccess = true;
+                            break;
+                        }
+
+                        int neighboursCount = nodeNeighbours[currentNode].Count;
+
+                        for (int i = 0; i < neighboursCount; i++)
+                        {
+                            int neighbour = nodeNeighbours[currentNode][i];
+
+                            if (!nodes[neighbour].isInClosedSet)
+                            {
+                                float stepCost = GetDistance(currentNode, neighbour);
+                                float newMovementCostToNeighbour = nodes[currentNode].gCost + stepCost;
+                                if (newMovementCostToNeighbour + additionalCosts[currentNode] < nodes[neighbour].gCost || nodes[neighbour].heapIndex == -1)
                                 {
-                                    openSet.UpdateItem(neighbour, nodes);
+                                    node = nodes[neighbour];
+                                    node.gCost = newMovementCostToNeighbour;
+                                    nodes[neighbour] = node;
+
+                                    float hCost = GetDistance(neighbour, targetNode);
+
+                                    if (hCost < lowestHCost)
+                                    {
+                                        lowestHCostNode = neighbour;
+                                        lowestHCost = hCost;
+                                    }
+
+                                    node = nodes[neighbour];
+                                    node.hCost = hCost;
+                                    node.parent = currentNode;
+                                    nodes[neighbour] = node;
+
+                                    if (nodes[neighbour].heapIndex == -1)
+                                    {
+                                        openSet.Add(neighbour, nodes);
+                                    }
+                                    else
+                                    {
+                                        openSet.UpdateItem(neighbour, nodes);
+                                    }
                                 }
                             }
                         }
@@ -931,14 +1132,20 @@ namespace Rts
             if (pathSuccess)
             {
                 reusableWaypointIndices.Clear();
-                RetracePath(waypoints, reusableWaypointIndices, startNode, targetNode);
-
                 if (triangleEdgesMode)
                 {
+                    RetraceEdgeStatePath(
+                        waypoints,
+                        reusableWaypointIndices,
+                        nodesCount * 2,
+                        nodesCount * 2 + 1,
+                        startNode,
+                        targetNode);
                     SimplifyPathEdges(waypoints, reusableWaypointIndices, targetTriangle, navMesh);
                 }
                 else
                 {
+                    RetracePath(waypoints, reusableWaypointIndices, startNode, targetNode);
                     SimplifyPathCorners(waypoints, navMesh);
                 }
 
@@ -956,23 +1163,48 @@ namespace Rts
 
         public void ClearPathSearch()
         {
-            PathfindingNode node;
-            int closedSetCount = closedSet.Count;
-            for (int i = 0; i < closedSetCount; i++)
+            if (triangleEdgesMode)
             {
-                int nodeIndex = closedSet[i];
-
-                node = nodes[nodeIndex];
-                node.gCost = 0;
-                node.hCost = 0;
-                node.parent = -1;
-                node.heapIndex = -1;
-                node.isInClosedSet = false;
-                nodes[nodeIndex] = node;
+                openSet.Clear(edgeSearchNodes);
+                int touchedCount = edgeSearchTouchedStates.Count;
+                for (int i = 0; i < touchedCount; i++)
+                {
+                    int stateIdx = edgeSearchTouchedStates[i];
+                    if (stateIdx >= 0 && stateIdx < edgeSearchNodes.Count)
+                    {
+                        edgeSearchNodes[stateIdx] = new PathfindingNode
+                        {
+                            gCost = 0.0f,
+                            hCost = 0.0f,
+                            parent = -1,
+                            heapIndex = -1,
+                            isInClosedSet = false
+                        };
+                    }
+                }
+                edgeSearchTouchedStates.Clear();
+                closedSet.Clear();
             }
+            else
+            {
+                PathfindingNode node;
+                int closedSetCount = closedSet.Count;
+                for (int i = 0; i < closedSetCount; i++)
+                {
+                    int nodeIndex = closedSet[i];
 
-            openSet.Clear(nodes);
-            closedSet.Clear();
+                    node = nodes[nodeIndex];
+                    node.gCost = 0;
+                    node.hCost = 0;
+                    node.parent = -1;
+                    node.heapIndex = -1;
+                    node.isInClosedSet = false;
+                    nodes[nodeIndex] = node;
+                }
+
+                openSet.Clear(nodes);
+                closedSet.Clear();
+            }
 
             if (triangleEdgesMode)
             {
@@ -1048,6 +1280,42 @@ namespace Rts
 
             waypointPosition = nodePositions[startNode];
             waypoints.Add(waypointPosition);
+            waypointIndices.Add(startNode);
+        }
+
+        public void RetraceEdgeStatePath(
+            List<Float2> waypoints,
+            List<int> waypointIndices,
+            int startState,
+            int endState,
+            int startNode,
+            int targetNode)
+        {
+            int currentState = endState;
+            int statesCount = edgeSearchNodes.Count;
+            int maxSteps = statesCount + 1;
+            int steps = 0;
+            int lastEdgeNode = -1;
+
+            while (currentState != startState)
+            {
+                if (currentState < 0 || currentState >= statesCount || steps >= maxSteps)
+                {
+                    Debug.Log("Pathfinding RetraceEdgeStatePath loop limit or invalid parent reached");
+                    break;
+                }
+                steps++;
+                int edgeNode = (currentState == endState) ? targetNode : (currentState >> 1);
+                if (edgeNode != lastEdgeNode)
+                {
+                    waypoints.Add(nodePositions[edgeNode]);
+                    waypointIndices.Add(edgeNode);
+                    lastEdgeNode = edgeNode;
+                }
+                currentState = edgeSearchNodes[currentState].parent;
+            }
+
+            waypoints.Add(nodePositions[startNode]);
             waypointIndices.Add(startNode);
         }
 

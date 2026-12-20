@@ -56,8 +56,8 @@
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/TargetFrameRate.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/PointsGenerator.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/MainComponent.cs" />
-     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/NavigationDemo/SnapshotRecorder.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DelaunatorDebugger.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/DemoComponents/UI/SceneScaleSliderUI.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/PortingTestsScene.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/Rendering/DemoWorldRenderer.cs" />
      <Compile Include="Assets/Scripts/NavMesh/DemoComponents/DemoCoordinateUtils.cs" />
@@ -151,9 +151,6 @@
     </Reference>
     <Reference Include="UnityEngine.RuntimeInitializeOnLoadManagerInitializerModule">
         <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Managed/UnityEngine/UnityEngine.RuntimeInitializeOnLoadManagerInitializerModule.dll</HintPath>
-    </Reference>
-    <Reference Include="UnityEngine.ScreenCaptureModule">
-        <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Managed/UnityEngine/UnityEngine.ScreenCaptureModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.SharedInternalsModule">
         <HintPath>/Applications/Unity/Hub/Editor/2022.3.62f3/Unity.app/Contents/Managed/UnityEngine/UnityEngine.SharedInternalsModule.dll</HintPath>

@@ -8,11 +8,13 @@ namespace Rts
         Text fpsText;
         float fpsTimeAccumulator;
         int fpsFrameCount;
+        bool isVisible;
 
         public void Create(Transform canvasTransform, Font uiFont)
         {
             fpsTimeAccumulator = 0.0f;
             fpsFrameCount = 0;
+            isVisible = true;
 
             GameObject fpsGo = new GameObject("FpsCounter");
             fpsGo.transform.SetParent(canvasTransform, false);
@@ -32,8 +34,22 @@ namespace Rts
             fpsText.text = "0 FPS";
         }
 
+        public void SetVisible(bool visible)
+        {
+            isVisible = visible;
+            if (fpsText != null)
+            {
+                fpsText.gameObject.SetActive(visible);
+            }
+        }
+
         public void Update(float dt)
         {
+            if (!isVisible)
+            {
+                return;
+            }
+
             fpsTimeAccumulator += dt;
             fpsFrameCount++;
             if (fpsTimeAccumulator >= 0.5f)

@@ -455,6 +455,19 @@ namespace Rts
             fastDetachNeedsRepath.Clear();
         }
 
+        public void OnAgentsRemoved()
+        {
+            lastPreparedAgentsCount = -1;
+            goalSlotByAgent.Clear();
+            agentGoalTriangle.Clear();
+            agentOwnGoalTriangle.Clear();
+            agentResolvedGoal.Clear();
+            agentGoalClamped.Clear();
+            agentCachedGoalValid.Clear();
+            agentWasFlowField.Clear();
+            agentMesoCacheValid.Clear();
+        }
+
         public void BuildMacroRegionGraph(NavMesh navMesh)
         {
             int trianglesCount = navMesh.trianglesWalkability.Count;

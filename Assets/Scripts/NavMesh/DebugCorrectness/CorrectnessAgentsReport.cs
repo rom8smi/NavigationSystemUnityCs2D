@@ -52,6 +52,9 @@ namespace Rts
         public float cornerStuckDurationMeanSteps;
         public int cornerStuckDurationMaxSteps;
         public long cornerStuckResolvedByRepath;
+        public long prematurePathCancellationEvents;
+        public long searchPathLaterReachableSteps;
+        public long searchPathLaterStuckEpisodes;
 
         public CorrectnessAgentsReport()
         {
@@ -101,6 +104,9 @@ namespace Rts
             cornerStuckDurationMeanSteps = 0.0f;
             cornerStuckDurationMaxSteps = 0;
             cornerStuckResolvedByRepath = 0;
+            prematurePathCancellationEvents = 0;
+            searchPathLaterReachableSteps = 0;
+            searchPathLaterStuckEpisodes = 0;
         }
     }
 }

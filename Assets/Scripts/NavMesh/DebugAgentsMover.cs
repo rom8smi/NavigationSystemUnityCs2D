@@ -103,7 +103,7 @@ namespace Rts
         {
             stopwatch.Restart();
 
-            system.Repath(agents, agentPositions, pathfinding, navMesh);
+            system.Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
 
             float t1 = (float)stopwatch.Elapsed.TotalMilliseconds;
 

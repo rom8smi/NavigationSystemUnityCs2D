@@ -39,7 +39,8 @@ namespace Rts
             "multi_pass_battlefield",
             "dynamic_town_and_gates",
             "mixed_radius_rally",
-            "large_scale_battlefield"
+            "large_scale_battlefield",
+            "maze"
         };
 
         static readonly int[] sceneEntryIndices = new int[]
@@ -69,7 +70,8 @@ namespace Rts
             NavigationTestsSceneIndices.MULTI_PASS_BATTLEFIELD,
             NavigationTestsSceneIndices.DYNAMIC_TOWN_AND_GATES,
             NavigationTestsSceneIndices.MIXED_RADIUS_RALLY,
-            NavigationTestsSceneIndices.LARGE_SCALE_BATTLEFIELD
+            NavigationTestsSceneIndices.LARGE_SCALE_BATTLEFIELD,
+            NavigationTestsSceneIndices.MAZE
         };
 
         public static double GetPeakRssMegabytes()
@@ -283,7 +285,11 @@ namespace Rts
             NavigationSystem navigationSystem = new NavigationSystem();
             navigationSystem.Start(agentTypes, true);
 
-            if (config.crowdSolver == "hierarchical")
+            if (config.crowdSolver == "hierarchical_groups" || config.crowdSolver == "groups")
+            {
+                navigationSystem.agentsMover.crowdSolverMode = CrowdSolverMode.HIERARCHICAL_GROUPS;
+            }
+            else if (config.crowdSolver == "hierarchical")
             {
                 navigationSystem.agentsMover.crowdSolverMode = CrowdSolverMode.HIERARCHICAL_FLOW;
             }
