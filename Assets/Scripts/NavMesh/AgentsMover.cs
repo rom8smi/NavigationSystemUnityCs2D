@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace Rts
 {
@@ -10,6 +11,8 @@ namespace Rts
         public int lastCrowdSolverMode;
         public bool forceWalkableCheckNextStep;
         public bool hasSyncedNavMesh;
+        public bool collectProfileTimings;
+        public AgentsMoverProfileTimings lastProfileTimings;
 
         public CrowdSpatialGrid spatialGrid;
         public LegacyCrowdSolver legacyCrowdSolver;
@@ -26,6 +29,8 @@ namespace Rts
             lastCrowdSolverMode = crowdSolverMode;
             forceWalkableCheckNextStep = true;
             hasSyncedNavMesh = false;
+            collectProfileTimings = false;
+            lastProfileTimings = new AgentsMoverProfileTimings();
 
             spatialGrid = new CrowdSpatialGrid();
             legacyCrowdSolver = new LegacyCrowdSolver();
@@ -93,6 +98,45 @@ namespace Rts
             Pathfinding pathfinding,
             float deltaTime)
         {
+            if (collectProfileTimings)
+            {
+                lastProfileTimings.Clear();
+                Stopwatch stopwatch = Stopwatch.StartNew();
+                double ticksToMs = 1000.0 / Stopwatch.Frequency;
+                double t0 = stopwatch.ElapsedTicks * ticksToMs;
+                Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
+                double t1 = stopwatch.ElapsedTicks * ticksToMs;
+                if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
+                {
+                    lastProfileTimings.repathMs = (float)(t1 - t0);
+                    return;
+                }
+                CalculatePathVelocities(agents, agentPositions, navMesh);
+                double t2 = stopwatch.ElapsedTicks * ticksToMs;
+                double t3 = t2;
+                if (agents.Count < 3)
+                {
+                    CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, deltaTime);
+                    t3 = stopwatch.ElapsedTicks * ticksToMs;
+                    lastProfileTimings.repathMs = (float)(t1 - t0);
+                    lastProfileTimings.calculatePathVelocitiesMs = (float)(t2 - t1);
+                    lastProfileTimings.findNeighboursMs = 0.0f;
+                    lastProfileTimings.calculateVelocitiesFromNeighboursMs = (float)(t3 - t2);
+                }
+                else
+                {
+                    BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
+                    t3 = stopwatch.ElapsedTicks * ticksToMs;
+                    CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, deltaTime);
+                    double t4 = stopwatch.ElapsedTicks * ticksToMs;
+                    lastProfileTimings.repathMs = (float)(t1 - t0);
+                    lastProfileTimings.calculatePathVelocitiesMs = (float)(t2 - t1);
+                    lastProfileTimings.findNeighboursMs = (float)(t3 - t2);
+                    lastProfileTimings.calculateVelocitiesFromNeighboursMs = (float)(t4 - t3);
+                }
+                return;
+            }
+
             Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
             if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
             {
@@ -155,12 +199,13 @@ namespace Rts
             spatialGrid.BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
         }
 
-        public void CalculateVelocitiesDirect(
+        public void CalculateVelocitiesInternal(
             List<Agent> agents,
             List<Float2> agentPositions,
             List<AgentType> agentTypes,
             NavMesh navMesh,
-            float deltaTime)
+            float deltaTime,
+            bool useSpatialGrid)
         {
             SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
             if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
@@ -170,13 +215,14 @@ namespace Rts
             if (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW)
             {
                 hierarchicalCrowdSolver.CalculateVelocities(
+                    pbdCrowdSolver,
                     spatialGrid,
                     agents,
                     agentPositions,
                     agentTypes,
                     navMesh,
                     deltaTime,
-                    false,
+                    useSpatialGrid,
                     forceWalkableCheckNextStep);
             }
             else if (crowdSolverMode == CrowdSolverMode.PBD_CPA ||
@@ -189,33 +235,73 @@ namespace Rts
                     agentTypes,
                     navMesh,
                     deltaTime,
+                    useSpatialGrid,
+                    forceWalkableCheckNextStep,
                     false,
-                    forceWalkableCheckNextStep);
+                    null);
             }
             else if (crowdSolverMode == CrowdSolverMode.DAMPED_FORCE)
             {
-                dampedCrowdSolver.CalculateVelocitiesDirect(
-                    spatialGrid,
-                    agents,
-                    agentPositions,
-                    agentTypes,
-                    navMesh,
-                    deltaTime,
-                    forceWalkableCheckNextStep);
+                if (useSpatialGrid)
+                {
+                    dampedCrowdSolver.CalculateVelocitiesWithSpatialGrid(
+                        spatialGrid,
+                        agents,
+                        agentPositions,
+                        agentTypes,
+                        navMesh,
+                        deltaTime,
+                        forceWalkableCheckNextStep);
+                }
+                else
+                {
+                    dampedCrowdSolver.CalculateVelocitiesDirect(
+                        spatialGrid,
+                        agents,
+                        agentPositions,
+                        agentTypes,
+                        navMesh,
+                        deltaTime,
+                        forceWalkableCheckNextStep);
+                }
             }
             else
             {
-                legacyCrowdSolver.CalculateVelocitiesDirect(
-                    spatialGrid,
-                    agents,
-                    agentPositions,
-                    agentTypes,
-                    navMesh,
-                    deltaTime,
-                    forceWalkableCheckNextStep);
+                if (useSpatialGrid)
+                {
+                    legacyCrowdSolver.CalculateVelocitiesWithSpatialGrid(
+                        spatialGrid,
+                        agents,
+                        agentPositions,
+                        agentTypes,
+                        navMesh,
+                        deltaTime,
+                        forceWalkableCheckNextStep);
+                }
+                else
+                {
+                    legacyCrowdSolver.CalculateVelocitiesDirect(
+                        spatialGrid,
+                        agents,
+                        agentPositions,
+                        agentTypes,
+                        navMesh,
+                        deltaTime,
+                        forceWalkableCheckNextStep);
+                }
             }
 
             forceWalkableCheckNextStep = false;
+        }
+
+        public void CalculateVelocitiesDirect(
+            List<Agent> agents,
+            List<Float2> agentPositions,
+            List<AgentType> agentTypes,
+            NavMesh navMesh,
+            float deltaTime)
+        {
+            CalculateVelocitiesInternal(agents, agentPositions, agentTypes, navMesh, deltaTime, false);
         }
 
         public void CalculateVelocitiesWithSpatialGrid(
@@ -225,60 +311,7 @@ namespace Rts
             NavMesh navMesh,
             float deltaTime)
         {
-            SyncAgentTriangleCacheWithNavMesh(agents, navMesh);
-            if (!forceWalkableCheckNextStep && !HasAnyActiveAgent(agents, agentTypes))
-            {
-                return;
-            }
-            if (crowdSolverMode == CrowdSolverMode.HIERARCHICAL_FLOW)
-            {
-                hierarchicalCrowdSolver.CalculateVelocities(
-                    spatialGrid,
-                    agents,
-                    agentPositions,
-                    agentTypes,
-                    navMesh,
-                    deltaTime,
-                    true,
-                    forceWalkableCheckNextStep);
-            }
-            else if (crowdSolverMode == CrowdSolverMode.PBD_CPA ||
-                     crowdSolverMode == CrowdSolverMode.HIERARCHICAL_GROUPS)
-            {
-                pbdCrowdSolver.CalculateVelocities(
-                    spatialGrid,
-                    agents,
-                    agentPositions,
-                    agentTypes,
-                    navMesh,
-                    deltaTime,
-                    true,
-                    forceWalkableCheckNextStep);
-            }
-            else if (crowdSolverMode == CrowdSolverMode.DAMPED_FORCE)
-            {
-                dampedCrowdSolver.CalculateVelocitiesWithSpatialGrid(
-                    spatialGrid,
-                    agents,
-                    agentPositions,
-                    agentTypes,
-                    navMesh,
-                    deltaTime,
-                    forceWalkableCheckNextStep);
-            }
-            else
-            {
-                legacyCrowdSolver.CalculateVelocitiesWithSpatialGrid(
-                    spatialGrid,
-                    agents,
-                    agentPositions,
-                    agentTypes,
-                    navMesh,
-                    deltaTime,
-                    forceWalkableCheckNextStep);
-            }
-
-            forceWalkableCheckNextStep = false;
+            CalculateVelocitiesInternal(agents, agentPositions, agentTypes, navMesh, deltaTime, true);
         }
 
         public void Repath(
@@ -503,16 +536,7 @@ namespace Rts
 
         public static bool CanReachWaypointInStraightLine(Float2 position, Float2 targetWaypoint, NavMesh navMesh)
         {
-            Float2 toTarget = targetWaypoint - position;
-            float toTargetLenSqr = toTarget.LengthSquared();
-            Float2 pulledTarget = targetWaypoint;
-            if (toTargetLenSqr > 0.01f)
-            {
-                float toTargetLen = MathUtils.Sqrt(toTargetLenSqr);
-                float pullDistance = MathUtils.Min(0.05f, toTargetLen * 0.25f);
-                pulledTarget = targetWaypoint - toTarget * (pullDistance / toTargetLen);
-            }
-            return navMesh.CanPointsBeReachedInStraightLine(position, pulledTarget);
+            return CrowdSolverUtils.CanReachPointCleanly(position, targetWaypoint, navMesh);
         }
 
         public static bool HasReachedGoal(

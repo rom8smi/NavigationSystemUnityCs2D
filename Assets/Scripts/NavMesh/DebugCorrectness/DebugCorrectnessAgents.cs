@@ -233,9 +233,11 @@ namespace Rts
             const int maxBuckets = 1 << 24;
             int targetMinimumBuckets = count > (maxBuckets / 2) ? maxBuckets : count * 2;
             int targetBuckets = 256;
-            while (targetBuckets < targetMinimumBuckets && targetBuckets < maxBuckets)
+            int powerSteps = 0;
+            while (targetBuckets < targetMinimumBuckets && targetBuckets < maxBuckets && powerSteps < 32)
             {
                 targetBuckets = targetBuckets * 2;
+                powerSteps++;
             }
 
             if (spatialCellHeads.Count < targetBuckets)

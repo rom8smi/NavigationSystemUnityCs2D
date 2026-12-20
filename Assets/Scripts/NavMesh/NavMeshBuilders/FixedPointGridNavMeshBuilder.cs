@@ -52,10 +52,6 @@ namespace Rts
         List<long> obsPolyY;
         List<int> obsPolyStarts;
         List<int> obsPolyCounts;
-        List<long> obsMinX;
-        List<long> obsMaxX;
-        List<long> obsMinY;
-        List<long> obsMaxY;
         List<byte> obsIsConvex;
         List<byte> obsIsSelfSimple;
         List<byte> obsTouchesBounds;
@@ -94,10 +90,6 @@ namespace Rts
         List<long> cachedStaticPolyY;
         List<int> cachedStaticPolyStarts;
         List<int> cachedStaticPolyCounts;
-        List<long> cachedStaticMinX;
-        List<long> cachedStaticMinY;
-        List<long> cachedStaticMaxX;
-        List<long> cachedStaticMaxY;
         List<byte> cachedStaticIsConvex;
         List<byte> cachedStaticIsSelfSimple;
         List<byte> cachedStaticTouchesBounds;
@@ -221,10 +213,6 @@ namespace Rts
             obsPolyY = new List<long>();
             obsPolyStarts = new List<int>();
             obsPolyCounts = new List<int>();
-            obsMinX = new List<long>();
-            obsMaxX = new List<long>();
-            obsMinY = new List<long>();
-            obsMaxY = new List<long>();
             obsIsConvex = new List<byte>();
             obsIsSelfSimple = new List<byte>();
             obsTouchesBounds = new List<byte>();
@@ -255,10 +243,6 @@ namespace Rts
             cachedStaticPolyY = new List<long>();
             cachedStaticPolyStarts = new List<int>();
             cachedStaticPolyCounts = new List<int>();
-            cachedStaticMinX = new List<long>();
-            cachedStaticMinY = new List<long>();
-            cachedStaticMaxX = new List<long>();
-            cachedStaticMaxY = new List<long>();
             cachedStaticIsConvex = new List<byte>();
             cachedStaticIsSelfSimple = new List<byte>();
             cachedStaticTouchesBounds = new List<byte>();
@@ -1119,10 +1103,6 @@ namespace Rts
             List<long> destPolyY,
             List<int> destPolyStarts,
             List<int> destPolyCounts,
-            List<long> destMinX,
-            List<long> destMinY,
-            List<long> destMaxX,
-            List<long> destMaxY,
             List<byte> destIsConvex,
             List<byte> destIsSelfSimple,
             List<byte> destTouchesBounds,
@@ -1376,10 +1356,6 @@ namespace Rts
 
             destPolyStarts.Add(polyStart);
             destPolyCounts.Add(polyCountResult);
-            destMinX.Add(obMinX);
-            destMinY.Add(obMinY);
-            destMaxX.Add(obMaxX);
-            destMaxY.Add(obMaxY);
             destIsConvex.Add(isConvex);
             destIsSelfSimple.Add(isSelfSimple);
             destTouchesBounds.Add(touchesBounds);
@@ -1464,24 +1440,9 @@ namespace Rts
             long dax,
             long day)
         {
-            if ((px == ax && py == ay) || (px == bx && py == by))
+            if (HasPointSnappedToSegment(px, py, ax, ay, bx, by, minX, maxX, minY, maxY, dax, day))
             {
-                return;
-            }
-
-            if (px >= minX - 1 && px <= maxX + 1 && py >= minY - 1 && py <= maxY + 1)
-            {
-                long maxAxis = MaxInt64(AbsInt64(dax), AbsInt64(day));
-                long cross = dax * (py - ay) - day * (px - ax);
-                if (2 * AbsInt64(cross) <= maxAxis)
-                {
-                    long dot = dax * (px - ax) + day * (py - ay);
-                    long lengthSquare = dax * dax + day * day;
-                    if (dot > 0 && dot < lengthSquare)
-                    {
-                        AddSplitPointToSegment(segmentIndex, px, py);
-                    }
-                }
+                AddSplitPointToSegment(segmentIndex, px, py);
             }
         }
 
@@ -2022,10 +1983,6 @@ namespace Rts
             obsPolyY.Clear();
             obsPolyStarts.Clear();
             obsPolyCounts.Clear();
-            obsMinX.Clear();
-            obsMaxX.Clear();
-            obsMinY.Clear();
-            obsMaxY.Clear();
             obsIsConvex.Clear();
             obsIsSelfSimple.Clear();
             obsTouchesBounds.Clear();
@@ -2072,10 +2029,6 @@ namespace Rts
                     cachedStaticPolyY.Clear();
                     cachedStaticPolyStarts.Clear();
                     cachedStaticPolyCounts.Clear();
-                    cachedStaticMinX.Clear();
-                    cachedStaticMinY.Clear();
-                    cachedStaticMaxX.Clear();
-                    cachedStaticMaxY.Clear();
                     cachedStaticIsConvex.Clear();
                     cachedStaticIsSelfSimple.Clear();
                     cachedStaticTouchesBounds.Clear();
@@ -2106,10 +2059,6 @@ namespace Rts
                             cachedStaticPolyY,
                             cachedStaticPolyStarts,
                             cachedStaticPolyCounts,
-                            cachedStaticMinX,
-                            cachedStaticMinY,
-                            cachedStaticMaxX,
-                            cachedStaticMaxY,
                             cachedStaticIsConvex,
                             cachedStaticIsSelfSimple,
                             cachedStaticTouchesBounds,
@@ -2130,10 +2079,6 @@ namespace Rts
                 CollectionsUtils.CopyFrom(obsPolyY, cachedStaticPolyY);
                 CollectionsUtils.CopyFrom(obsPolyStarts, cachedStaticPolyStarts);
                 CollectionsUtils.CopyFrom(obsPolyCounts, cachedStaticPolyCounts);
-                CollectionsUtils.CopyFrom(obsMinX, cachedStaticMinX);
-                CollectionsUtils.CopyFrom(obsMinY, cachedStaticMinY);
-                CollectionsUtils.CopyFrom(obsMaxX, cachedStaticMaxX);
-                CollectionsUtils.CopyFrom(obsMaxY, cachedStaticMaxY);
                 CollectionsUtils.CopyFrom(obsIsConvex, cachedStaticIsConvex);
                 CollectionsUtils.CopyFrom(obsIsSelfSimple, cachedStaticIsSelfSimple);
                 CollectionsUtils.CopyFrom(obsTouchesBounds, cachedStaticTouchesBounds);
@@ -2182,10 +2127,6 @@ namespace Rts
                     obsPolyY,
                     obsPolyStarts,
                     obsPolyCounts,
-                    obsMinX,
-                    obsMinY,
-                    obsMaxX,
-                    obsMaxY,
                     obsIsConvex,
                     obsIsSelfSimple,
                     obsTouchesBounds,

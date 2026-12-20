@@ -43,7 +43,10 @@
      <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/NavMeshFlowField.cs" />
      <Compile Include="Assets/Scripts/NavMesh/NavMeshBuilders/NavMeshTileBorderEdge.cs" />
      <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/NavMeshFlowFieldManager.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/CrowdSolverUtils.cs" />
      <Compile Include="Assets/Scripts/NavMesh/CrowdSolvers/HierarchicalCrowdSolver.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/NavMeshProfileTimings.cs" />
+     <Compile Include="Assets/Scripts/NavMesh/AgentsMoverProfileTimings.cs" />
      <Compile Include="Assets/Scripts/NavMesh/GetNearestWalkablePositionResult.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Constrainautor/ConstraintEdge.cs" />
      <Compile Include="Assets/Scripts/NavMesh/Delaunator/DelaunatorTriangle.cs" />

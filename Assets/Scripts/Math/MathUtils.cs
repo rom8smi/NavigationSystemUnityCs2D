@@ -257,9 +257,25 @@ namespace Rts
             return i;
         }
 
+        public static int Ceil(double d)
+        {
+            int i = (int)d;
+            if (d > (double)i)
+            {
+                return i + 1;
+            }
+
+            return i;
+        }
+
         public static float Sqrt(float f)
         {
             return (float)System.Math.Sqrt(f);
+        }
+
+        public static double Sqrt(double d)
+        {
+            return System.Math.Sqrt(d);
         }
 
         public static float Pow(float f, float p)

@@ -49,6 +49,7 @@ namespace Rts
         public List<float> tempOppMax = new List<float>();
         public List<float> tempBlockMin = new List<float>();
         public List<float> tempBlockMax = new List<float>();
+        public List<float> tempGapCenters = new List<float>();
         public List<Float2> tempGroupPlannedVel = new List<Float2>();
         public List<Float2> tempGroupPlannedDir = new List<Float2>();
         public List<float> tempGroupPlannedSpeed = new List<float>();
@@ -136,25 +137,6 @@ namespace Rts
             agentIndividualUntilStep.Clear();
         }
     
-        public static bool IsMonotonicCompactionMask(List<int> newIndices)
-        {
-            int count = newIndices.Count;
-            int expectedNext = 0;
-            for (int i = 0; i < count; i++)
-            {
-                int mapped = newIndices[i];
-                if (mapped != -1)
-                {
-                    if (mapped != expectedNext)
-                    {
-                        return false;
-                    }
-                    expectedNext++;
-                }
-            }
-            return true;
-        }
-    
         public void OnAgentsRemoved()
         {
             if (activeGroupIndices.Count > 0)
@@ -180,7 +162,7 @@ namespace Rts
     
         public void OnAgentsRemoved(List<int> newIndices)
         {
-            if (!IsMonotonicCompactionMask(newIndices))
+            if (!CrowdSolverUtils.IsMonotonicCompactionMask(newIndices))
             {
                 OnAgentsRemoved();
                 return;
@@ -745,15 +727,66 @@ namespace Rts
             CollectionsUtils.CopyFrom(waypoints, pulled);
         }
     
-        public static bool ValidateDetourWaypoint(
-            Float2 origin,
-            Float2 candidate,
-            Float2 nextStaticWp,
-            NavMesh navMesh)
+        public static void InitDefaultGroupNode(
+            HierarchicalGroupNode node,
+            int level,
+            int childStart,
+            int childCount,
+            int agentStart,
+            int agentCount,
+            Float2 centroid,
+            float boundingRadius,
+            float effectiveRadius,
+            Float2 avgVel,
+            Float2 avgHead,
+            Float2 avgDest,
+            bool destSnapped,
+            int walkableRegionId,
+            int centroidTriangle)
         {
-            return ValidateDetourWaypoint(origin, candidate, nextStaticWp, false, nextStaticWp, navMesh);
+            node.level = level;
+            node.persistentId = -1;
+            node.childStart = childStart;
+            node.childCount = childCount;
+            node.agentStart = agentStart;
+            node.agentCount = agentCount;
+            node.centroid = centroid;
+            node.boundingRadius = boundingRadius;
+            node.effectiveRadius = effectiveRadius;
+            node.averageVelocity = avgVel;
+            node.desiredHeading = avgHead;
+            node.destination = avgDest;
+            node.resolvedDestination = avgDest;
+            node.destinationSnapped = destSnapped;
+            node.walkableRegionId = walkableRegionId;
+            node.isActiveSteeringGroup = false;
+            node.hasValidPath = false;
+            node.pathFailed = false;
+            node.currentStaticWaypoint = 0;
+            node.currentActiveWaypoint = 0;
+            node.detourSide = 0;
+            node.detourLockSteps = 0;
+            node.hasLockedDetour = false;
+            node.lockedDetourPoint = centroid;
+            node.activeDetourPoint = centroid;
+            node.detourBlend = 0.0f;
+            node.detourReplanCooldown = 0;
+            node.isYielding = false;
+            node.yieldSteps = 0;
+            node.yieldCooldownSteps = 0;
+            node.yieldHoldTarget = centroid;
+            node.yieldRightDir = new Float2(0.0f, 0.0f);
+            node.yieldPullOffset = 0.0f;
+            node.lastPathBuildStep = -1000;
+            node.inheritedFromPersistentId = -1;
+            node.centroidTriangle = centroidTriangle;
+            node.activeWpTriangle = -1;
+            node.activeNextWpTriangle = -1;
+            node.lastStringPullDetour = centroid;
+            node.lastStringPullWpStart = -1;
+            node.lastStringPullHadDetour = false;
         }
-    
+
         public static bool ValidateDetourWaypoint(
             Float2 origin,
             Float2 candidate,
@@ -1138,48 +1171,22 @@ namespace Rts
                     float boundingRadius = MathUtils.Sqrt(maxDistSqr);
     
                     HierarchicalGroupNode node = new HierarchicalGroupNode();
-                    node.level = 1;
-                    node.persistentId = -1;
-                    node.parentNodeIndex = -1;
-                    node.childStart = -1;
-                    node.childCount = 0;
-                    node.agentStart = subStart;
-                    node.agentCount = groupCount;
-                    node.centroid = centroid;
-                    node.boundingRadius = boundingRadius;
-                    node.effectiveRadius = ComputeEffectiveRadius(groupCount, boundingRadius, groupAgentRadius);
-                    node.averageVelocity = avgVel;
-                    node.desiredHeading = avgHead;
-                    node.destination = avgDest;
-                    node.resolvedDestination = avgDest;
-                    node.destinationSnapped = destSnapped;
-                    node.walkableRegionId = seedRegion;
-                    node.isActiveSteeringGroup = false;
-                    node.hasValidPath = false;
-                    node.pathFailed = false;
-                    node.currentStaticWaypoint = 0;
-                    node.currentActiveWaypoint = 0;
-                    node.detourSide = 0;
-                    node.detourLockSteps = 0;
-                    node.hasLockedDetour = false;
-                    node.lockedDetourPoint = centroid;
-                    node.activeDetourPoint = centroid;
-                    node.detourBlend = 0.0f;
-                    node.detourReplanCooldown = 0;
-                    node.isYielding = false;
-                    node.yieldSteps = 0;
-                    node.yieldCooldownSteps = 0;
-                    node.yieldHoldTarget = centroid;
-                    node.yieldRightDir = new Float2(0.0f, 0.0f);
-                    node.yieldPullOffset = 0.0f;
-                    node.lastPathBuildStep = -1000;
-                    node.inheritedFromPersistentId = -1;
-                    node.centroidTriangle = snappedCentroidTri;
-                    node.activeWpTriangle = -1;
-                    node.activeNextWpTriangle = -1;
-                    node.lastStringPullDetour = centroid;
-                    node.lastStringPullWpStart = -1;
-                    node.lastStringPullHadDetour = false;
+                    InitDefaultGroupNode(
+                        node,
+                        1,
+                        -1,
+                        0,
+                        subStart,
+                        groupCount,
+                        centroid,
+                        boundingRadius,
+                        ComputeEffectiveRadius(groupCount, boundingRadius, groupAgentRadius),
+                        avgVel,
+                        avgHead,
+                        avgDest,
+                        destSnapped,
+                        seedRegion,
+                        snappedCentroidTri);
                     nodes.Add(node);
     
                     subStart = writePos;
@@ -1294,7 +1301,6 @@ namespace Rts
                         {
                             int childIdx = prevLevelStart + tempIndices[subStart + k];
                             childNodeIndices.Add(childIdx);
-                            nodes[childIdx].parentNodeIndex = newNodeIdx;
     
                             int caStart = nodes[childIdx].agentStart;
                             int caCount = nodes[childIdx].agentCount;
@@ -1347,48 +1353,22 @@ namespace Rts
                         float boundingRadius = MathUtils.Sqrt(maxDistSqr);
     
                         HierarchicalGroupNode parentNode = new HierarchicalGroupNode();
-                        parentNode.level = lvl;
-                        parentNode.persistentId = -1;
-                        parentNode.parentNodeIndex = -1;
-                        parentNode.childStart = newChildStart;
-                        parentNode.childCount = groupChildrenCount;
-                        parentNode.agentStart = newAgentStart;
-                        parentNode.agentCount = totalAgents;
-                        parentNode.centroid = centroid;
-                        parentNode.boundingRadius = boundingRadius;
-                        parentNode.effectiveRadius = ComputeEffectiveRadius(totalAgents, boundingRadius, avgAgentRadius);
-                        parentNode.averageVelocity = avgVel;
-                        parentNode.desiredHeading = avgHead;
-                        parentNode.destination = avgDest;
-                        parentNode.resolvedDestination = avgDest;
-                        parentNode.destinationSnapped = parentDestSnapped;
-                        parentNode.walkableRegionId = seedRegion;
-                        parentNode.isActiveSteeringGroup = false;
-                        parentNode.hasValidPath = false;
-                        parentNode.pathFailed = false;
-                        parentNode.currentStaticWaypoint = 0;
-                        parentNode.currentActiveWaypoint = 0;
-                        parentNode.detourSide = 0;
-                        parentNode.detourLockSteps = 0;
-                        parentNode.hasLockedDetour = false;
-                        parentNode.lockedDetourPoint = centroid;
-                        parentNode.activeDetourPoint = centroid;
-                        parentNode.detourBlend = 0.0f;
-                        parentNode.detourReplanCooldown = 0;
-                        parentNode.isYielding = false;
-                        parentNode.yieldSteps = 0;
-                        parentNode.yieldCooldownSteps = 0;
-                        parentNode.yieldHoldTarget = centroid;
-                        parentNode.yieldRightDir = new Float2(0.0f, 0.0f);
-                        parentNode.yieldPullOffset = 0.0f;
-                        parentNode.lastPathBuildStep = -1000;
-                        parentNode.inheritedFromPersistentId = -1;
-                        parentNode.centroidTriangle = snappedParentTri;
-                        parentNode.activeWpTriangle = -1;
-                        parentNode.activeNextWpTriangle = -1;
-                        parentNode.lastStringPullDetour = centroid;
-                        parentNode.lastStringPullWpStart = -1;
-                        parentNode.lastStringPullHadDetour = false;
+                        InitDefaultGroupNode(
+                            parentNode,
+                            lvl,
+                            newChildStart,
+                            groupChildrenCount,
+                            newAgentStart,
+                            totalAgents,
+                            centroid,
+                            boundingRadius,
+                            ComputeEffectiveRadius(totalAgents, boundingRadius, avgAgentRadius),
+                            avgVel,
+                            avgHead,
+                            avgDest,
+                            parentDestSnapped,
+                            seedRegion,
+                            snappedParentTri);
                         nodes.Add(parentNode);
     
                         if (groupChildrenCount > 1)
@@ -1413,7 +1393,8 @@ namespace Rts
     
                 // Propagate contiguous agent_start offsets down child levels using a bounded stack
                 int rebaseCursor = 0;
-                for (int n = curLevelStart; n < (int)nodes.Count; n++)
+                int nodesCountAfterLevel = nodes.Count;
+                for (int n = curLevelStart; n < nodesCountAfterLevel; n++)
                 {
                     int cStart = nodes[n].childStart;
                     int cCount = nodes[n].childCount;
@@ -2804,21 +2785,21 @@ namespace Rts
                                     int gapsCount = blocksCount - 1;
                                     if (gapsCount > 0)
                                     {
-                                        List<float> gapCenters = new List<float>();
-                                        if (gapCenters.Capacity < gapsCount) { gapCenters.Capacity = gapsCount; }
+                                        tempGapCenters.Clear();
+                                        if (tempGapCenters.Capacity < gapsCount) { tempGapCenters.Capacity = gapsCount; }
                                         for (int g = 0; g < gapsCount; g++)
                                         {
-                                            gapCenters.Add(0.5f * (tempBlockMax[g] + tempBlockMin[g + 1]));
+                                            tempGapCenters.Add(0.5f * (tempBlockMax[g] + tempBlockMin[g + 1]));
                                         }
                                         for (int g = 1; g < gapsCount; g++)
                                         {
-                                            float keyG = gapCenters[g];
+                                            float keyG = tempGapCenters[g];
                                             float keyAbs = MathUtils.Abs(keyG);
                                             int pos = g;
                                             int shiftIters = 0;
-                                            while (pos > 0 && MathUtils.Abs(gapCenters[pos - 1]) > keyAbs && shiftIters < gapsCount + 2)
+                                            while (pos > 0 && MathUtils.Abs(tempGapCenters[pos - 1]) > keyAbs && shiftIters < gapsCount + 2)
                                             {
-                                                gapCenters[pos] = gapCenters[pos - 1];
+                                                tempGapCenters[pos] = tempGapCenters[pos - 1];
                                                 pos--;
                                                 shiftIters++;
                                             }
@@ -2826,14 +2807,14 @@ namespace Rts
                                             {
                                                 Debug.Log("HierarchicalGroupCrowdSolver::UpdateGroupPathsAndEncounters exceeded max gap sort shifts.");
                                             }
-                                            gapCenters[pos] = keyG;
+                                            tempGapCenters[pos] = keyG;
                                         }
                                         int pickGaps = MathUtils.Min(4, gapsCount);
                                         for (int g = 0; g < pickGaps; g++)
                                         {
                                             if (candCount < 6)
                                             {
-                                                float gc = gapCenters[g];
+                                                float gc = tempGapCenters[g];
                                                 Float2 gapPt = encounterCenter + rightVec * gc;
                                                 if (ValidateDetourWaypoint(
                                                         nodes[nodeA].centroid,

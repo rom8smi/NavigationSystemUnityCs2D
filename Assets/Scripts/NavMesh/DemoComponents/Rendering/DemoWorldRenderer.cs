@@ -551,94 +551,66 @@ namespace Rts
                     float groupLineWidth = MathUtils.Max(0.55f, worldSpan * 0.0045f);
                     float groupWpSize = MathUtils.Max(1.25f, worldSpan * 0.010f);
 
-                    // Non-yielding group paths (cyan)
-                    meshBuilder.ClearBuffers();
-                    for (int g = 0; g < activeGroupsCount; g++)
+                    // Active group paths (cyan = non-yielding, orange = yielding, yellow = waypoints)
+                    for (int pass = 0; pass < 3; pass++)
                     {
-                        int nodeIdx = groupSolver.activeGroupIndices[g];
-                        if (nodeIdx >= 0 && nodeIdx < nodesCount)
+                        meshBuilder.ClearBuffers();
+                        for (int g = 0; g < activeGroupsCount; g++)
                         {
-                            HierarchicalGroupNode node = groupSolver.nodes[nodeIdx];
-                            if (node.hasValidPath && !node.isYielding)
+                            int nodeIdx = groupSolver.activeGroupIndices[g];
+                            if (nodeIdx >= 0 && nodeIdx < nodesCount)
                             {
-                                int wpC = node.activeWaypoints.Count;
-                                int wpS = node.currentActiveWaypoint;
-                                if (wpS >= 0 && wpS < wpC)
+                                HierarchicalGroupNode node = groupSolver.nodes[nodeIdx];
+                                bool includeNode =
+                                    node.hasValidPath &&
+                                    ((pass == 0 && !node.isYielding) ||
+                                     (pass == 1 && node.isYielding) ||
+                                     (pass == 2));
+                                if (includeNode)
                                 {
-                                    Vector3 prev = DemoCoordinateUtils.SimToWorld(node.centroid, 0.45f);
-                                    for (int w = wpS; w < wpC; w++)
+                                    int wpC = node.activeWaypoints.Count;
+                                    int wpS = node.currentActiveWaypoint;
+                                    if (wpS >= 0 && wpS < wpC)
                                     {
-                                        Vector3 cur = DemoCoordinateUtils.SimToWorld(node.activeWaypoints[w], 0.45f);
-                                        meshBuilder.AppendRibbonQuad(prev, cur, groupLineWidth);
-                                        prev = cur;
+                                        if (pass < 2)
+                                        {
+                                            Vector3 prev = DemoCoordinateUtils.SimToWorld(node.centroid, 0.45f);
+                                            for (int w = wpS; w < wpC; w++)
+                                            {
+                                                Vector3 cur = DemoCoordinateUtils.SimToWorld(node.activeWaypoints[w], 0.45f);
+                                                meshBuilder.AppendRibbonQuad(prev, cur, groupLineWidth);
+                                                prev = cur;
+                                            }
+                                        }
+                                        else
+                                        {
+                                            for (int w = wpS; w < wpC; w++)
+                                            {
+                                                meshBuilder.AppendSquareQuad(DemoCoordinateUtils.SimToWorld(node.activeWaypoints[w], 0.48f), groupWpSize);
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    if (meshBuilder.tempVertices.Count > 0)
-                    {
-                        meshBuilder.ApplyToMesh(groupPathLinesMesh);
-                        Graphics.DrawMesh(groupPathLinesMesh, Matrix4x4.identity, groupPathLinesMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
-                    }
-
-                    // Yielding group paths (orange)
-                    meshBuilder.ClearBuffers();
-                    for (int g = 0; g < activeGroupsCount; g++)
-                    {
-                        int nodeIdx = groupSolver.activeGroupIndices[g];
-                        if (nodeIdx >= 0 && nodeIdx < nodesCount)
+                        if (meshBuilder.tempVertices.Count > 0)
                         {
-                            HierarchicalGroupNode node = groupSolver.nodes[nodeIdx];
-                            if (node.hasValidPath && node.isYielding)
+                            if (pass == 0)
                             {
-                                int wpC = node.activeWaypoints.Count;
-                                int wpS = node.currentActiveWaypoint;
-                                if (wpS >= 0 && wpS < wpC)
-                                {
-                                    Vector3 prev = DemoCoordinateUtils.SimToWorld(node.centroid, 0.45f);
-                                    for (int w = wpS; w < wpC; w++)
-                                    {
-                                        Vector3 cur = DemoCoordinateUtils.SimToWorld(node.activeWaypoints[w], 0.45f);
-                                        meshBuilder.AppendRibbonQuad(prev, cur, groupLineWidth);
-                                        prev = cur;
-                                    }
-                                }
+                                meshBuilder.ApplyToMesh(groupPathLinesMesh);
+                                Graphics.DrawMesh(groupPathLinesMesh, Matrix4x4.identity, groupPathLinesMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
+                            }
+                            else if (pass == 1)
+                            {
+                                meshBuilder.ApplyToMesh(groupYieldPathLinesMesh);
+                                Graphics.DrawMesh(groupYieldPathLinesMesh, Matrix4x4.identity, groupYieldPathLinesMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
+                            }
+                            else
+                            {
+                                meshBuilder.ApplyToMesh(groupPathWaypointsMesh);
+                                Graphics.DrawMesh(groupPathWaypointsMesh, Matrix4x4.identity, groupPathWaypointsMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
                             }
                         }
-                    }
-                    if (meshBuilder.tempVertices.Count > 0)
-                    {
-                        meshBuilder.ApplyToMesh(groupYieldPathLinesMesh);
-                        Graphics.DrawMesh(groupYieldPathLinesMesh, Matrix4x4.identity, groupYieldPathLinesMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
-                    }
-
-                    // Group path waypoints (yellow)
-                    meshBuilder.ClearBuffers();
-                    for (int g = 0; g < activeGroupsCount; g++)
-                    {
-                        int nodeIdx = groupSolver.activeGroupIndices[g];
-                        if (nodeIdx >= 0 && nodeIdx < nodesCount)
-                        {
-                            HierarchicalGroupNode node = groupSolver.nodes[nodeIdx];
-                            if (node.hasValidPath)
-                            {
-                                int wpC = node.activeWaypoints.Count;
-                                int wpS = node.currentActiveWaypoint;
-                                if (wpS >= 0 && wpS < wpC)
-                                {
-                                    for (int w = wpS; w < wpC; w++)
-                                    {
-                                        meshBuilder.AppendSquareQuad(DemoCoordinateUtils.SimToWorld(node.activeWaypoints[w], 0.48f), groupWpSize);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (meshBuilder.tempVertices.Count > 0)
-                    {
-                        meshBuilder.ApplyToMesh(groupPathWaypointsMesh);
-                        Graphics.DrawMesh(groupPathWaypointsMesh, Matrix4x4.identity, groupPathWaypointsMaterial, 0, null, 0, null, ShadowCastingMode.Off, false);
                     }
                 }
             }

@@ -289,8 +289,7 @@ namespace Rts
             out float outRawLength)
         {
             outRawLength = 0.0f;
-            if (!scratchPathfinding.triangleEdgesMode ||
-                scratchPathfinding.nodesCount == 0 ||
+            if (scratchPathfinding.nodesCount == 0 ||
                 scratchPathfinding.nodeEdgeRefs.Count != navMesh.delaunator.trianglesLen)
             {
                 return false;
@@ -376,14 +375,28 @@ namespace Rts
 
             if (found)
             {
-                List<Float2> rawWaypoints = new List<Float2>();
-                List<int> rawIndices = new List<int>();
-                scratchPathfinding.RetracePath(rawWaypoints, rawIndices, startNode, targetNode);
-                int rawCount = rawWaypoints.Count;
                 float rawLen = 0.0f;
-                for (int k = 1; k < rawCount; k++)
+                int curNode = targetNode;
+                int totalNodes = scratchPathfinding.nodes.Count;
+                int maxSteps = totalNodes + 1;
+                int steps = 0;
+                Float2 prevPos = scratchPathfinding.nodePositions[curNode];
+                while (curNode != startNode)
                 {
-                    rawLen += (rawWaypoints[k] - rawWaypoints[k - 1]).Length();
+                    if (curNode < 0 || curNode >= totalNodes || steps >= maxSteps)
+                    {
+                        break;
+                    }
+                    steps++;
+                    int parentNode = scratchPathfinding.nodes[curNode].parent;
+                    if (parentNode < 0 || parentNode >= totalNodes)
+                    {
+                        break;
+                    }
+                    Float2 curPos = scratchPathfinding.nodePositions[parentNode];
+                    rawLen += (prevPos - curPos).Length();
+                    prevPos = curPos;
+                    curNode = parentNode;
                 }
                 outRawLength = rawLen;
             }

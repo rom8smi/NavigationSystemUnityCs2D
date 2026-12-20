@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace Rts
 {
@@ -9,7 +10,6 @@ namespace Rts
 
         public List<Float2> allPoints;
         public List<DelaunatorTriangle> allTriangles;
-        public List<AABB> allTriangleBounds;
         public List<Float2> allTriangleCentroids;
         public List<DelaunatorEdge> allEdges;
         public List<float> triangleCoords;
@@ -63,6 +63,8 @@ namespace Rts
         public List<int> hullHeP;
         public List<int> hullHeQ;
         public List<List<int>> vertexHullHalfedges;
+        public bool collectProfileTimings;
+        public NavMeshProfileTimings lastProfileTimings;
 
         public NavMesh()
         {
@@ -71,7 +73,6 @@ namespace Rts
 
             allPoints = new List<Float2>();
             allTriangles = new List<DelaunatorTriangle>();
-            allTriangleBounds = new List<AABB>();
             allTriangleCentroids = new List<Float2>();
             allEdges = new List<DelaunatorEdge>();
             triangleCoords = new List<float>();
@@ -127,6 +128,8 @@ namespace Rts
             hullHeP = new List<int>();
             hullHeQ = new List<int>();
             vertexHullHalfedges = new List<List<int>>();
+            collectProfileTimings = true;
+            lastProfileTimings = new NavMeshProfileTimings();
         }
 
         public void InvalidateStaticObstacleCache()
@@ -255,6 +258,28 @@ namespace Rts
         public void Create(List<Obstacle> obstacles, AABB bounds, string reason)
         {
             worldBounds = bounds;
+            if (collectProfileTimings)
+            {
+                lastProfileTimings.Clear();
+            }
+            Stopwatch stopwatch = null;
+            double ticksToMs = 0.0;
+            double tInitial = 0.0;
+            double tAddObstacles = 0.0;
+            double tDelaunator = 0.0;
+            double tConstrainautor = 0.0;
+            double tAllTriangleBounds = 0.0;
+            double tCalculateTriangleCentroids = 0.0;
+            double tCalculateEdgesAroundPointsMap = 0.0;
+            double tFindWalkableEdges = 0.0;
+            double tDone = 0.0;
+            if (collectProfileTimings)
+            {
+                stopwatch = Stopwatch.StartNew();
+                ticksToMs = 1000.0 / Stopwatch.Frequency;
+                tInitial = stopwatch.ElapsedTicks * ticksToMs;
+            }
+
             if (builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
             {
                 totalNumberOfWorldBoundCorners = 0;
@@ -281,50 +306,23 @@ namespace Rts
                 }
 
                 unwalkableComponentsCount = builtUnwalkableComponentsCount;
-                useHalfedgeHullStorage = true;
-                legacyDerivedArraysDirty = true;
-                int curInterCount = obstacleIntersections.Count;
-                if (curInterCount < unwalkableComponentsCount)
+                if (collectProfileTimings)
                 {
-                    if (obstacleIntersections.Capacity < unwalkableComponentsCount)
-                    {
-                        obstacleIntersections.Capacity = unwalkableComponentsCount;
-                    }
-                    for (int c = curInterCount; c < unwalkableComponentsCount; c++)
-                    {
-                        obstacleIntersections.Add(new List<int>());
-                    }
+                    tAddObstacles = stopwatch.ElapsedTicks * ticksToMs;
                 }
 
-                if (!tiledFixedPointBuilder.lastBuildWasIncremental)
-                {
-                    lastUpdateWasIncremental = false;
-                    for (int c = 0; c < unwalkableComponentsCount; c++)
-                    {
-                        obstacleIntersections[c].Clear();
-                    }
-                    RebuildHalfedgeHullStorageFull();
-                    int triCap = trianglesWalkability.Count;
-                    visitedTriangles.Resize(triCap);
-                    for (int i = 0; i < triCap; i++)
-                    {
-                        visitedTriangles[i] = false;
-                    }
-                    MarkFullBuildCompleted(true);
-                }
-                else
-                {
-                    lastUpdateWasIncremental = true;
-                    ApplyIncrementalTiledPostProcess();
-                    int triCap = trianglesWalkability.Count;
-                    if (visitedTriangles.Count < triCap)
-                    {
-                        visitedTriangles.Resize(triCap, false);
-                    }
-                    MarkIncrementalUpdateCompleted();
-                }
-
+                FinalizeTiledBuild();
                 builtObstaclesCount = obstacles.Count;
+
+                if (collectProfileTimings)
+                {
+                    tDone = stopwatch.ElapsedTicks * ticksToMs;
+                    lastProfileTimings.hasSample = true;
+                    lastProfileTimings.allPointsCount = GetActivePointsCount();
+                    lastProfileTimings.addObstaclesWithConstraintsMs = tAddObstacles - tInitial;
+                    lastProfileTimings.resolveObstacleHullEdgesMs = tDone - tAddObstacles;
+                    lastProfileTimings.totalMs = tDone - tInitial;
+                }
                 return;
             }
 
@@ -342,18 +340,42 @@ namespace Rts
                     allPoints,
                     lastConstraintEdges,
                     out totalNumberOfWorldBoundCorners);
+                if (collectProfileTimings)
+                {
+                    tAddObstacles = stopwatch.ElapsedTicks * ticksToMs;
+                }
 
                 delaunator.Create(allPoints);
                 delaunator.ClearTemporaryLists();
+                if (collectProfileTimings)
+                {
+                    tDelaunator = stopwatch.ElapsedTicks * ticksToMs;
+                }
 
                 constrainautor.Create(delaunator, lastConstraintEdges, reason);
+                if (collectProfileTimings)
+                {
+                    tConstrainautor = stopwatch.ElapsedTicks * ticksToMs;
+                }
 
                 delaunator.GetTriangles(allTriangles);
                 delaunator.GetEdges(allEdges);
 
-                CalculateTriangleBounds();
+                CalculateTriangleCoords();
+                if (collectProfileTimings)
+                {
+                    tAllTriangleBounds = stopwatch.ElapsedTicks * ticksToMs;
+                }
                 CalculateTriangleCentroidsArrayOnly();
+                if (collectProfileTimings)
+                {
+                    tCalculateTriangleCentroids = stopwatch.ElapsedTicks * ticksToMs;
+                }
                 CalculateEdgesAroundPointsMap();
+                if (collectProfileTimings)
+                {
+                    tCalculateEdgesAroundPointsMap = stopwatch.ElapsedTicks * ticksToMs;
+                }
 
                 unwalkableComponentsCount = fixedPointBuilder.ResolveWalkabilityAndComponents(
                     delaunator,
@@ -363,17 +385,27 @@ namespace Rts
                     edgesWalkability,
                     triangleWalkableRegionIds);
                 constrainautor.ClearTemporaryListsKeepConstrainedEdges();
+                if (collectProfileTimings)
+                {
+                    tFindWalkableEdges = stopwatch.ElapsedTicks * ticksToMs;
+                }
 
-                EnsureObstacleIntersectionsSize(unwalkableComponentsCount);
-
-                FindWalkableTriangles(obstacles);
-                ResolveObstacleHullEdgesForComponentCount(unwalkableComponentsCount);
-                CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-                CalculateSizeOfSmallestHullEdge();
-                CreateTriangulationSearch();
-                CreateVisitedTriangles();
-                builtObstaclesCount = obstacles.Count;
-                MarkFullBuildCompleted(true);
+                FinalizeNonTiledBuild(obstacles, true, true, true);
+                if (collectProfileTimings)
+                {
+                    tDone = stopwatch.ElapsedTicks * ticksToMs;
+                    lastProfileTimings.hasSample = true;
+                    lastProfileTimings.allPointsCount = GetActivePointsCount();
+                    lastProfileTimings.addObstaclesWithConstraintsMs = tAddObstacles - tInitial;
+                    lastProfileTimings.delaunatorMs = tDelaunator - tAddObstacles;
+                    lastProfileTimings.constrainautorMs = tConstrainautor - tDelaunator;
+                    lastProfileTimings.allTriangleBoundsMs = tAllTriangleBounds - tConstrainautor;
+                    lastProfileTimings.calculateTriangleCentroidsMs = tCalculateTriangleCentroids - tAllTriangleBounds;
+                    lastProfileTimings.calculateEdgesAroundPointsMapMs = tCalculateEdgesAroundPointsMap - tCalculateTriangleCentroids;
+                    lastProfileTimings.findWalkableEdgesMs = tFindWalkableEdges - tCalculateEdgesAroundPointsMap;
+                    lastProfileTimings.resolveObstacleHullEdgesMs = tDone - tFindWalkableEdges;
+                    lastProfileTimings.totalMs = tDone - tInitial;
+                }
                 return;
             }
 
@@ -391,20 +423,44 @@ namespace Rts
                 lastConstraintEdges,
                 obstacleIntersections,
                 out totalNumberOfWorldBoundCorners);
+            if (collectProfileTimings)
+            {
+                tAddObstacles = stopwatch.ElapsedTicks * ticksToMs;
+            }
 
             delaunator.Create(allPoints);
             delaunator.ClearTemporaryLists();
+            if (collectProfileTimings)
+            {
+                tDelaunator = stopwatch.ElapsedTicks * ticksToMs;
+            }
 
             constrainautor.Create(delaunator, lastConstraintEdges, reason);
             constrainautor.ClearTemporaryLists();
+            if (collectProfileTimings)
+            {
+                tConstrainautor = stopwatch.ElapsedTicks * ticksToMs;
+            }
 
             delaunator.GetTriangles(allTriangles);
             delaunator.GetEdges(allEdges);
 
-            CalculateTriangleBounds();
+            CalculateTriangleCoords();
+            if (collectProfileTimings)
+            {
+                tAllTriangleBounds = stopwatch.ElapsedTicks * ticksToMs;
+            }
 
             legacyBuilder.CalculateTriangleCentroids(delaunator, allPoints, allTriangles, allTriangleCentroids);
+            if (collectProfileTimings)
+            {
+                tCalculateTriangleCentroids = stopwatch.ElapsedTicks * ticksToMs;
+            }
             CalculateEdgesAroundPointsMap();
+            if (collectProfileTimings)
+            {
+                tCalculateEdgesAroundPointsMap = stopwatch.ElapsedTicks * ticksToMs;
+            }
             legacyBuilder.FindWalkableEdges(
                 obstacles,
                 worldBounds,
@@ -416,16 +472,96 @@ namespace Rts
                 totalNumberOfWorldBoundCorners,
                 trianglesWalkability,
                 edgesWalkability);
+            if (collectProfileTimings)
+            {
+                tFindWalkableEdges = stopwatch.ElapsedTicks * ticksToMs;
+            }
+            FinalizeNonTiledBuild(obstacles, true, true, false);
+            if (collectProfileTimings)
+            {
+                tDone = stopwatch.ElapsedTicks * ticksToMs;
+                lastProfileTimings.hasSample = true;
+                lastProfileTimings.allPointsCount = GetActivePointsCount();
+                lastProfileTimings.addObstaclesWithConstraintsMs = tAddObstacles - tInitial;
+                lastProfileTimings.delaunatorMs = tDelaunator - tAddObstacles;
+                lastProfileTimings.constrainautorMs = tConstrainautor - tDelaunator;
+                lastProfileTimings.allTriangleBoundsMs = tAllTriangleBounds - tConstrainautor;
+                lastProfileTimings.calculateTriangleCentroidsMs = tCalculateTriangleCentroids - tAllTriangleBounds;
+                lastProfileTimings.calculateEdgesAroundPointsMapMs = tCalculateEdgesAroundPointsMap - tCalculateTriangleCentroids;
+                lastProfileTimings.findWalkableEdgesMs = tFindWalkableEdges - tCalculateEdgesAroundPointsMap;
+                lastProfileTimings.resolveObstacleHullEdgesMs = tDone - tFindWalkableEdges;
+                lastProfileTimings.totalMs = tDone - tInitial;
+            }
+        }
+
+        public void FinalizeTiledBuild()
+        {
+            useHalfedgeHullStorage = true;
+            legacyDerivedArraysDirty = true;
+            int curInterCount = obstacleIntersections.Count;
+            if (curInterCount < unwalkableComponentsCount)
+            {
+                if (obstacleIntersections.Capacity < unwalkableComponentsCount)
+                {
+                    obstacleIntersections.Capacity = unwalkableComponentsCount;
+                }
+                for (int c = curInterCount; c < unwalkableComponentsCount; c++)
+                {
+                    obstacleIntersections.Add(new List<int>());
+                }
+            }
+
+            if (!tiledFixedPointBuilder.lastBuildWasIncremental)
+            {
+                lastUpdateWasIncremental = false;
+                for (int c = 0; c < unwalkableComponentsCount; c++)
+                {
+                    obstacleIntersections[c].Clear();
+                }
+                RebuildHalfedgeHullStorageFull();
+                int triCap = trianglesWalkability.Count;
+                visitedTriangles.Resize(triCap);
+                for (int i = 0; i < triCap; i++)
+                {
+                    visitedTriangles[i] = false;
+                }
+                MarkFullBuildCompleted(true);
+            }
+            else
+            {
+                lastUpdateWasIncremental = true;
+                ApplyIncrementalTiledPostProcess();
+                int triCap = trianglesWalkability.Count;
+                if (visitedTriangles.Count < triCap)
+                {
+                    visitedTriangles.Resize(triCap, false);
+                }
+                MarkIncrementalUpdateCompleted();
+            }
+        }
+
+        public void FinalizeNonTiledBuild(
+            List<Obstacle> obstacles,
+            bool buildSearchAndVisited,
+            bool resetAgentTriangleCache,
+            bool clearObstacleIntersections)
+        {
+            if (clearObstacleIntersections)
+            {
+                EnsureObstacleIntersectionsSize(unwalkableComponentsCount);
+            }
+
             FindWalkableTriangles(obstacles);
-
             ResolveObstacleHullEdgesForComponentCount(unwalkableComponentsCount);
-
             CalculateHullEdgeTriangulationEdgeToObstacleIndices();
             CalculateSizeOfSmallestHullEdge();
-            CreateTriangulationSearch();
-            CreateVisitedTriangles();
-            builtObstaclesCount = obstacles.Count;
-            MarkFullBuildCompleted(true);
+            if (buildSearchAndVisited)
+            {
+                CreateTriangulationSearch();
+                CreateVisitedTriangles();
+                builtObstaclesCount = obstacles.Count;
+            }
+            MarkFullBuildCompleted(resetAgentTriangleCache);
         }
 
         public void UpdateWalkabilityOnly(List<Obstacle> obstacles)
@@ -441,6 +577,22 @@ namespace Rts
             {
                 Create(obstacles, worldBounds, reason);
                 return;
+            }
+
+            if (collectProfileTimings)
+            {
+                lastProfileTimings.Clear();
+            }
+            Stopwatch stopwatch = null;
+            double ticksToMs = 0.0;
+            double tInitial = 0.0;
+            double tFindWalkableEdges = 0.0;
+            double tDone = 0.0;
+            if (collectProfileTimings)
+            {
+                stopwatch = Stopwatch.StartNew();
+                ticksToMs = 1000.0 / Stopwatch.Frequency;
+                tInitial = stopwatch.ElapsedTicks * ticksToMs;
             }
 
             if (builderMode == NavMeshBuilderMode.TILED_FIXED_POINT)
@@ -466,49 +618,21 @@ namespace Rts
                 }
 
                 unwalkableComponentsCount = builtUnwalkableComponentsCount;
-                useHalfedgeHullStorage = true;
-                legacyDerivedArraysDirty = true;
-                int curInterCount = obstacleIntersections.Count;
-                if (curInterCount < unwalkableComponentsCount)
+                if (collectProfileTimings)
                 {
-                    if (obstacleIntersections.Capacity < unwalkableComponentsCount)
-                    {
-                        obstacleIntersections.Capacity = unwalkableComponentsCount;
-                    }
-                    for (int c = curInterCount; c < unwalkableComponentsCount; c++)
-                    {
-                        obstacleIntersections.Add(new List<int>());
-                    }
+                    tFindWalkableEdges = stopwatch.ElapsedTicks * ticksToMs;
                 }
 
-                if (!tiledFixedPointBuilder.lastBuildWasIncremental)
+                FinalizeTiledBuild();
+                if (collectProfileTimings)
                 {
-                    lastUpdateWasIncremental = false;
-                    for (int c = 0; c < unwalkableComponentsCount; c++)
-                    {
-                        obstacleIntersections[c].Clear();
-                    }
-                    RebuildHalfedgeHullStorageFull();
-                    int triCap = trianglesWalkability.Count;
-                    visitedTriangles.Resize(triCap);
-                    for (int i = 0; i < triCap; i++)
-                    {
-                        visitedTriangles[i] = false;
-                    }
-                    MarkFullBuildCompleted(true);
+                    tDone = stopwatch.ElapsedTicks * ticksToMs;
+                    lastProfileTimings.hasSample = true;
+                    lastProfileTimings.allPointsCount = GetActivePointsCount();
+                    lastProfileTimings.findWalkableEdgesMs = tFindWalkableEdges - tInitial;
+                    lastProfileTimings.resolveObstacleHullEdgesMs = tDone - tFindWalkableEdges;
+                    lastProfileTimings.totalMs = tDone - tInitial;
                 }
-                else
-                {
-                    lastUpdateWasIncremental = true;
-                    ApplyIncrementalTiledPostProcess();
-                    int triCap = trianglesWalkability.Count;
-                    if (visitedTriangles.Count < triCap)
-                    {
-                        visitedTriangles.Resize(triCap, false);
-                    }
-                    MarkIncrementalUpdateCompleted();
-                }
-
                 return;
             }
 
@@ -522,34 +646,43 @@ namespace Rts
                     trianglesWalkability,
                     edgesWalkability,
                     triangleWalkableRegionIds);
+                if (collectProfileTimings)
+                {
+                    tFindWalkableEdges = stopwatch.ElapsedTicks * ticksToMs;
+                }
 
-                EnsureObstacleIntersectionsSize(unwalkableComponentsCount);
-
-                FindWalkableTriangles(obstacles);
-                ResolveObstacleHullEdgesForComponentCount(unwalkableComponentsCount);
-                CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-                CalculateSizeOfSmallestHullEdge();
-                MarkFullBuildCompleted(false);
-                return;
+                FinalizeNonTiledBuild(obstacles, false, false, true);
+            }
+            else
+            {
+                unwalkableComponentsCount = obstacles.Count;
+                legacyBuilder.FindWalkableEdges(
+                    obstacles,
+                    worldBounds,
+                    delaunator,
+                    allPoints,
+                    allTriangles,
+                    allEdges,
+                    allTriangleCentroids,
+                    totalNumberOfWorldBoundCorners,
+                    trianglesWalkability,
+                    edgesWalkability);
+                if (collectProfileTimings)
+                {
+                    tFindWalkableEdges = stopwatch.ElapsedTicks * ticksToMs;
+                }
+                FinalizeNonTiledBuild(obstacles, false, false, false);
             }
 
-            unwalkableComponentsCount = obstacles.Count;
-            legacyBuilder.FindWalkableEdges(
-                obstacles,
-                worldBounds,
-                delaunator,
-                allPoints,
-                allTriangles,
-                allEdges,
-                allTriangleCentroids,
-                totalNumberOfWorldBoundCorners,
-                trianglesWalkability,
-                edgesWalkability);
-            FindWalkableTriangles(obstacles);
-            ResolveObstacleHullEdgesForComponentCount(unwalkableComponentsCount);
-            CalculateHullEdgeTriangulationEdgeToObstacleIndices();
-            CalculateSizeOfSmallestHullEdge();
-            MarkFullBuildCompleted(false);
+            if (collectProfileTimings)
+            {
+                tDone = stopwatch.ElapsedTicks * ticksToMs;
+                lastProfileTimings.hasSample = true;
+                lastProfileTimings.allPointsCount = GetActivePointsCount();
+                lastProfileTimings.findWalkableEdgesMs = tFindWalkableEdges - tInitial;
+                lastProfileTimings.resolveObstacleHullEdgesMs = tDone - tFindWalkableEdges;
+                lastProfileTimings.totalMs = tDone - tInitial;
+            }
         }
 
         public void AddObstaclesWithConstraints(
@@ -637,10 +770,9 @@ namespace Rts
             }
         }
 
-        public void CalculateTriangleBounds()
+        public void CalculateTriangleCoords()
         {
             int allTrianglesCount = allTriangles.Count;
-            allTriangleBounds.Resize(allTrianglesCount);
             triangleCoords.Resize(allTrianglesCount * 6);
 
             for (int i = 0; i < allTrianglesCount; i++)
@@ -657,24 +789,6 @@ namespace Rts
                 triangleCoords[coordBase + 3] = p1.y;
                 triangleCoords[coordBase + 4] = p2.x;
                 triangleCoords[coordBase + 5] = p2.y;
-
-                float minX = MathUtils.Min(p0.x, p1.x);
-                minX = MathUtils.Min(minX, p2.x);
-                float maxX = MathUtils.Max(p0.x, p1.x);
-                maxX = MathUtils.Max(maxX, p2.x);
-
-                float minY = MathUtils.Min(p0.y, p1.y);
-                minY = MathUtils.Min(minY, p2.y);
-                float maxY = MathUtils.Max(p0.y, p1.y);
-                maxY = MathUtils.Max(maxY, p2.y);
-
-                allTriangleBounds[i] = new AABB
-                {
-                    minX = minX,
-                    maxX = maxX,
-                    minY = minY,
-                    maxY = maxY
-                };
             }
         }
 

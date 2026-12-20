@@ -93,7 +93,7 @@ namespace Rts
                 halfedges[i] = -1;
             }
 
-            hashSize = (int)Math.Ceiling(Math.Sqrt(n));
+            hashSize = MathUtils.Ceil(MathUtils.Sqrt((double)n));
 
             hullPrev.Resize(n);
             hullNext.Resize(n);
@@ -156,12 +156,14 @@ namespace Rts
             // find the point closest to the seed
             for (int i = 0; i < n; i++)
             {
-                if (i == i0) continue;
-                double d = Dist(i0x, i0y, coords[2 * i], coords[2 * i + 1]);
-                if (d < minDist && d > 0)
+                if (i != i0)
                 {
-                    i1 = i;
-                    minDist = d;
+                    double d = Dist(i0x, i0y, coords[2 * i], coords[2 * i + 1]);
+                    if (d < minDist && d > 0)
+                    {
+                        i1 = i;
+                        minDist = d;
+                    }
                 }
             }
 
@@ -173,12 +175,14 @@ namespace Rts
             // find the third point which forms the smallest circumcircle with the first two
             for (int i = 0; i < n; i++)
             {
-                if (i == i0 || i == i1) continue;
-                double r = Circumradius(i0x, i0y, i1x, i1y, coords[2 * i], coords[2 * i + 1]);
-                if (r < minRadius)
+                if (i != i0 && i != i1)
                 {
-                    i2 = i;
-                    minRadius = r;
+                    double r = Circumradius(i0x, i0y, i1x, i1y, coords[2 * i], coords[2 * i + 1]);
+                    if (r < minRadius)
+                    {
+                        i2 = i;
+                        minRadius = r;
+                    }
                 }
             }
             double i2x = coords[2 * i2];
@@ -248,124 +252,126 @@ namespace Rts
                 double y = coords[2 * i + 1];
 
                 // skip near-duplicate points
-                if (k > 0 && Math.Abs(x - xp) <= EPSILON && Math.Abs(y - yp) <= EPSILON) continue;
-                xp = x;
-                yp = y;
-
-                // skip seed triangle points
-                if (i == i0 || i == i1 || i == i2)
+                bool isDuplicatePoint = (k > 0 && MathUtils.Abs(x - xp) <= EPSILON && MathUtils.Abs(y - yp) <= EPSILON);
+                if (!isDuplicatePoint)
                 {
-                    continue;
-                }
+                    xp = x;
+                    yp = y;
 
-                // find a visible edge on the convex hull using edge hash
-                int start = 0;
-                for (int j = 0; j < hashSize; j++)
-                {
-                    int key = HashKey(x, y);
-                    start = hullHash[(key + j) % hashSize];
-                    if (start != -1 && start != hullNext[start]) break;
-                }
-
-                start = hullPrev[start];
-                int e = start;
-                int q = hullNext[e];
-
-                int hullSteps = 0;
-                int maxHullSteps = n + 1;
-
-                while (!Orient(x, y, coords[2 * e], coords[2 * e + 1], coords[2 * q], coords[2 * q + 1]))
-                {
-                    if (hullSteps >= maxHullSteps)
+                    // skip seed triangle points
+                    if (i != i0 && i != i1 && i != i2)
                     {
-                        Debug.Log("Delaunator hull search loop limit reached");
-                        e = int.MaxValue;
-                        break;
-                    }
-                    hullSteps++;
-                    e = q;
-                    if (e == start)
-                    {
-                        e = int.MaxValue;
-                        break;
-                    }
-
-                    q = hullNext[e];
-                }
-
-                if (e == int.MaxValue) continue; // likely a near-duplicate point; skip it
-
-                // add the first triangle from the point
-                int t = AddTriangle(e, i, hullNext[e], -1, -1, hullTri[e]);
-
-                // recursively flip triangles from the point until they satisfy the Delaunay condition
-                hullTri[i] = Legalize(t + 2);
-                hullTri[e] = t; // keep track of boundary triangles on the hull
-                hullSize++;
-
-                // walk forward through the hull, adding more triangles and flipping recursively
-                int next = hullNext[e];
-                q = hullNext[next];
-                int forwardSteps = 0;
-                int maxForwardSteps = n + 1;
-
-                while (Orient(x, y, coords[2 * next], coords[2 * next + 1], coords[2 * q], coords[2 * q + 1]))
-                {
-                    if (forwardSteps >= maxForwardSteps || q == next)
-                    {
-                        if (forwardSteps >= maxForwardSteps)
+                        // find a visible edge on the convex hull using edge hash
+                        int start = 0;
+                        for (int j = 0; j < hashSize; j++)
                         {
-                            Debug.Log("Delaunator forward hull walk loop limit reached");
+                            int key = HashKey(x, y);
+                            start = hullHash[(key + j) % hashSize];
+                            if (start != -1 && start != hullNext[start]) break;
                         }
-                        break;
-                    }
-                    forwardSteps++;
-                    t = AddTriangle(next, i, q, hullTri[i], -1, hullTri[next]);
-                    hullTri[i] = Legalize(t + 2);
-                    hullNext[next] = next; // mark as removed
-                    hullSize--;
-                    next = q;
 
-                    q = hullNext[next];
-                }
+                        start = hullPrev[start];
+                        int e = start;
+                        int q = hullNext[e];
 
-                // walk backward from the other side, adding more triangles and flipping
-                if (e == start)
-                {
-                    q = hullPrev[e];
-                    int backwardSteps = 0;
-                    int maxBackwardSteps = n + 1;
+                        int hullSteps = 0;
+                        int maxHullSteps = n + 1;
 
-                    while (Orient(x, y, coords[2 * q], coords[2 * q + 1], coords[2 * e], coords[2 * e + 1]))
-                    {
-                        if (backwardSteps >= maxBackwardSteps || q == e)
+                        while (!Orient(x, y, coords[2 * e], coords[2 * e + 1], coords[2 * q], coords[2 * q + 1]))
                         {
-                            if (backwardSteps >= maxBackwardSteps)
+                            if (hullSteps >= maxHullSteps)
                             {
-                                Debug.Log("Delaunator backward hull walk loop limit reached");
+                                Debug.Log("Delaunator hull search loop limit reached");
+                                e = int.MaxValue;
+                                break;
                             }
-                            break;
-                        }
-                        backwardSteps++;
-                        t = AddTriangle(q, i, e, -1, hullTri[e], hullTri[q]);
-                        Legalize(t + 2);
-                        hullTri[q] = t;
-                        hullNext[e] = e; // mark as removed
-                        hullSize--;
-                        e = q;
+                            hullSteps++;
+                            e = q;
+                            if (e == start)
+                            {
+                                e = int.MaxValue;
+                                break;
+                            }
 
-                        q = hullPrev[e];
+                            q = hullNext[e];
+                        }
+
+                        if (e != int.MaxValue)
+                        {
+                            // add the first triangle from the point
+                            int t = AddTriangle(e, i, hullNext[e], -1, -1, hullTri[e]);
+
+                            // recursively flip triangles from the point until they satisfy the Delaunay condition
+                            hullTri[i] = Legalize(t + 2);
+                            hullTri[e] = t; // keep track of boundary triangles on the hull
+                            hullSize++;
+
+                            // walk forward through the hull, adding more triangles and flipping recursively
+                            int next = hullNext[e];
+                            q = hullNext[next];
+                            int forwardSteps = 0;
+                            int maxForwardSteps = n + 1;
+
+                            while (Orient(x, y, coords[2 * next], coords[2 * next + 1], coords[2 * q], coords[2 * q + 1]))
+                            {
+                                if (forwardSteps >= maxForwardSteps || q == next)
+                                {
+                                    if (forwardSteps >= maxForwardSteps)
+                                    {
+                                        Debug.Log("Delaunator forward hull walk loop limit reached");
+                                    }
+                                    break;
+                                }
+                                forwardSteps++;
+                                t = AddTriangle(next, i, q, hullTri[i], -1, hullTri[next]);
+                                hullTri[i] = Legalize(t + 2);
+                                hullNext[next] = next; // mark as removed
+                                hullSize--;
+                                next = q;
+
+                                q = hullNext[next];
+                            }
+
+                            // walk backward from the other side, adding more triangles and flipping
+                            if (e == start)
+                            {
+                                q = hullPrev[e];
+                                int backwardSteps = 0;
+                                int maxBackwardSteps = n + 1;
+
+                                while (Orient(x, y, coords[2 * q], coords[2 * q + 1], coords[2 * e], coords[2 * e + 1]))
+                                {
+                                    if (backwardSteps >= maxBackwardSteps || q == e)
+                                    {
+                                        if (backwardSteps >= maxBackwardSteps)
+                                        {
+                                            Debug.Log("Delaunator backward hull walk loop limit reached");
+                                        }
+                                        break;
+                                    }
+                                    backwardSteps++;
+                                    t = AddTriangle(q, i, e, -1, hullTri[e], hullTri[q]);
+                                    Legalize(t + 2);
+                                    hullTri[q] = t;
+                                    hullNext[e] = e; // mark as removed
+                                    hullSize--;
+                                    e = q;
+
+                                    q = hullPrev[e];
+                                }
+                            }
+
+                            // update the hull indices
+                            hullStart = hullPrev[i] = e;
+                            hullNext[e] = hullPrev[next] = i;
+                            hullNext[i] = next;
+
+                            // save the two new edges in the hash table
+                            hullHash[HashKey(x, y)] = i;
+                            hullHash[HashKey(coords[2 * e], coords[2 * e + 1])] = e;
+                        }
                     }
                 }
-
-                // update the hull indices
-                hullStart = hullPrev[i] = e;
-                hullNext[e] = hullPrev[next] = i;
-                hullNext[i] = next;
-
-                // save the two new edges in the hash table
-                hullHash[HashKey(x, y)] = i;
-                hullHash[HashKey(coords[2 * e], coords[2 * e + 1])] = e;
             }
         }
 
@@ -423,69 +429,70 @@ namespace Rts
                 { // convex hull edge
                     if (i == 0) break;
                     a = EDGE_STACK[--i];
-                    continue;
-                }
-
-                int b0 = b - b % 3;
-                int al = a0 + (a + 1) % 3;
-                int bl = b0 + (b + 2) % 3;
-
-                int p0 = triangles[ar];
-                int pr = triangles[a];
-                int pl = triangles[al];
-                int p1 = triangles[bl];
-
-                bool illegal = InCircle(
-                    coords[2 * p0], coords[2 * p0 + 1],
-                    coords[2 * pr], coords[2 * pr + 1],
-                    coords[2 * pl], coords[2 * pl + 1],
-                    coords[2 * p1], coords[2 * p1 + 1]);
-
-                if (illegal)
-                {
-                    triangles[a] = p1;
-                    triangles[b] = p0;
-
-                    int hbl = halfedges[bl];
-
-                    // edge swapped on the other side of the hull (rare); fix the halfedge reference
-                    if (hbl == -1)
-                    {
-                        int e = hullStart;
-                        int hullFixSteps = 0;
-                        int maxHullFixSteps = hullPrev.Count + 1;
-                        do
-                        {
-                            if (hullFixSteps >= maxHullFixSteps)
-                            {
-                                Debug.Log("Delaunator Legalize hull fix loop limit reached");
-                                break;
-                            }
-                            hullFixSteps++;
-                            if (hullTri[e] == bl)
-                            {
-                                hullTri[e] = a;
-                                break;
-                            }
-                            e = hullPrev[e];
-                        } while (e != hullStart);
-                    }
-                    Link(a, hbl);
-                    Link(b, halfedges[ar]);
-                    Link(ar, bl);
-
-                    int br = b0 + (b + 1) % 3;
-
-                    // don't worry about hitting the cap: it can only happen on extremely degenerate input
-                    if (i < EDGE_STACK.Count)
-                    {
-                        EDGE_STACK[i++] = br;
-                    }
                 }
                 else
                 {
-                    if (i == 0) break;
-                    a = EDGE_STACK[--i];
+                    int b0 = b - b % 3;
+                    int al = a0 + (a + 1) % 3;
+                    int bl = b0 + (b + 2) % 3;
+
+                    int p0 = triangles[ar];
+                    int pr = triangles[a];
+                    int pl = triangles[al];
+                    int p1 = triangles[bl];
+
+                    bool illegal = InCircle(
+                        coords[2 * p0], coords[2 * p0 + 1],
+                        coords[2 * pr], coords[2 * pr + 1],
+                        coords[2 * pl], coords[2 * pl + 1],
+                        coords[2 * p1], coords[2 * p1 + 1]);
+
+                    if (illegal)
+                    {
+                        triangles[a] = p1;
+                        triangles[b] = p0;
+
+                        int hbl = halfedges[bl];
+
+                        // edge swapped on the other side of the hull (rare); fix the halfedge reference
+                        if (hbl == -1)
+                        {
+                            int e = hullStart;
+                            int hullFixSteps = 0;
+                            int maxHullFixSteps = hullPrev.Count + 1;
+                            do
+                            {
+                                if (hullFixSteps >= maxHullFixSteps)
+                                {
+                                    Debug.Log("Delaunator Legalize hull fix loop limit reached");
+                                    break;
+                                }
+                                hullFixSteps++;
+                                if (hullTri[e] == bl)
+                                {
+                                    hullTri[e] = a;
+                                    break;
+                                }
+                                e = hullPrev[e];
+                            } while (e != hullStart);
+                        }
+                        Link(a, hbl);
+                        Link(b, halfedges[ar]);
+                        Link(ar, bl);
+
+                        int br = b0 + (b + 1) % 3;
+
+                        // don't worry about hitting the cap: it can only happen on extremely degenerate input
+                        if (i < EDGE_STACK.Count)
+                        {
+                            EDGE_STACK[i++] = br;
+                        }
+                    }
+                    else
+                    {
+                        if (i == 0) break;
+                        a = EDGE_STACK[--i];
+                    }
                 }
             }
 
@@ -539,7 +546,7 @@ namespace Rts
 
         static double PseudoAngle(double dx, double dy)
         {
-            double p = dx / (Math.Abs(dx) + Math.Abs(dy));
+            double p = dx / (MathUtils.Abs(dx) + MathUtils.Abs(dy));
             return (dy > 0 ? 3 - p : 1 + p) / 4; // [0..1]
         }
 
@@ -635,54 +642,9 @@ namespace Rts
             }
         }
 
-        /// <summary>
-        /// Returns the three point indices of a given triangle id.
-        /// </summary>
-        public List<int> PointsOfTriangle(int t)
-        {
-            List<int> pointsOfTriangle = new List<int>();
-            pointsOfTriangle.Resize(3);
-
-            for (int i = 0; i < 3; i++)
-            {
-                int edge = 3 * t + i;
-                pointsOfTriangle[i] = triangles[edge];
-            }
-
-            return pointsOfTriangle;
-        }
-
-        /// <summary>
-        /// Returns the triangle ids adjacent to the given triangle id.
-        /// Will return up to three values.
-        /// </summary>
-        public List<int> TrianglesAdjacentToTriangle(int t)
-        {
-            List<int> adjacentTriangles = new List<int>();
-
-            for (int i = 0; i < 3; i++)
-            {
-                int e = 3 * t + i;
-                int opposite = halfedges[e];
-                if (opposite >= 0)
-                {
-                    adjacentTriangles.Add(TriangleOfEdge(opposite));
-                }
-            }
-            return adjacentTriangles;
-        }
-
         public static int NextHalfedge(int e)
         {
             return (e % 3 == 2) ? e - 2 : e + 1;
-        }
-
-        /// <summary>
-        /// Returns the three half-edges of a given triangle id.
-        /// </summary>
-        public static List<int> EdgesOfTriangle(int t)
-        {
-            return new List<int> { 3 * t, 3 * t + 1, 3 * t + 2 };
         }
 
         /// <summary>

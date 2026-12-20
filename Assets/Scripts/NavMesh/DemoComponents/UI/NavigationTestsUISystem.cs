@@ -17,8 +17,8 @@ namespace Rts
         public const int BUTTON_STEP_ONCE = -19;
         public const int BUTTON_RESET_SCENE = -20;
 
-        public readonly GameSpeedSliderUI gameSpeedSlider = new GameSpeedSliderUI();
-        public readonly SceneScaleSliderUI sceneScaleSlider = new SceneScaleSliderUI();
+        public readonly SteppedMultiplierSliderUI gameSpeedSlider = new SteppedMultiplierSliderUI("GameSpeedSliderPanel", "SpeedLabel", "SpeedSlider", "Speed: ");
+        public readonly SteppedMultiplierSliderUI sceneScaleSlider = new SteppedMultiplierSliderUI("SceneScaleSliderPanel", "ScaleLabel", "ScaleSlider", "Scale: ");
 
         readonly List<GameObject> buttonObjects = new List<GameObject>();
         readonly List<RectTransform> buttonRectTransforms = new List<RectTransform>();

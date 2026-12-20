@@ -7,6 +7,5 @@ namespace Rts
         public int numberToSpawn;
         public float obstacleSize;
         public Float2 chainDirection;
-        public bool isVisible;
     }
 }

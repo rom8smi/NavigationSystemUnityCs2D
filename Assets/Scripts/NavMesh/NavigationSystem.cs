@@ -318,6 +318,7 @@ namespace Rts
             agentsMover.hierarchicalGroupCrowdSolver.OnAgentsRemoved();
             agentsMover.hierarchicalCrowdSolver.OnAgentsRemoved();
             agentsMover.pbdCrowdSolver.OnAgentsRemoved();
+            agentsMover.dampedCrowdSolver.OnAgentsRemoved();
             agentsMover.forceWalkableCheckNextStep = true;
         }
 
@@ -326,6 +327,7 @@ namespace Rts
             agentsMover.hierarchicalGroupCrowdSolver.OnAgentsRemoved(newIndices);
             agentsMover.hierarchicalCrowdSolver.OnAgentsRemoved(newIndices);
             agentsMover.pbdCrowdSolver.OnAgentsRemoved(newIndices);
+            agentsMover.dampedCrowdSolver.OnAgentsRemoved(newIndices);
         }
 
         public bool HasPath(int agentIndex)
@@ -454,6 +456,8 @@ namespace Rts
             obstacles.Clear();
             unextendedObstacles.Clear();
             agentsMover.forceWalkableCheckNextStep = true;
+            agentsMover.dampedCrowdSolver.Reset();
+            agentsMover.pbdCrowdSolver.Reset();
             agentsMover.hierarchicalCrowdSolver.Reset();
             agentsMover.hierarchicalGroupCrowdSolver.Reset();
         }

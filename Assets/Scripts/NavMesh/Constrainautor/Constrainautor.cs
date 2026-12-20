@@ -221,50 +221,51 @@ namespace Rts
                         }
                         edg = rescan;
                         rescan = -1;
-                        continue;
+                    }
+                    else
+                    {
+                        if (IntersectSegments(segP1, segP2, del.triangles[top], del.triangles[adj], del))
+                        {
+                            edg = top;
+                        }
+                        else if (IntersectSegments(segP1, segP2, del.triangles[rgt], del.triangles[top], del))
+                        {
+                            edg = rgt;
+                        }
+                        else if (rescan == edg)
+                        {
+                            // Debug.Log("Infinite loop: no further intersect after non-convex");
+                            return;
+                        }
+                    }
+                }
+                else
+                {
+                    FlipDiagonal(edg, del);
+
+                    if (IntersectSegments(segP1, segP2, del.triangles[bot], del.triangles[top], del))
+                    {
+                        if (rescan == -1)
+                        {
+                            rescan = bot;
+                        }
+                        if (rescan == bot)
+                        {
+                            // Debug.Log("Infinite loop: flipped diagonal still intersects");
+                            return;
+                        }
                     }
 
-                    if (IntersectSegments(segP1, segP2, del.triangles[top], del.triangles[adj], del))
+                    if (del.triangles[top] == segP2)
                     {
-                        edg = top;
+                        conEdge = top;
+                        edg = rescan;
+                        rescan = -1;
                     }
                     else if (IntersectSegments(segP1, segP2, del.triangles[rgt], del.triangles[top], del))
                     {
                         edg = rgt;
                     }
-                    else if (rescan == edg)
-                    {
-                        // Debug.Log("Infinite loop: no further intersect after non-convex");
-                        return;
-                    }
-
-                    continue;
-                }
-
-                FlipDiagonal(edg, del);
-
-                if (IntersectSegments(segP1, segP2, del.triangles[bot], del.triangles[top], del))
-                {
-                    if (rescan == -1)
-                    {
-                        rescan = bot;
-                    }
-                    if (rescan == bot)
-                    {
-                        // Debug.Log("Infinite loop: flipped diagonal still intersects");
-                        return;
-                    }
-                }
-
-                if (del.triangles[top] == segP2)
-                {
-                    conEdge = top;
-                    edg = rescan;
-                    rescan = -1;
-                }
-                else if (IntersectSegments(segP1, segP2, del.triangles[rgt], del.triangles[top], del))
-                {
-                    edg = rgt;
                 }
             }
 
@@ -317,7 +318,8 @@ namespace Rts
                     {
                         Debug.Log("Constrainautor dirty edge loopMax " + dirtyEdgeLoopMax.ToString());
                         dirtyEdges.Clear();
-                        for (int i = 0; i < dirtyEdgeQueued.Count; i++)
+                        int dirtyEdgeQueuedCount = dirtyEdgeQueued.Count;
+                        for (int i = 0; i < dirtyEdgeQueuedCount; i++)
                         {
                             dirtyEdgeQueued[i] = false;
                         }
@@ -329,24 +331,20 @@ namespace Rts
                     dirtyEdges.RemoveAt(dirtyEdgeIndex);
                     dirtyEdgeQueued[edg] = false;
 
-                    if (consd.Has(edg))
+                    if (!consd.Has(edg))
                     {
-                        continue;
-                    }
-
-                    flips.Remove(edg);
-                    Debug.IndexAssert(edg, del.halfedges.Count, "bbb19");
-                    int adj = del.halfedges[edg];
-                    if (adj == -1)
-                    {
-                        continue;
-                    }
-
-                    flips.Remove(adj);
-                    if (!IsDelaunay(edg, del))
-                    {
-                        FlipDiagonal(edg, del);
-                        flipped++;
+                        flips.Remove(edg);
+                        Debug.IndexAssert(edg, del.halfedges.Count, "bbb19");
+                        int adj = del.halfedges[edg];
+                        if (adj != -1)
+                        {
+                            flips.Remove(adj);
+                            if (!IsDelaunay(edg, del))
+                            {
+                                FlipDiagonal(edg, del);
+                                flipped++;
+                            }
+                        }
                     }
                 }
             } while (deep && flipped > 0 && dirtyEdges.Count > 0);

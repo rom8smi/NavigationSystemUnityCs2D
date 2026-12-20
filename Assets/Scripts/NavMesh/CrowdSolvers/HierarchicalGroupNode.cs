@@ -6,7 +6,6 @@ namespace Rts
     {
         public int level;
         public int persistentId;
-        public int parentNodeIndex;
         public int childStart;
         public int childCount;
         public int agentStart;

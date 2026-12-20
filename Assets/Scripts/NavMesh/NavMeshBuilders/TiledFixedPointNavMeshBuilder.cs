@@ -27,7 +27,6 @@ namespace Rts
 
         public List<NavMeshTile> tiles;
 
-        List<AABB> obsAabbs;
         List<ulong> obsGeomHashes;
         List<byte> obsWalkStates;
         List<byte> obsIsIncluded;
@@ -37,8 +36,6 @@ namespace Rts
         List<int> obsTileMaxY;
 
         List<int> tileObsCounts;
-        List<int> tileObsStarts;
-        List<int> tileObsIndices;
         List<Obstacle> tempTileObstacles;
         List<ulong> tempTileHashes;
         List<byte> tempTileWalkStates;
@@ -46,7 +43,6 @@ namespace Rts
         List<long> globalVertexFixedX;
         List<long> globalVertexFixedY;
         List<int> borderVertexHashTable;
-        List<int> tileVertexMap;
         List<int> tileTriangleBases;
         List<int> tileUnwalkableBases;
         List<int> tileWalkableBases;
@@ -83,10 +79,7 @@ namespace Rts
         List<int> cachedStaticTileOffsets;
         List<int> cachedStaticTileIndices;
 
-        List<int> tileOriginalTriangleCounts;
         List<int> splitNextTriangle;
-        List<int> stitchedBorderHeA;
-        List<int> stitchedBorderHeB;
 
         List<int> tempDynamicTileCounts;
         List<int> tempDynamicTileOffsets;
@@ -145,24 +138,9 @@ namespace Rts
         List<NavMeshTileBorderEdge> tempBorderEntriesA;
         List<NavMeshTileBorderEdge> tempBorderEntriesB;
         List<NavMeshTileSeam> tempOldSeams;
-        List<int> tempTileSideSeamIdx;
-        List<int> tempSavedSeamHeA;
-        List<int> tempSavedSeamHeB;
-        List<byte> tempSeamTouched;
-        List<byte> tempBorderEntrySide;
-        List<int> tempBorderEntryLocalIndex;
-        List<int> tempOldMappedU;
-        List<int> tempOldMappedW;
-        List<int> tempActiveSeamHeA;
-        List<int> tempActiveSeamHeB;
-        List<int> tempTouchedTiles;
 
         bool streamingShiftPending;
         bool streamingScaleChanged;
-        int streamingOldCols;
-        int streamingOldRows;
-        int streamingOldOriginX;
-        int streamingOldOriginY;
         double slottedAnchorOriginX;
         double slottedAnchorOriginY;
         int slottedAnchorWorldTileX;
@@ -214,7 +192,6 @@ namespace Rts
 
             tiles = new List<NavMeshTile>();
 
-            obsAabbs = new List<AABB>();
             obsGeomHashes = new List<ulong>();
             obsWalkStates = new List<byte>();
             obsIsIncluded = new List<byte>();
@@ -224,8 +201,6 @@ namespace Rts
             obsTileMaxY = new List<int>();
 
             tileObsCounts = new List<int>();
-            tileObsStarts = new List<int>();
-            tileObsIndices = new List<int>();
             tempTileObstacles = new List<Obstacle>();
             tempTileHashes = new List<ulong>();
             tempTileWalkStates = new List<byte>();
@@ -233,7 +208,6 @@ namespace Rts
             globalVertexFixedX = new List<long>();
             globalVertexFixedY = new List<long>();
             borderVertexHashTable = new List<int>();
-            tileVertexMap = new List<int>();
             tileTriangleBases = new List<int>();
             tileUnwalkableBases = new List<int>();
             tileWalkableBases = new List<int>();
@@ -270,10 +244,7 @@ namespace Rts
             cachedStaticTileOffsets = new List<int>();
             cachedStaticTileIndices = new List<int>();
 
-            tileOriginalTriangleCounts = new List<int>();
             splitNextTriangle = new List<int>();
-            stitchedBorderHeA = new List<int>();
-            stitchedBorderHeB = new List<int>();
 
             tempDynamicTileCounts = new List<int>();
             tempDynamicTileOffsets = new List<int>();
@@ -332,24 +303,9 @@ namespace Rts
             tempBorderEntriesA = new List<NavMeshTileBorderEdge>();
             tempBorderEntriesB = new List<NavMeshTileBorderEdge>();
             tempOldSeams = new List<NavMeshTileSeam>();
-            tempTileSideSeamIdx = new List<int>();
-            tempSavedSeamHeA = new List<int>();
-            tempSavedSeamHeB = new List<int>();
-            tempSeamTouched = new List<byte>();
-            tempBorderEntrySide = new List<byte>();
-            tempBorderEntryLocalIndex = new List<int>();
-            tempOldMappedU = new List<int>();
-            tempOldMappedW = new List<int>();
-            tempActiveSeamHeA = new List<int>();
-            tempActiveSeamHeB = new List<int>();
-            tempTouchedTiles = new List<int>();
 
             streamingShiftPending = false;
             streamingScaleChanged = false;
-            streamingOldCols = 0;
-            streamingOldRows = 0;
-            streamingOldOriginX = 0;
-            streamingOldOriginY = 0;
             slottedAnchorOriginX = 0.0;
             slottedAnchorOriginY = 0.0;
             slottedAnchorWorldTileX = 0;
@@ -630,266 +586,86 @@ namespace Rts
             }
         }
 
-        public int FindOrInsertBorderVertex(
-            long gfx,
-            long gfy,
-            List<Float2> outPoints)
+        public void ComputeTileRangeForBounds(
+            float minX,
+            float maxX,
+            float minY,
+            float maxY,
+            float originXWorld,
+            float originYWorld,
+            float invTileW,
+            float invTileH,
+            float overlapEps,
+            out int outTx0,
+            out int outTx1,
+            out int outTy0,
+            out int outTy1)
         {
-            int tableSize = borderVertexHashTable.Count;
-            int tableMask = tableSize - 1;
-            int slot = (int)(FixedPointGridNavMeshBuilder.HashVertexKey(gfx, gfy) & (ulong)tableMask);
-            int probeSteps = 0;
+            int tx0 = FixedPointGridNavMeshBuilder.ClampInt(
+                MathUtils.Floor((minX - overlapEps - originXWorld) * invTileW),
+                0,
+                tileCols - 1);
+            int tx1 = FixedPointGridNavMeshBuilder.ClampInt(
+                MathUtils.Floor((maxX + overlapEps - originXWorld) * invTileW),
+                0,
+                tileCols - 1);
+            int ty0 = FixedPointGridNavMeshBuilder.ClampInt(
+                MathUtils.Floor((minY - overlapEps - originYWorld) * invTileH),
+                0,
+                tileRows - 1);
+            int ty1 = FixedPointGridNavMeshBuilder.ClampInt(
+                MathUtils.Floor((maxY + overlapEps - originYWorld) * invTileH),
+                0,
+                tileRows - 1);
 
-            while (probeSteps < tableSize)
+            int maxTileXSteps = tileCols + 4;
+            int stepsX0 = 0;
+            while (tx0 > 0 && minX - overlapEps < tileXWorld[tx0] && stepsX0 < maxTileXSteps)
             {
-                int existing = borderVertexHashTable[slot];
-                if (existing == -1)
-                {
-                    int newIndex = outPoints.Count;
-                    globalVertexFixedX.Add(gfx);
-                    globalVertexFixedY.Add(gfy);
-                    float wx = (float)(originX + (double)gfx * inverseCoordinateScale);
-                    float wy = (float)(originY + (double)gfy * inverseCoordinateScale);
-                    outPoints.Add(new Float2(wx, wy));
-                    borderVertexHashTable[slot] = newIndex;
-                    return newIndex;
-                }
-                if (globalVertexFixedX[existing] == gfx && globalVertexFixedY[existing] == gfy)
-                {
-                    return existing;
-                }
-                slot = (slot + 1) & tableMask;
-                probeSteps++;
+                tx0--;
+                stepsX0++;
+            }
+            if (stepsX0 >= maxTileXSteps)
+            {
+                Debug.Log("TiledFixedPointNavMeshBuilder ComputeTileRangeForBounds tx0 step limit reached");
+            }
+            int stepsX1 = 0;
+            while (tx1 + 1 < tileCols && maxX + overlapEps > tileXWorld[tx1 + 1] && stepsX1 < maxTileXSteps)
+            {
+                tx1++;
+                stepsX1++;
+            }
+            if (stepsX1 >= maxTileXSteps)
+            {
+                Debug.Log("TiledFixedPointNavMeshBuilder ComputeTileRangeForBounds tx1 step limit reached");
             }
 
-            Debug.Log("TiledFixedPointNavMeshBuilder border vertex hash table probe limit reached");
-            int fallbackIndex = outPoints.Count;
-            globalVertexFixedX.Add(gfx);
-            globalVertexFixedY.Add(gfy);
-            float fallbackWx = (float)(originX + (double)gfx * inverseCoordinateScale);
-            float fallbackWy = (float)(originY + (double)gfy * inverseCoordinateScale);
-            outPoints.Add(new Float2(fallbackWx, fallbackWy));
-            return fallbackIndex;
-        }
-
-        public void SplitBorderTriangleAtVertex(
-            int borderHe,
-            int vSplit,
-            Delaunator outDelaunator,
-            List<int> outTrianglesWalkability,
-            List<int> outTriangleWalkableRegionIds,
-            out int outHeUVsplit,
-            out int outHeVsplitW)
-        {
-            int t = borderHe / 3;
-            int e0 = borderHe;
-            int e1 = (e0 % 3 == 2) ? (e0 - 2) : (e0 + 1);
-            int e2 = (e0 % 3 == 0) ? (e0 + 2) : (e0 - 1);
-
-            int w = outDelaunator.triangles[e1];
-            int r = outDelaunator.triangles[e2];
-            int opp1 = outDelaunator.halfedges[e1];
-
-            int baseNew = outDelaunator.triangles.Count;
-            outDelaunator.triangles.Add(vSplit);
-            outDelaunator.triangles.Add(w);
-            outDelaunator.triangles.Add(r);
-            outDelaunator.halfedges.Add(-1);
-            outDelaunator.halfedges.Add(opp1);
-            outDelaunator.halfedges.Add(e1);
-            heToBorderEntry.Add(-1);
-            heToBorderEntry.Add(-1);
-            heToBorderEntry.Add(-1);
-
-            int n0 = baseNew;
-            int n1 = baseNew + 1;
-            int n2 = baseNew + 2;
-
-            outDelaunator.triangles[e1] = vSplit;
-            outDelaunator.halfedges[e0] = -1;
-            outDelaunator.halfedges[e1] = n2;
-
-            if (opp1 >= 0)
+            int maxTileYSteps = tileRows + 4;
+            int stepsY0 = 0;
+            while (ty0 > 0 && minY - overlapEps < tileYWorld[ty0] && stepsY0 < maxTileYSteps)
             {
-                outDelaunator.halfedges[opp1] = n1;
+                ty0--;
+                stepsY0++;
+            }
+            if (stepsY0 >= maxTileYSteps)
+            {
+                Debug.Log("TiledFixedPointNavMeshBuilder ComputeTileRangeForBounds ty0 step limit reached");
+            }
+            int stepsY1 = 0;
+            while (ty1 + 1 < tileRows && maxY + overlapEps > tileYWorld[ty1 + 1] && stepsY1 < maxTileYSteps)
+            {
+                ty1++;
+                stepsY1++;
+            }
+            if (stepsY1 >= maxTileYSteps)
+            {
+                Debug.Log("TiledFixedPointNavMeshBuilder ComputeTileRangeForBounds ty1 step limit reached");
             }
 
-            int oldE1Entry = heToBorderEntry[e1];
-            if (oldE1Entry != -1)
-            {
-                NavMeshTileBorderEdge updatedEntry = stitchBorderEntries[oldE1Entry];
-                updatedEntry.halfedge = n1;
-                stitchBorderEntries[oldE1Entry] = updatedEntry;
-                heToBorderEntry[n1] = oldE1Entry;
-                heToBorderEntry[e1] = -1;
-            }
-
-            int newTri = baseNew / 3;
-            if (splitNextTriangle.Count <= newTri)
-            {
-                splitNextTriangle.Resize(newTri + 1, -1);
-            }
-            splitNextTriangle[newTri] = splitNextTriangle[t];
-            splitNextTriangle[t] = newTri;
-
-            outTrianglesWalkability.Add(outTrianglesWalkability[t]);
-            outTriangleWalkableRegionIds.Add(outTriangleWalkableRegionIds[t]);
-            outDelaunator.trianglesLen = outDelaunator.triangles.Count;
-
-            outHeUVsplit = e0;
-            outHeVsplitW = n0;
-        }
-
-        public void StitchSharedBorder(
-            int aStart,
-            int aCount,
-            int bStart,
-            int bCount,
-            Delaunator outDelaunator,
-            List<ConstraintEdge> outConstraintEdges,
-            List<int> outTrianglesWalkability,
-            List<int> outTriangleWalkableRegionIds)
-        {
-            if (aCount == 0 || bCount == 0)
-            {
-                return;
-            }
-
-            int ia = 0;
-            int ib = 0;
-            int maxSteps = (aCount + bCount) * 4 + 64;
-            int steps = 0;
-
-            while (ia < aCount && ib < bCount)
-            {
-                if (steps >= maxSteps)
-                {
-                    Debug.Log("TiledFixedPointNavMeshBuilder StitchSharedBorder step limit reached");
-                    break;
-                }
-                steps++;
-
-                int entryA = aStart + ia;
-                int entryB = bStart + ib;
-                NavMeshTileBorderEdge ea = stitchBorderEntries[entryA];
-                NavMeshTileBorderEdge eb = stitchBorderEntries[entryB];
-
-                if (ea.highCoord == eb.highCoord)
-                {
-                    int heA = ea.halfedge;
-                    int heB = eb.halfedge;
-                    int pa = outDelaunator.triangles[heA];
-                    int qa = outDelaunator.triangles[Delaunator.NextHalfedge(heA)];
-                    int pb = outDelaunator.triangles[heB];
-                    int qb = outDelaunator.triangles[Delaunator.NextHalfedge(heB)];
-
-                    if (pa == qb && qa == pb)
-                    {
-                        outDelaunator.halfedges[heA] = heB;
-                        outDelaunator.halfedges[heB] = heA;
-                        stitchedBorderHeA.Add(heA);
-                        stitchedBorderHeB.Add(heB);
-                        outConstraintEdges.Add(new ConstraintEdge
-                        {
-                            p = pa,
-                            q = qa
-                        });
-                    }
-                    else
-                    {
-                        Debug.Log("TiledFixedPointNavMeshBuilder border vertex mismatch during exact stitch");
-                    }
-
-                    heToBorderEntry[heA] = -1;
-                    heToBorderEntry[heB] = -1;
-                    ia++;
-                    ib++;
-                }
-                else if (ea.highCoord < eb.highCoord)
-                {
-                    int heA = ea.halfedge;
-                    int heB = eb.halfedge;
-                    int pa = outDelaunator.triangles[heA];
-                    int qa = outDelaunator.triangles[Delaunator.NextHalfedge(heA)];
-                    int vSplit = ea.startIsLow != 0 ? qa : pa;
-
-                    int outFirst;
-                    int outSecond;
-                    SplitBorderTriangleAtVertex(
-                        heB,
-                        vSplit,
-                        outDelaunator,
-                        outTrianglesWalkability,
-                        outTriangleWalkableRegionIds,
-                        out outFirst,
-                        out outSecond);
-
-                    int heBMatch = eb.startIsLow != 0 ? outFirst : outSecond;
-                    int heBRem = eb.startIsLow != 0 ? outSecond : outFirst;
-
-                    outDelaunator.halfedges[heA] = heBMatch;
-                    outDelaunator.halfedges[heBMatch] = heA;
-                    stitchedBorderHeA.Add(heA);
-                    stitchedBorderHeB.Add(heBMatch);
-                    outConstraintEdges.Add(new ConstraintEdge
-                    {
-                        p = pa,
-                        q = qa
-                    });
-
-                    heToBorderEntry[heA] = -1;
-                    heToBorderEntry[heBMatch] = -1;
-                    NavMeshTileBorderEdge updatedB = stitchBorderEntries[entryB];
-                    updatedB.halfedge = heBRem;
-                    updatedB.lowCoord = ea.highCoord;
-                    stitchBorderEntries[entryB] = updatedB;
-                    heToBorderEntry[heBRem] = entryB;
-
-                    ia++;
-                }
-                else
-                {
-                    int heA = ea.halfedge;
-                    int heB = eb.halfedge;
-                    int pb = outDelaunator.triangles[heB];
-                    int qb = outDelaunator.triangles[Delaunator.NextHalfedge(heB)];
-                    int vSplit = eb.startIsLow != 0 ? qb : pb;
-
-                    int outFirst;
-                    int outSecond;
-                    SplitBorderTriangleAtVertex(
-                        heA,
-                        vSplit,
-                        outDelaunator,
-                        outTrianglesWalkability,
-                        outTriangleWalkableRegionIds,
-                        out outFirst,
-                        out outSecond);
-
-                    int heAMatch = ea.startIsLow != 0 ? outFirst : outSecond;
-                    int heARem = ea.startIsLow != 0 ? outSecond : outFirst;
-
-                    outDelaunator.halfedges[heAMatch] = heB;
-                    outDelaunator.halfedges[heB] = heAMatch;
-                    stitchedBorderHeA.Add(heAMatch);
-                    stitchedBorderHeB.Add(heB);
-                    outConstraintEdges.Add(new ConstraintEdge
-                    {
-                        p = pb,
-                        q = qb
-                    });
-
-                    heToBorderEntry[heB] = -1;
-                    heToBorderEntry[heAMatch] = -1;
-                    NavMeshTileBorderEdge updatedA = stitchBorderEntries[entryA];
-                    updatedA.halfedge = heARem;
-                    updatedA.lowCoord = eb.highCoord;
-                    stitchBorderEntries[entryA] = updatedA;
-                    heToBorderEntry[heARem] = entryA;
-
-                    ib++;
-                }
-            }
+            outTx0 = tx0;
+            outTx1 = tx1;
+            outTy0 = ty0;
+            outTy1 = ty1;
         }
 
         public void ConfigureStreamingTileGrid(
@@ -1073,10 +849,6 @@ namespace Rts
                 bool trackShift = canReuse && oldScale == coordinateScale && slottedMeshValid;
                 streamingShiftPending = trackShift;
                 streamingScaleChanged = (oldScale != coordinateScale);
-                streamingOldCols = oldCols;
-                streamingOldRows = oldRows;
-                streamingOldOriginX = oldOriginX;
-                streamingOldOriginY = oldOriginY;
                 streamingOldToNewTile.Clear();
                 streamingOldTileReused.Clear();
                 if (trackShift)
@@ -1357,7 +1129,6 @@ namespace Rts
                 hasStaticTileCache = false;
             }
 
-            obsAabbs.Resize(obstaclesCount);
             obsGeomHashes.Resize(obstaclesCount);
             obsWalkStates.Resize(obstaclesCount);
             obsIsIncluded.Resize(obstaclesCount);
@@ -1543,7 +1314,6 @@ namespace Rts
                     }
                     else
                     {
-                        obsAabbs[i] = ob;
                         obsGeomHashes[i] = ComputeObstacleGeometryHash(obstacles[i]);
                         obsWalkStates[i] = obstacles[i].isWalkabilityEnabled ? (byte)1 : (byte)0;
 
@@ -1920,653 +1690,6 @@ namespace Rts
             }
         }
 
-        public void AssembleAndStitch(
-            Delaunator outDelaunator,
-            List<Float2> outPoints,
-            List<ConstraintEdge> outConstraintEdges,
-            List<int> outTrianglesWalkability,
-            List<bool> outEdgesWalkability,
-            List<int> outTriangleWalkableRegionIds,
-            out int outUnwalkableComponentsCount)
-        {
-            int totalTiles = tiles.Count;
-            int totalBorderVertices = 0;
-            int totalPointsEstimate = 0;
-            int totalTrianglesEstimate = 0;
-            int totalUnwalkableComponents = 0;
-            int totalWalkableRegions = 0;
-            int totalBorderEntriesEstimate = 0;
-
-            tileTriangleBases.Resize(totalTiles);
-            tileOriginalTriangleCounts.Resize(totalTiles);
-            tileUnwalkableBases.Resize(totalTiles);
-            tileWalkableBases.Resize(totalTiles);
-
-            for (int t = 0; t < totalTiles; t++)
-            {
-                int ptsCount = tiles[t].points.Count;
-                totalPointsEstimate += ptsCount;
-                long fw = tiles[t].fixedWidth;
-                long fh = tiles[t].fixedHeight;
-                for (int v = 0; v < ptsCount; v++)
-                {
-                    long lx = tiles[t].fixedX[v];
-                    long ly = tiles[t].fixedY[v];
-                    if (lx == 0 || lx == fw || ly == 0 || ly == fh)
-                    {
-                        totalBorderVertices++;
-                    }
-                }
-
-                tileTriangleBases[t] = totalTrianglesEstimate;
-                int tileOrigTris = tiles[t].delaunator.trianglesLen / 3;
-                tileOriginalTriangleCounts[t] = tileOrigTris;
-                totalTrianglesEstimate += tileOrigTris;
-
-                tileUnwalkableBases[t] = totalUnwalkableComponents;
-                totalUnwalkableComponents += tiles[t].unwalkableComponentsCount;
-
-                tileWalkableBases[t] = totalWalkableRegions;
-                totalWalkableRegions += tiles[t].walkableRegionsCount;
-
-                totalBorderEntriesEstimate +=
-                    tiles[t].borderLeft.Count +
-                    tiles[t].borderRight.Count +
-                    tiles[t].borderBottom.Count +
-                    tiles[t].borderTop.Count;
-            }
-
-            const int maxTableSize = 1 << 23;
-            int borderTableSize = 64;
-            int targetBorderTable = totalBorderVertices > (maxTableSize / 2) ? maxTableSize : (totalBorderVertices * 2 + 16);
-            int tableSteps = 0;
-            while (borderTableSize < targetBorderTable && borderTableSize < maxTableSize && tableSteps < 32)
-            {
-                borderTableSize = borderTableSize * 2;
-                tableSteps++;
-            }
-            if (tableSteps >= 32)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder border hash table step limit reached");
-            }
-
-            borderVertexHashTable.Resize(borderTableSize);
-            for (int h = 0; h < borderTableSize; h++)
-            {
-                borderVertexHashTable[h] = -1;
-            }
-
-            outPoints.Clear();
-            if (outPoints.Capacity < totalPointsEstimate)
-            {
-                outPoints.Capacity = totalPointsEstimate;
-            }
-            globalVertexFixedX.Clear();
-            if (globalVertexFixedX.Capacity < totalPointsEstimate)
-            {
-                globalVertexFixedX.Capacity = totalPointsEstimate;
-            }
-            globalVertexFixedY.Clear();
-            if (globalVertexFixedY.Capacity < totalPointsEstimate)
-            {
-                globalVertexFixedY.Capacity = totalPointsEstimate;
-            }
-
-            outDelaunator.triangles.Clear();
-            if (outDelaunator.triangles.Capacity < totalTrianglesEstimate * 3 + 64)
-            {
-                outDelaunator.triangles.Capacity = totalTrianglesEstimate * 3 + 64;
-            }
-            outDelaunator.halfedges.Clear();
-            if (outDelaunator.halfedges.Capacity < totalTrianglesEstimate * 3 + 64)
-            {
-                outDelaunator.halfedges.Capacity = totalTrianglesEstimate * 3 + 64;
-            }
-            outTrianglesWalkability.Clear();
-            if (outTrianglesWalkability.Capacity < totalTrianglesEstimate + 32)
-            {
-                outTrianglesWalkability.Capacity = totalTrianglesEstimate + 32;
-            }
-            outTriangleWalkableRegionIds.Clear();
-            if (outTriangleWalkableRegionIds.Capacity < totalTrianglesEstimate + 32)
-            {
-                outTriangleWalkableRegionIds.Capacity = totalTrianglesEstimate + 32;
-            }
-            outConstraintEdges.Clear();
-            if (outConstraintEdges.Capacity < totalTrianglesEstimate * 2)
-            {
-                outConstraintEdges.Capacity = totalTrianglesEstimate * 2;
-            }
-
-            stitchBorderEntries.Clear();
-            if (stitchBorderEntries.Capacity < totalBorderEntriesEstimate)
-            {
-                stitchBorderEntries.Capacity = totalBorderEntriesEstimate;
-            }
-            tileLeftEntryStarts.Resize(totalTiles);
-            tileLeftEntryCounts.Resize(totalTiles);
-            tileRightEntryStarts.Resize(totalTiles);
-            tileRightEntryCounts.Resize(totalTiles);
-            tileBottomEntryStarts.Resize(totalTiles);
-            tileBottomEntryCounts.Resize(totalTiles);
-            tileTopEntryStarts.Resize(totalTiles);
-            tileTopEntryCounts.Resize(totalTiles);
-
-            for (int t = 0; t < totalTiles; t++)
-            {
-                int ptsCount = tiles[t].points.Count;
-                tileVertexMap.Resize(ptsCount);
-                long ox = tiles[t].fixedOriginX;
-                long oy = tiles[t].fixedOriginY;
-                long fw = tiles[t].fixedWidth;
-                long fh = tiles[t].fixedHeight;
-
-                for (int v = 0; v < ptsCount; v++)
-                {
-                    long lx = tiles[t].fixedX[v];
-                    long ly = tiles[t].fixedY[v];
-                    long gfx = ox + lx;
-                    long gfy = oy + ly;
-                    if (lx > 0 && lx < fw && ly > 0 && ly < fh)
-                    {
-                        int newV = outPoints.Count;
-                        globalVertexFixedX.Add(gfx);
-                        globalVertexFixedY.Add(gfy);
-                        float wx = (float)(originX + (double)gfx * inverseCoordinateScale);
-                        float wy = (float)(originY + (double)gfy * inverseCoordinateScale);
-                        outPoints.Add(new Float2(wx, wy));
-                        tileVertexMap[v] = newV;
-                    }
-                    else
-                    {
-                        tileVertexMap[v] = FindOrInsertBorderVertex(gfx, gfy, outPoints);
-                    }
-                }
-
-                int heBase = tileTriangleBases[t] * 3;
-                int tileHeCount = tiles[t].delaunator.trianglesLen;
-                for (int e = 0; e < tileHeCount; e++)
-                {
-                    outDelaunator.triangles.Add(tileVertexMap[tiles[t].delaunator.triangles[e]]);
-                    int localOpp = tiles[t].delaunator.halfedges[e];
-                    outDelaunator.halfedges.Add(localOpp >= 0 ? (heBase + localOpp) : -1);
-                }
-
-                int tileTriCount = tileHeCount / 3;
-                int uBase = tileUnwalkableBases[t];
-                int wBase = tileWalkableBases[t];
-                for (int tri = 0; tri < tileTriCount; tri++)
-                {
-                    int localWalk = tiles[t].trianglesWalkability[tri];
-                    outTrianglesWalkability.Add(localWalk >= 0 ? (uBase + localWalk) : -1);
-                    int localReg = tiles[t].triangleWalkableRegionIds[tri];
-                    outTriangleWalkableRegionIds.Add(localReg >= 0 ? (wBase + localReg) : -1);
-                }
-
-                int cEdgesCount = tiles[t].constraintEdges.Count;
-                for (int ce = 0; ce < cEdgesCount; ce++)
-                {
-                    int lp = tiles[t].constraintEdges[ce].p;
-                    int lq = tiles[t].constraintEdges[ce].q;
-                    long lpx = tiles[t].fixedX[lp];
-                    long lpy = tiles[t].fixedY[lp];
-                    long lqx = tiles[t].fixedX[lq];
-                    long lqy = tiles[t].fixedY[lq];
-
-                    bool onSameTileBorder =
-                        (lpx == 0 && lqx == 0) ||
-                        (lpx == fw && lqx == fw) ||
-                        (lpy == 0 && lqy == 0) ||
-                        (lpy == fh && lqy == fh);
-                    if (!onSameTileBorder)
-                    {
-                        outConstraintEdges.Add(new ConstraintEdge
-                        {
-                            p = tileVertexMap[lp],
-                            q = tileVertexMap[lq]
-                        });
-                    }
-                }
-
-                int leftStart = stitchBorderEntries.Count;
-                int leftCount = tiles[t].borderLeft.Count;
-                tileLeftEntryStarts[t] = leftStart;
-                tileLeftEntryCounts[t] = leftCount;
-                for (int b = 0; b < leftCount; b++)
-                {
-                    NavMeshTileBorderEdge entry = tiles[t].borderLeft[b];
-                    entry.halfedge += heBase;
-                    stitchBorderEntries.Add(entry);
-                }
-
-                int rightStart = stitchBorderEntries.Count;
-                int rightCount = tiles[t].borderRight.Count;
-                tileRightEntryStarts[t] = rightStart;
-                tileRightEntryCounts[t] = rightCount;
-                for (int b = 0; b < rightCount; b++)
-                {
-                    NavMeshTileBorderEdge entry = tiles[t].borderRight[b];
-                    entry.halfedge += heBase;
-                    stitchBorderEntries.Add(entry);
-                }
-
-                int bottomStart = stitchBorderEntries.Count;
-                int bottomCount = tiles[t].borderBottom.Count;
-                tileBottomEntryStarts[t] = bottomStart;
-                tileBottomEntryCounts[t] = bottomCount;
-                for (int b = 0; b < bottomCount; b++)
-                {
-                    NavMeshTileBorderEdge entry = tiles[t].borderBottom[b];
-                    entry.halfedge += heBase;
-                    stitchBorderEntries.Add(entry);
-                }
-
-                int topStart = stitchBorderEntries.Count;
-                int topCount = tiles[t].borderTop.Count;
-                tileTopEntryStarts[t] = topStart;
-                tileTopEntryCounts[t] = topCount;
-                for (int b = 0; b < topCount; b++)
-                {
-                    NavMeshTileBorderEdge entry = tiles[t].borderTop[b];
-                    entry.halfedge += heBase;
-                    stitchBorderEntries.Add(entry);
-                }
-            }
-
-            int initialHeCount = outDelaunator.triangles.Count;
-            int initialTriCount = initialHeCount / 3;
-            splitNextTriangle.Resize(initialTriCount);
-            for (int tri = 0; tri < initialTriCount; tri++)
-            {
-                splitNextTriangle[tri] = -1;
-            }
-            stitchedBorderHeA.Clear();
-            stitchedBorderHeB.Clear();
-
-            outDelaunator.trianglesLen = initialHeCount;
-            heToBorderEntry.Resize(initialHeCount);
-            for (int e = 0; e < initialHeCount; e++)
-            {
-                heToBorderEntry[e] = -1;
-            }
-
-            int borderEntriesCount = stitchBorderEntries.Count;
-            for (int b = 0; b < borderEntriesCount; b++)
-            {
-                heToBorderEntry[stitchBorderEntries[b].halfedge] = b;
-            }
-
-            for (int ty = 0; ty < tileRows; ty++)
-            {
-                for (int tx = 0; tx + 1 < tileCols; tx++)
-                {
-                    int ta = ty * tileCols + tx;
-                    int tb = ta + 1;
-                    StitchSharedBorder(
-                        tileRightEntryStarts[ta],
-                        tileRightEntryCounts[ta],
-                        tileLeftEntryStarts[tb],
-                        tileLeftEntryCounts[tb],
-                        outDelaunator,
-                        outConstraintEdges,
-                        outTrianglesWalkability,
-                        outTriangleWalkableRegionIds);
-                }
-            }
-
-            for (int ty = 0; ty + 1 < tileRows; ty++)
-            {
-                for (int tx = 0; tx < tileCols; tx++)
-                {
-                    int ta = ty * tileCols + tx;
-                    int tb = (ty + 1) * tileCols + tx;
-                    StitchSharedBorder(
-                        tileTopEntryStarts[ta],
-                        tileTopEntryCounts[ta],
-                        tileBottomEntryStarts[tb],
-                        tileBottomEntryCounts[tb],
-                        outDelaunator,
-                        outConstraintEdges,
-                        outTrianglesWalkability,
-                        outTriangleWalkableRegionIds);
-                }
-            }
-
-            for (int ty = 0; ty < tileRows; ty++)
-            {
-                int leftTile = ty * tileCols;
-                int leftS = tileLeftEntryStarts[leftTile];
-                int leftN = tileLeftEntryCounts[leftTile];
-                for (int b = 0; b < leftN; b++)
-                {
-                    int he = stitchBorderEntries[leftS + b].halfedge;
-                    outConstraintEdges.Add(new ConstraintEdge
-                    {
-                        p = outDelaunator.triangles[he],
-                        q = outDelaunator.triangles[Delaunator.NextHalfedge(he)]
-                    });
-                }
-
-                int rightTile = ty * tileCols + (tileCols - 1);
-                int rightS = tileRightEntryStarts[rightTile];
-                int rightN = tileRightEntryCounts[rightTile];
-                for (int b = 0; b < rightN; b++)
-                {
-                    int he = stitchBorderEntries[rightS + b].halfedge;
-                    outConstraintEdges.Add(new ConstraintEdge
-                    {
-                        p = outDelaunator.triangles[he],
-                        q = outDelaunator.triangles[Delaunator.NextHalfedge(he)]
-                    });
-                }
-            }
-
-            for (int tx = 0; tx < tileCols; tx++)
-            {
-                int bottomTile = tx;
-                int bottomS = tileBottomEntryStarts[bottomTile];
-                int bottomN = tileBottomEntryCounts[bottomTile];
-                for (int b = 0; b < bottomN; b++)
-                {
-                    int he = stitchBorderEntries[bottomS + b].halfedge;
-                    outConstraintEdges.Add(new ConstraintEdge
-                    {
-                        p = outDelaunator.triangles[he],
-                        q = outDelaunator.triangles[Delaunator.NextHalfedge(he)]
-                    });
-                }
-
-                int topTile = (tileRows - 1) * tileCols + tx;
-                int topS = tileTopEntryStarts[topTile];
-                int topN = tileTopEntryCounts[topTile];
-                for (int b = 0; b < topN; b++)
-                {
-                    int he = stitchBorderEntries[topS + b].halfedge;
-                    outConstraintEdges.Add(new ConstraintEdge
-                    {
-                        p = outDelaunator.triangles[he],
-                        q = outDelaunator.triangles[Delaunator.NextHalfedge(he)]
-                    });
-                }
-            }
-
-            ufUnwalkableParent.Resize(totalUnwalkableComponents);
-            for (int i = 0; i < totalUnwalkableComponents; i++)
-            {
-                ufUnwalkableParent[i] = i;
-            }
-
-            ufWalkableParent.Resize(totalWalkableRegions);
-            for (int i = 0; i < totalWalkableRegions; i++)
-            {
-                ufWalkableParent[i] = i;
-            }
-
-            int finalHeCount = outDelaunator.triangles.Count;
-            outDelaunator.trianglesLen = finalHeCount;
-            outEdgesWalkability.Resize(finalHeCount);
-
-            for (int e = 0; e < finalHeCount; e++)
-            {
-                int opp = outDelaunator.halfedges[e];
-                int ta = e / 3;
-                int wa = outTrianglesWalkability[ta];
-
-                if (opp >= 0)
-                {
-                    int tb = opp / 3;
-                    int wb = outTrianglesWalkability[tb];
-                    outEdgesWalkability[e] = !(wa >= 0 && wb >= 0);
-
-                    if (e < opp)
-                    {
-                        if (wa >= 0 && wb >= 0)
-                        {
-                            UnionSets(ufUnwalkableParent, wa, wb);
-                        }
-                        else if (wa == -1 && wb == -1)
-                        {
-                            int ra = outTriangleWalkableRegionIds[ta];
-                            int rb = outTriangleWalkableRegionIds[tb];
-                            if (ra >= 0 && rb >= 0)
-                            {
-                                UnionSets(ufWalkableParent, ra, rb);
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    outEdgesWalkability[e] = (wa == -1);
-                }
-            }
-
-            unwalkableRemap.Resize(totalUnwalkableComponents);
-            for (int i = 0; i < totalUnwalkableComponents; i++)
-            {
-                unwalkableRemap[i] = -1;
-            }
-
-            walkableRemap.Resize(totalWalkableRegions);
-            for (int i = 0; i < totalWalkableRegions; i++)
-            {
-                walkableRemap[i] = -1;
-            }
-
-            int globalUnwalkableCount = 0;
-            int globalWalkableCount = 0;
-            int finalTriCount = finalHeCount / 3;
-
-            for (int t = 0; t < finalTriCount; t++)
-            {
-                int wa = outTrianglesWalkability[t];
-                if (wa >= 0)
-                {
-                    int root = FindRoot(ufUnwalkableParent, wa);
-                    int mapped = unwalkableRemap[root];
-                    if (mapped == -1)
-                    {
-                        mapped = globalUnwalkableCount;
-                        unwalkableRemap[root] = mapped;
-                        globalUnwalkableCount++;
-                    }
-                    outTrianglesWalkability[t] = mapped;
-                }
-                else
-                {
-                    int ra = outTriangleWalkableRegionIds[t];
-                    if (ra >= 0)
-                    {
-                        int root = FindRoot(ufWalkableParent, ra);
-                        int mapped = walkableRemap[root];
-                        if (mapped == -1)
-                        {
-                            mapped = globalWalkableCount;
-                            walkableRemap[root] = mapped;
-                            globalWalkableCount++;
-                        }
-                        outTriangleWalkableRegionIds[t] = mapped;
-                    }
-                }
-            }
-
-            outUnwalkableComponentsCount = globalUnwalkableCount;
-
-            int finalPointsCount = outPoints.Count;
-            outDelaunator.coords.Resize(finalPointsCount * 2);
-            for (int i = 0; i < finalPointsCount; i++)
-            {
-                outDelaunator.coords[2 * i] = (double)outPoints[i].x;
-                outDelaunator.coords[2 * i + 1] = (double)outPoints[i].y;
-            }
-        }
-
-        public void UpdateWalkabilityInPlace(
-            Delaunator outDelaunator,
-            List<int> outTrianglesWalkability,
-            List<bool> outEdgesWalkability,
-            List<int> outTriangleWalkableRegionIds,
-            out int outUnwalkableComponentsCount)
-        {
-            int totalTiles = tiles.Count;
-            int finalHeCount = outDelaunator.trianglesLen;
-            int finalTriCount = finalHeCount / 3;
-            if (totalTiles == 0 || finalTriCount == 0)
-            {
-                outUnwalkableComponentsCount = 0;
-                return;
-            }
-
-            tileUnwalkableBases.Resize(totalTiles);
-            tileWalkableBases.Resize(totalTiles);
-            int totalUnwalkableComponents = 0;
-            int totalWalkableRegions = 0;
-            for (int t = 0; t < totalTiles; t++)
-            {
-                tileUnwalkableBases[t] = totalUnwalkableComponents;
-                totalUnwalkableComponents += tiles[t].unwalkableComponentsCount;
-                tileWalkableBases[t] = totalWalkableRegions;
-                totalWalkableRegions += tiles[t].walkableRegionsCount;
-            }
-
-            int splitSize = splitNextTriangle.Count;
-            int maxChainSteps = finalTriCount + 4;
-            for (int t = 0; t < totalTiles; t++)
-            {
-                int triBase = tileTriangleBases[t];
-                int origTris = tileOriginalTriangleCounts[t];
-                int uBase = tileUnwalkableBases[t];
-                int wBase = tileWalkableBases[t];
-
-                for (int localTri = 0; localTri < origTris; localTri++)
-                {
-                    int localWalk = tiles[t].trianglesWalkability[localTri];
-                    int localReg = tiles[t].triangleWalkableRegionIds[localTri];
-                    int globalWalk = localWalk >= 0 ? (uBase + localWalk) : -1;
-                    int globalReg = localReg >= 0 ? (wBase + localReg) : -1;
-
-                    int cur = triBase + localTri;
-                    int chainSteps = 0;
-                    while (cur >= 0 && cur < finalTriCount && chainSteps < maxChainSteps)
-                    {
-                        outTrianglesWalkability[cur] = globalWalk;
-                        outTriangleWalkableRegionIds[cur] = globalReg;
-                        cur = cur < splitSize ? splitNextTriangle[cur] : -1;
-                        chainSteps++;
-                    }
-                    if (chainSteps >= maxChainSteps)
-                    {
-                        Debug.Log("TiledFixedPointNavMeshBuilder UpdateWalkabilityInPlace split chain step limit reached");
-                    }
-                }
-            }
-
-            ufUnwalkableParent.Resize(totalUnwalkableComponents);
-            for (int i = 0; i < totalUnwalkableComponents; i++)
-            {
-                ufUnwalkableParent[i] = i;
-            }
-
-            ufWalkableParent.Resize(totalWalkableRegions);
-            for (int i = 0; i < totalWalkableRegions; i++)
-            {
-                ufWalkableParent[i] = i;
-            }
-
-            int seamCount = stitchedBorderHeA.Count;
-            for (int s = 0; s < seamCount; s++)
-            {
-                int heA = stitchedBorderHeA[s];
-                int heB = stitchedBorderHeB[s];
-                int ta = heA / 3;
-                int tb = heB / 3;
-                int wa = outTrianglesWalkability[ta];
-                int wb = outTrianglesWalkability[tb];
-
-                if (wa >= 0 && wb >= 0)
-                {
-                    UnionSets(ufUnwalkableParent, wa, wb);
-                }
-                else if (wa == -1 && wb == -1)
-                {
-                    int ra = outTriangleWalkableRegionIds[ta];
-                    int rb = outTriangleWalkableRegionIds[tb];
-                    if (ra >= 0 && rb >= 0)
-                    {
-                        UnionSets(ufWalkableParent, ra, rb);
-                    }
-                }
-            }
-
-            unwalkableRemap.Resize(totalUnwalkableComponents);
-            for (int i = 0; i < totalUnwalkableComponents; i++)
-            {
-                unwalkableRemap[i] = -1;
-            }
-
-            walkableRemap.Resize(totalWalkableRegions);
-            for (int i = 0; i < totalWalkableRegions; i++)
-            {
-                walkableRemap[i] = -1;
-            }
-
-            int globalUnwalkableCount = 0;
-            int globalWalkableCount = 0;
-
-            for (int t = 0; t < finalTriCount; t++)
-            {
-                int wa = outTrianglesWalkability[t];
-                if (wa >= 0)
-                {
-                    int root = FindRoot(ufUnwalkableParent, wa);
-                    int mapped = unwalkableRemap[root];
-                    if (mapped == -1)
-                    {
-                        mapped = globalUnwalkableCount;
-                        unwalkableRemap[root] = mapped;
-                        globalUnwalkableCount++;
-                    }
-                    outTrianglesWalkability[t] = mapped;
-                }
-                else
-                {
-                    int ra = outTriangleWalkableRegionIds[t];
-                    if (ra >= 0)
-                    {
-                        int root = FindRoot(ufWalkableParent, ra);
-                        int mapped = walkableRemap[root];
-                        if (mapped == -1)
-                        {
-                            mapped = globalWalkableCount;
-                            walkableRemap[root] = mapped;
-                            globalWalkableCount++;
-                        }
-                        outTriangleWalkableRegionIds[t] = mapped;
-                    }
-                }
-            }
-
-            outUnwalkableComponentsCount = globalUnwalkableCount;
-
-            outEdgesWalkability.Resize(finalHeCount);
-            for (int e = 0; e < finalHeCount; e++)
-            {
-                int opp = outDelaunator.halfedges[e];
-                int ta = e / 3;
-                int wa = outTrianglesWalkability[ta];
-                if (opp >= 0)
-                {
-                    int tb = opp / 3;
-                    int wb = outTrianglesWalkability[tb];
-                    outEdgesWalkability[e] = !(wa >= 0 && wb >= 0);
-                }
-                else
-                {
-                    outEdgesWalkability[e] = (wa == -1);
-                }
-            }
-        }
-
         public int FindTriangleInTile(
             int tileIndex,
             Float2 position,
@@ -2675,10 +1798,12 @@ namespace Rts
             return -1;
         }
 
-        public int FindTriangleForPoint(
+        public int FindTriangleForPointFiltered(
             Float2 position,
             List<float> triangleCoords,
-            List<int> trianglesWalkability)
+            List<int> trianglesWalkability,
+            bool filterWalkability,
+            int requiredWalkability)
         {
             if (!hasGrid || tiles.Count == 0 || tileCols <= 0 || tileRows <= 0)
             {
@@ -2705,75 +1830,31 @@ namespace Rts
                 position,
                 triangleCoords,
                 trianglesWalkability,
-                false,
-                0);
+                filterWalkability,
+                requiredWalkability);
             if (found != -1)
             {
                 return found;
             }
 
-            int tx0 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.x - overlapEps - cachedWorldBounds.minX) * invTileW),
-                0,
-                tileCols - 1);
-            int tx1 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.x + overlapEps - cachedWorldBounds.minX) * invTileW),
-                0,
-                tileCols - 1);
-            int ty0 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.y - overlapEps - cachedWorldBounds.minY) * invTileH),
-                0,
-                tileRows - 1);
-            int ty1 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.y + overlapEps - cachedWorldBounds.minY) * invTileH),
-                0,
-                tileRows - 1);
-
-            int stepsX0 = 0;
-            int maxXSteps = tileCols + 4;
-            while (tx0 > 0 && position.x - overlapEps < tileXWorld[tx0] && stepsX0 < maxXSteps)
-            {
-                tx0--;
-                stepsX0++;
-            }
-            if (stepsX0 >= maxXSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindTriangleForPoint tx0 step limit reached");
-            }
-
-            int stepsX1 = 0;
-            while (tx1 + 1 < tileCols && position.x + overlapEps > tileXWorld[tx1 + 1] && stepsX1 < maxXSteps)
-            {
-                tx1++;
-                stepsX1++;
-            }
-            if (stepsX1 >= maxXSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindTriangleForPoint tx1 step limit reached");
-            }
-
-            int stepsY0 = 0;
-            int maxYSteps = tileRows + 4;
-            while (ty0 > 0 && position.y - overlapEps < tileYWorld[ty0] && stepsY0 < maxYSteps)
-            {
-                ty0--;
-                stepsY0++;
-            }
-            if (stepsY0 >= maxYSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindTriangleForPoint ty0 step limit reached");
-            }
-
-            int stepsY1 = 0;
-            while (ty1 + 1 < tileRows && position.y + overlapEps > tileYWorld[ty1 + 1] && stepsY1 < maxYSteps)
-            {
-                ty1++;
-                stepsY1++;
-            }
-            if (stepsY1 >= maxYSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindTriangleForPoint ty1 step limit reached");
-            }
+            int tx0 = 0;
+            int tx1 = 0;
+            int ty0 = 0;
+            int ty1 = 0;
+            ComputeTileRangeForBounds(
+                position.x,
+                position.x,
+                position.y,
+                position.y,
+                cachedWorldBounds.minX,
+                cachedWorldBounds.minY,
+                invTileW,
+                invTileH,
+                overlapEps,
+                out tx0,
+                out tx1,
+                out ty0,
+                out ty1);
 
             for (int ty = ty0; ty <= ty1; ty++)
             {
@@ -2786,8 +1867,8 @@ namespace Rts
                             position,
                             triangleCoords,
                             trianglesWalkability,
-                            false,
-                            0);
+                            filterWalkability,
+                            requiredWalkability);
                         if (found != -1)
                         {
                             return found;
@@ -2797,6 +1878,14 @@ namespace Rts
             }
 
             return -1;
+        }
+
+        public int FindTriangleForPoint(
+            Float2 position,
+            List<float> triangleCoords,
+            List<int> trianglesWalkability)
+        {
+            return FindTriangleForPointFiltered(position, triangleCoords, trianglesWalkability, false, 0);
         }
 
         public int FindWalkableTriangleForPoint(
@@ -2804,123 +1893,7 @@ namespace Rts
             List<float> triangleCoords,
             List<int> trianglesWalkability)
         {
-            if (!hasGrid || tiles.Count == 0 || tileCols <= 0 || tileRows <= 0)
-            {
-                return -1;
-            }
-
-            float tileWWorld = (float)(((double)boundsWidthFixed * inverseCoordinateScale) / (double)tileCols);
-            float tileHWorld = (float)(((double)boundsHeightFixed * inverseCoordinateScale) / (double)tileRows);
-            float invTileW = tileWWorld > 0.0f ? (1.0f / tileWWorld) : 0.0f;
-            float invTileH = tileHWorld > 0.0f ? (1.0f / tileHWorld) : 0.0f;
-            float overlapEps = 1.0e-3f;
-
-            int txPrimary = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.x - cachedWorldBounds.minX) * invTileW),
-                0,
-                tileCols - 1);
-            int tyPrimary = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.y - cachedWorldBounds.minY) * invTileH),
-                0,
-                tileRows - 1);
-
-            int found = FindTriangleInTile(
-                tyPrimary * tileCols + txPrimary,
-                position,
-                triangleCoords,
-                trianglesWalkability,
-                true,
-                -1);
-            if (found != -1)
-            {
-                return found;
-            }
-
-            int tx0 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.x - overlapEps - cachedWorldBounds.minX) * invTileW),
-                0,
-                tileCols - 1);
-            int tx1 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.x + overlapEps - cachedWorldBounds.minX) * invTileW),
-                0,
-                tileCols - 1);
-            int ty0 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.y - overlapEps - cachedWorldBounds.minY) * invTileH),
-                0,
-                tileRows - 1);
-            int ty1 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.y + overlapEps - cachedWorldBounds.minY) * invTileH),
-                0,
-                tileRows - 1);
-
-            int stepsX0 = 0;
-            int maxXSteps = tileCols + 4;
-            while (tx0 > 0 && position.x - overlapEps < tileXWorld[tx0] && stepsX0 < maxXSteps)
-            {
-                tx0--;
-                stepsX0++;
-            }
-            if (stepsX0 >= maxXSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindWalkableTriangleForPoint tx0 step limit reached");
-            }
-
-            int stepsX1 = 0;
-            while (tx1 + 1 < tileCols && position.x + overlapEps > tileXWorld[tx1 + 1] && stepsX1 < maxXSteps)
-            {
-                tx1++;
-                stepsX1++;
-            }
-            if (stepsX1 >= maxXSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindWalkableTriangleForPoint tx1 step limit reached");
-            }
-
-            int stepsY0 = 0;
-            int maxYSteps = tileRows + 4;
-            while (ty0 > 0 && position.y - overlapEps < tileYWorld[ty0] && stepsY0 < maxYSteps)
-            {
-                ty0--;
-                stepsY0++;
-            }
-            if (stepsY0 >= maxYSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindWalkableTriangleForPoint ty0 step limit reached");
-            }
-
-            int stepsY1 = 0;
-            while (ty1 + 1 < tileRows && position.y + overlapEps > tileYWorld[ty1 + 1] && stepsY1 < maxYSteps)
-            {
-                ty1++;
-                stepsY1++;
-            }
-            if (stepsY1 >= maxYSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindWalkableTriangleForPoint ty1 step limit reached");
-            }
-
-            for (int ty = ty0; ty <= ty1; ty++)
-            {
-                for (int tx = tx0; tx <= tx1; tx++)
-                {
-                    if (!(tx == txPrimary && ty == tyPrimary))
-                    {
-                        found = FindTriangleInTile(
-                            ty * tileCols + tx,
-                            position,
-                            triangleCoords,
-                            trianglesWalkability,
-                            true,
-                            -1);
-                        if (found != -1)
-                        {
-                            return found;
-                        }
-                    }
-                }
-            }
-
-            return -1;
+            return FindTriangleForPointFiltered(position, triangleCoords, trianglesWalkability, true, -1);
         }
 
         public int FindUnwalkableTriangleForPoint(
@@ -2928,123 +1901,7 @@ namespace Rts
             List<float> triangleCoords,
             List<int> trianglesWalkability)
         {
-            if (!hasGrid || tiles.Count == 0 || tileCols <= 0 || tileRows <= 0)
-            {
-                return -1;
-            }
-
-            float tileWWorld = (float)(((double)boundsWidthFixed * inverseCoordinateScale) / (double)tileCols);
-            float tileHWorld = (float)(((double)boundsHeightFixed * inverseCoordinateScale) / (double)tileRows);
-            float invTileW = tileWWorld > 0.0f ? (1.0f / tileWWorld) : 0.0f;
-            float invTileH = tileHWorld > 0.0f ? (1.0f / tileHWorld) : 0.0f;
-            float overlapEps = 1.0e-3f;
-
-            int txPrimary = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.x - cachedWorldBounds.minX) * invTileW),
-                0,
-                tileCols - 1);
-            int tyPrimary = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.y - cachedWorldBounds.minY) * invTileH),
-                0,
-                tileRows - 1);
-
-            int found = FindTriangleInTile(
-                tyPrimary * tileCols + txPrimary,
-                position,
-                triangleCoords,
-                trianglesWalkability,
-                true,
-                0);
-            if (found != -1)
-            {
-                return found;
-            }
-
-            int tx0 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.x - overlapEps - cachedWorldBounds.minX) * invTileW),
-                0,
-                tileCols - 1);
-            int tx1 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.x + overlapEps - cachedWorldBounds.minX) * invTileW),
-                0,
-                tileCols - 1);
-            int ty0 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.y - overlapEps - cachedWorldBounds.minY) * invTileH),
-                0,
-                tileRows - 1);
-            int ty1 = FixedPointGridNavMeshBuilder.ClampInt(
-                MathUtils.Floor((position.y + overlapEps - cachedWorldBounds.minY) * invTileH),
-                0,
-                tileRows - 1);
-
-            int stepsX0 = 0;
-            int maxXSteps = tileCols + 4;
-            while (tx0 > 0 && position.x - overlapEps < tileXWorld[tx0] && stepsX0 < maxXSteps)
-            {
-                tx0--;
-                stepsX0++;
-            }
-            if (stepsX0 >= maxXSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindUnwalkableTriangleForPoint tx0 step limit reached");
-            }
-
-            int stepsX1 = 0;
-            while (tx1 + 1 < tileCols && position.x + overlapEps > tileXWorld[tx1 + 1] && stepsX1 < maxXSteps)
-            {
-                tx1++;
-                stepsX1++;
-            }
-            if (stepsX1 >= maxXSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindUnwalkableTriangleForPoint tx1 step limit reached");
-            }
-
-            int stepsY0 = 0;
-            int maxYSteps = tileRows + 4;
-            while (ty0 > 0 && position.y - overlapEps < tileYWorld[ty0] && stepsY0 < maxYSteps)
-            {
-                ty0--;
-                stepsY0++;
-            }
-            if (stepsY0 >= maxYSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindUnwalkableTriangleForPoint ty0 step limit reached");
-            }
-
-            int stepsY1 = 0;
-            while (ty1 + 1 < tileRows && position.y + overlapEps > tileYWorld[ty1 + 1] && stepsY1 < maxYSteps)
-            {
-                ty1++;
-                stepsY1++;
-            }
-            if (stepsY1 >= maxYSteps)
-            {
-                Debug.Log("TiledFixedPointNavMeshBuilder FindUnwalkableTriangleForPoint ty1 step limit reached");
-            }
-
-            for (int ty = ty0; ty <= ty1; ty++)
-            {
-                for (int tx = tx0; tx <= tx1; tx++)
-                {
-                    if (!(tx == txPrimary && ty == tyPrimary))
-                    {
-                        found = FindTriangleInTile(
-                            ty * tileCols + tx,
-                            position,
-                            triangleCoords,
-                            trianglesWalkability,
-                            true,
-                            0);
-                        if (found != -1)
-                        {
-                            return found;
-                        }
-                    }
-                }
-            }
-
-            return -1;
+            return FindTriangleForPointFiltered(position, triangleCoords, trianglesWalkability, true, 0);
         }
 
         public void ClearSlottedState()
@@ -5697,106 +4554,5 @@ namespace Rts
                 out outUnwalkableComponentsCount);
         }
 
-        public int Build(
-            List<Obstacle> obstacles,
-            AABB bounds,
-            int staticObstaclesCount,
-            string reason,
-            Delaunator outDelaunator,
-            List<Float2> outPoints,
-            List<ConstraintEdge> outConstraintEdges,
-            List<int> outTrianglesWalkability,
-            List<bool> outEdgesWalkability,
-            List<int> outTriangleWalkableRegionIds,
-            out int outUnwalkableComponentsCount)
-        {
-            bool gridChanged = EnsureTileGrid(bounds);
-            if (!gridChanged)
-            {
-                lastReusedTilesCount = tiles.Count;
-            }
-            RebuildDirtyTiles(obstacles, bounds, staticObstaclesCount, reason);
-            if (!gridChanged &&
-                lastDirtyTilesCount == 0 &&
-                lastWalkabilityOnlyTilesCount == 0 &&
-                outDelaunator.trianglesLen > 0)
-            {
-                outUnwalkableComponentsCount = 0;
-                return 0;
-            }
-            if (!gridChanged &&
-                lastDirtyTilesCount == 0 &&
-                lastWalkabilityOnlyTilesCount > 0 &&
-                outDelaunator.trianglesLen > 0)
-            {
-                UpdateWalkabilityInPlace(
-                    outDelaunator,
-                    outTrianglesWalkability,
-                    outEdgesWalkability,
-                    outTriangleWalkableRegionIds,
-                    out outUnwalkableComponentsCount);
-                return 1;
-            }
-            AssembleAndStitch(
-                outDelaunator,
-                outPoints,
-                outConstraintEdges,
-                outTrianglesWalkability,
-                outEdgesWalkability,
-                outTriangleWalkableRegionIds,
-                out outUnwalkableComponentsCount);
-            return 2;
-        }
-
-        public int UpdateWalkabilityOnly(
-            List<Obstacle> obstacles,
-            int staticObstaclesCount,
-            string reason,
-            Delaunator outDelaunator,
-            List<Float2> outPoints,
-            List<ConstraintEdge> outConstraintEdges,
-            List<int> outTrianglesWalkability,
-            List<bool> outEdgesWalkability,
-            List<int> outTriangleWalkableRegionIds,
-            out int outUnwalkableComponentsCount)
-        {
-            AABB bounds = cachedWorldBounds;
-            bool gridChanged = EnsureTileGrid(bounds);
-            if (!gridChanged)
-            {
-                lastReusedTilesCount = tiles.Count;
-            }
-            RebuildDirtyTiles(obstacles, bounds, staticObstaclesCount, reason);
-            if (!gridChanged &&
-                lastDirtyTilesCount == 0 &&
-                lastWalkabilityOnlyTilesCount == 0 &&
-                outDelaunator.trianglesLen > 0)
-            {
-                outUnwalkableComponentsCount = 0;
-                return 0;
-            }
-            if (!gridChanged &&
-                lastDirtyTilesCount == 0 &&
-                lastWalkabilityOnlyTilesCount > 0 &&
-                outDelaunator.trianglesLen > 0)
-            {
-                UpdateWalkabilityInPlace(
-                    outDelaunator,
-                    outTrianglesWalkability,
-                    outEdgesWalkability,
-                    outTriangleWalkableRegionIds,
-                    out outUnwalkableComponentsCount);
-                return 1;
-            }
-            AssembleAndStitch(
-                outDelaunator,
-                outPoints,
-                outConstraintEdges,
-                outTrianglesWalkability,
-                outEdgesWalkability,
-                outTriangleWalkableRegionIds,
-                out outUnwalkableComponentsCount);
-            return 2;
-        }
     }
 }

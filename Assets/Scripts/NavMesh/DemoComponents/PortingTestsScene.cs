@@ -81,7 +81,8 @@ namespace Rts
 
             List<Obstacle> obstacles = new List<Obstacle>();
             
-            for(int i=0; i<rectangularObstacles.Count; i++)
+            int rectangularObstaclesCount = rectangularObstacles.Count;
+            for (int i = 0; i < rectangularObstaclesCount; i++)
             {
                 List<Float2> corners = rectangularObstacles[i].GetCorners();
                 Obstacle obstacle = ObstacleUtils.Create(corners, bounds, 2.0f * worldSize, false);

@@ -1197,15 +1197,7 @@ namespace Rts
             }
 
             navigationSystem.obstacles.Add(obstacle);
-
-            Obstacle unextendedObstacle = navigationTestsScene.streamingEnabled
-                ? ObstacleUtils.Create(corners, isWalkable)
-                : ObstacleUtils.Create(
-                    corners,
-                    navigationSystem.worldBounds,
-                    clipLineLength,
-                    isWalkable);
-            navigationSystem.unextendedObstacles.Add(unextendedObstacle);
+            navigationSystem.unextendedObstacles.Add(obstacle);
 
             return true;
         }

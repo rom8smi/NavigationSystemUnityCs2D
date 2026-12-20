@@ -95,23 +95,15 @@ namespace Rts
             fwdHasActive = new byte[4];
         }
 
-        public static bool IsMonotonicCompactionMask(List<int> newIndices)
+        public void Reset()
         {
-            int count = newIndices.Count;
-            int expectedNext = 0;
-            for (int i = 0; i < count; i++)
-            {
-                int mapped = newIndices[i];
-                if (mapped != -1)
-                {
-                    if (mapped != expectedNext)
-                    {
-                        return false;
-                    }
-                    expectedNext++;
-                }
-            }
-            return true;
+            pbdLastDeltaTime = 0.0f;
+            pbdCrowdArriveTime.Clear();
+            pbdBlockedByArrived.Clear();
+            pbdBlockStrength.Clear();
+            pbdBlockNx.Clear();
+            pbdBlockNy.Clear();
+            pbdLastOverlapCount.Clear();
         }
 
         public void OnAgentsRemoved()
@@ -126,97 +118,44 @@ namespace Rts
 
         public void OnAgentsRemoved(List<int> newIndices)
         {
-            if (!IsMonotonicCompactionMask(newIndices))
+            if (!CrowdSolverUtils.IsMonotonicCompactionMask(newIndices))
             {
                 OnAgentsRemoved();
                 return;
             }
 
-            int oldCount = newIndices.Count;
+            CrowdSolverUtils.CompactFloatList(pbdCrowdArriveTime, newIndices);
+            CrowdSolverUtils.CompactByteList(pbdBlockedByArrived, newIndices);
+            CrowdSolverUtils.CompactFloatList(pbdBlockStrength, newIndices);
+            CrowdSolverUtils.CompactFloatList(pbdBlockNx, newIndices);
+            CrowdSolverUtils.CompactFloatList(pbdBlockNy, newIndices);
+            CrowdSolverUtils.CompactIntList(pbdLastOverlapCount, newIndices);
+        }
 
-            int arriveSize = pbdCrowdArriveTime.Count;
-            int arriveLimit = arriveSize < oldCount ? arriveSize : oldCount;
-            int arriveNewSize = 0;
-            for (int i = 0; i < arriveLimit; i++)
+        public static bool ProjectAgentAgainstNavMeshWalls(
+            ref float px,
+            ref float py,
+            ref int cachedTriangle,
+            NavMesh navMesh,
+            bool accumulateBlock,
+            ref float outBlockX,
+            ref float outBlockY)
+        {
+            Float2 currentPos = new Float2(px, py);
+            GetNearestWalkablePositionResult res = navMesh.TryMoveToWalkableAreaCached(currentPos, ref cachedTriangle);
+            if (res.wasMoved)
             {
-                int mapped = newIndices[i];
-                if (mapped != -1)
+                if (accumulateBlock)
                 {
-                    pbdCrowdArriveTime[mapped] = pbdCrowdArriveTime[i];
-                    arriveNewSize = mapped + 1;
+                    outBlockX += res.position.x - px;
+                    outBlockY += res.position.y - py;
                 }
+                px = res.position.x;
+                py = res.position.y;
+                return true;
             }
-            pbdCrowdArriveTime.Resize(arriveNewSize);
 
-            int blockedSize = pbdBlockedByArrived.Count;
-            int blockedLimit = blockedSize < oldCount ? blockedSize : oldCount;
-            int blockedNewSize = 0;
-            for (int i = 0; i < blockedLimit; i++)
-            {
-                int mapped = newIndices[i];
-                if (mapped != -1)
-                {
-                    pbdBlockedByArrived[mapped] = pbdBlockedByArrived[i];
-                    blockedNewSize = mapped + 1;
-                }
-            }
-            pbdBlockedByArrived.Resize(blockedNewSize);
-
-            int strengthSize = pbdBlockStrength.Count;
-            int strengthLimit = strengthSize < oldCount ? strengthSize : oldCount;
-            int strengthNewSize = 0;
-            for (int i = 0; i < strengthLimit; i++)
-            {
-                int mapped = newIndices[i];
-                if (mapped != -1)
-                {
-                    pbdBlockStrength[mapped] = pbdBlockStrength[i];
-                    strengthNewSize = mapped + 1;
-                }
-            }
-            pbdBlockStrength.Resize(strengthNewSize);
-
-            int nxSize = pbdBlockNx.Count;
-            int nxLimit = nxSize < oldCount ? nxSize : oldCount;
-            int nxNewSize = 0;
-            for (int i = 0; i < nxLimit; i++)
-            {
-                int mapped = newIndices[i];
-                if (mapped != -1)
-                {
-                    pbdBlockNx[mapped] = pbdBlockNx[i];
-                    nxNewSize = mapped + 1;
-                }
-            }
-            pbdBlockNx.Resize(nxNewSize);
-
-            int nySize = pbdBlockNy.Count;
-            int nyLimit = nySize < oldCount ? nySize : oldCount;
-            int nyNewSize = 0;
-            for (int i = 0; i < nyLimit; i++)
-            {
-                int mapped = newIndices[i];
-                if (mapped != -1)
-                {
-                    pbdBlockNy[mapped] = pbdBlockNy[i];
-                    nyNewSize = mapped + 1;
-                }
-            }
-            pbdBlockNy.Resize(nyNewSize);
-
-            int overlapSize = pbdLastOverlapCount.Count;
-            int overlapLimit = overlapSize < oldCount ? overlapSize : oldCount;
-            int overlapNewSize = 0;
-            for (int i = 0; i < overlapLimit; i++)
-            {
-                int mapped = newIndices[i];
-                if (mapped != -1)
-                {
-                    pbdLastOverlapCount[mapped] = pbdLastOverlapCount[i];
-                    overlapNewSize = mapped + 1;
-                }
-            }
-            pbdLastOverlapCount.Resize(overlapNewSize);
+            return false;
         }
 
         public static void ComputePredictedPosition(
@@ -295,7 +234,9 @@ namespace Rts
             float softStiffnessDt,
             float hardMinStiffnessDt,
             float hardMaxStiffnessDt,
-            List<Agent> agents)
+            List<Agent> agents,
+            bool useFlowField,
+            NavMeshFlowFieldManager flowFieldManager)
         {
             byte fi = pbdAgentFlags[i];
             byte fj = pbdAgentFlags[j];
@@ -327,15 +268,57 @@ namespace Rts
                 int arriveIdle = movingI ? j : i;
                 int mWaypointsCount = agents[arriveM].waypoints.Count;
                 int idleWaypointsCount = agents[arriveIdle].waypoints.Count;
-                movingVsArrivedSameGoal =
-                    !agents[arriveM].destinationUpdateNeeded &&
-                    mWaypointsCount > 0 &&
-                    agents[arriveM].currentWaypointIndex + 1 >= mWaypointsCount &&
+                bool idleIsArrivedSameGoal =
                     idleWaypointsCount > 0 &&
                     !agents[arriveIdle].destinationUpdateNeeded &&
                     !agents[arriveIdle].searchPathLater &&
-                    (agents[arriveM].destination - agents[arriveIdle].destination).LengthSquared() <= 0.0625f &&
-                    (agents[arriveM].waypoints[mWaypointsCount - 1] - agents[arriveIdle].waypoints[idleWaypointsCount - 1]).LengthSquared() <= 1.0f;
+                    (agents[arriveM].destination - agents[arriveIdle].destination).LengthSquared() <= 0.0625f;
+                if (useFlowField)
+                {
+                    bool movingToFinalGoal = false;
+                    if (!agents[arriveM].destinationUpdateNeeded &&
+                        mWaypointsCount > 0 &&
+                        agents[arriveM].currentWaypointIndex + 1 >= mWaypointsCount)
+                    {
+                        int slotsCount = flowFieldManager.goalSlotByAgent.Count;
+                        int slot = (arriveM >= 0 && arriveM < slotsCount) ? flowFieldManager.goalSlotByAgent[arriveM] : -1;
+                        if (slot != -1)
+                        {
+                            Float2 resolvedGoal = flowFieldManager.agentResolvedGoal[arriveM];
+                            Float2 curWp = agents[arriveM].waypoints[agents[arriveM].currentWaypointIndex];
+                            if ((curWp - resolvedGoal).LengthSquared() <= 0.25f)
+                            {
+                                movingToFinalGoal = true;
+                            }
+                            else if (idleIsArrivedSameGoal)
+                            {
+                                int curTri = agents[arriveM].currentTriangle;
+                                int costCount = flowFieldManager.flowFields[slot].triangleCost.Count;
+                                if (curTri >= 0 &&
+                                    curTri < costCount &&
+                                    flowFieldManager.flowFields[slot].IsTriangleCovered(curTri) &&
+                                    flowFieldManager.flowFields[slot].triangleCost[curTri] <= 40.0f)
+                                {
+                                    movingToFinalGoal = true;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            movingToFinalGoal = true;
+                        }
+                    }
+                    movingVsArrivedSameGoal = movingToFinalGoal && idleIsArrivedSameGoal;
+                }
+                else
+                {
+                    movingVsArrivedSameGoal =
+                        !agents[arriveM].destinationUpdateNeeded &&
+                        mWaypointsCount > 0 &&
+                        agents[arriveM].currentWaypointIndex + 1 >= mWaypointsCount &&
+                        idleIsArrivedSameGoal &&
+                        (agents[arriveM].waypoints[mWaypointsCount - 1] - agents[arriveIdle].waypoints[idleWaypointsCount - 1]).LengthSquared() <= 1.0f;
+                }
             }
 
             byte pairFlags = 0;
@@ -496,9 +479,9 @@ namespace Rts
                         float pathDirIY = pbdPathVelY[i];
                         if (pathDot < -0.2f)
                         {
-                            float rightIx = pathDirIY;
-                            float rightIy = -pathDirIX;
-                            float lateral = diffX * rightIx + diffY * rightIy;
+                            float rightIX = pathDirIY;
+                            float rightIY = -pathDirIX;
+                            float lateral = diffX * rightIX + diffY * rightIY;
                             float sideSign = 0.0f;
                             if (lateral > 0.05f * radiiSum)
                             {
@@ -513,16 +496,16 @@ namespace Rts
                                 sideSign = (((i + j) & 1) == 0) ? 1.0f : -1.0f;
                             }
                             float slip = pen * pbdOpposingSlip * slipDtRatio * sideSign;
-                            pbdCorrX[i] += rightIx * (slip * shareI);
-                            pbdCorrY[i] += rightIy * (slip * shareI);
-                            pbdCorrX[j] -= rightIx * (slip * shareJ);
-                            pbdCorrY[j] -= rightIy * (slip * shareJ);
+                            pbdCorrX[i] += rightIX * (slip * shareI);
+                            pbdCorrY[i] += rightIY * (slip * shareI);
+                            pbdCorrX[j] -= rightIX * (slip * shareJ);
+                            pbdCorrY[j] -= rightIY * (slip * shareJ);
                         }
                         else if (pathDot >= 0.2f && ((fi | fj) & 8) != 0)
                         {
-                            float rightIx = pathDirIY;
-                            float rightIy = -pathDirIX;
-                            float lateral = diffX * rightIx + diffY * rightIy;
+                            float rightIX = pathDirIY;
+                            float rightIY = -pathDirIX;
+                            float lateral = diffX * rightIX + diffY * rightIY;
                             float sideSign = 0.0f;
                             if (lateral > 0.05f * radiiSum)
                             {
@@ -537,10 +520,10 @@ namespace Rts
                                 sideSign = (((i + j) & 1) == 0) ? 1.0f : -1.0f;
                             }
                             float slip = pen * (pbdOpposingSlip * 0.85f) * slipDtRatio * sideSign;
-                            pbdCorrX[i] += rightIx * (slip * shareI);
-                            pbdCorrY[i] += rightIy * (slip * shareI);
-                            pbdCorrX[j] -= rightIx * (slip * shareJ);
-                            pbdCorrY[j] -= rightIy * (slip * shareJ);
+                            pbdCorrX[i] += rightIX * (slip * shareI);
+                            pbdCorrY[i] += rightIY * (slip * shareI);
+                            pbdCorrX[j] -= rightIX * (slip * shareJ);
+                            pbdCorrY[j] -= rightIY * (slip * shareJ);
                         }
                     }
                     else if (movingI != movingJ)
@@ -564,9 +547,9 @@ namespace Rts
                             }
                         }
 
-                        float rightMx = pathMY;
-                        float rightMy = -pathMX;
-                        float lateral = diffMX * rightMx + diffMY * rightMy;
+                        float rightMX = pathMY;
+                        float rightMY = -pathMX;
+                        float lateral = diffMX * rightMX + diffMY * rightMY;
                         float sideSign = 0.0f;
                         if (lateral > 0.05f * radiiSum)
                         {
@@ -583,18 +566,95 @@ namespace Rts
                         if (movingVsArrivedSameGoal)
                         {
                             float slip = pen * (pbdOpposingSlip * 0.50f) * slipDtRatio * sideSign;
-                            pbdCorrX[m] += rightMx * (slip * 0.85f);
-                            pbdCorrY[m] += rightMy * (slip * 0.85f);
-                            pbdCorrX[idle] -= rightMx * (slip * 0.15f);
-                            pbdCorrY[idle] -= rightMy * (slip * 0.15f);
+                            pbdCorrX[m] += rightMX * (slip * 0.85f);
+                            pbdCorrY[m] += rightMY * (slip * 0.85f);
+                            pbdCorrX[idle] -= rightMX * (slip * 0.15f);
+                            pbdCorrY[idle] -= rightMY * (slip * 0.15f);
                         }
                         else
                         {
                             float slip = pen * (pbdOpposingSlip * 0.90f) * slipDtRatio * sideSign;
-                            pbdCorrX[m] += rightMx * (slip * shareM);
-                            pbdCorrY[m] += rightMy * (slip * shareM);
-                            pbdCorrX[idle] -= rightMx * (slip * shareIdle);
-                            pbdCorrY[idle] -= rightMy * (slip * shareIdle);
+                            pbdCorrX[m] += rightMX * (slip * shareM);
+                            pbdCorrY[m] += rightMY * (slip * shareM);
+                            pbdCorrX[idle] -= rightMX * (slip * shareIdle);
+                            pbdCorrY[idle] -= rightMY * (slip * shareIdle);
+                        }
+                    }
+                }
+            }
+        }
+
+        public void ProcessPbdBucketRange(
+            CrowdSpatialGrid spatialGrid,
+            int i,
+            float pxI,
+            float pyI,
+            float radI,
+            float maxCollectSqr,
+            int slotStart,
+            int slotEnd,
+            bool isSingle,
+            int targetCellX,
+            int targetCellY,
+            bool orderPairIndices,
+            float dtScale,
+            float softStiffnessDt,
+            float hardMinStiffnessDt,
+            float hardMaxStiffnessDt,
+            List<Agent> agents,
+            bool useFlowField,
+            NavMeshFlowFieldManager flowFieldManager)
+        {
+            for (int slotJ = slotStart; slotJ < slotEnd; slotJ++)
+            {
+                if (isSingle ||
+                    (spatialGrid.gridSortedCellX[slotJ] == targetCellX &&
+                     spatialGrid.gridSortedCellY[slotJ] == targetCellY))
+                {
+                    float diffX = pxI - pbdSortedPredX[slotJ];
+                    float diffY = pyI - pbdSortedPredY[slotJ];
+                    float distSqr = diffX * diffX + diffY * diffY;
+                    if (distSqr < maxCollectSqr)
+                    {
+                        float radiiSum = radI + spatialGrid.gridSortedRadius[slotJ];
+                        float collectDist = 1.12f * radiiSum;
+                        if (distSqr < collectDist * collectDist)
+                        {
+                            int j = spatialGrid.gridSortedAgents[slotJ];
+                            if (orderPairIndices && i > j)
+                            {
+                                ResolvePbdPair(
+                                    j,
+                                    i,
+                                    -diffX,
+                                    -diffY,
+                                    distSqr,
+                                    radiiSum,
+                                    dtScale,
+                                    softStiffnessDt,
+                                    hardMinStiffnessDt,
+                                    hardMaxStiffnessDt,
+                                    agents,
+                                    useFlowField,
+                                    flowFieldManager);
+                            }
+                            else
+                            {
+                                ResolvePbdPair(
+                                    i,
+                                    j,
+                                    diffX,
+                                    diffY,
+                                    distSqr,
+                                    radiiSum,
+                                    dtScale,
+                                    softStiffnessDt,
+                                    hardMinStiffnessDt,
+                                    hardMaxStiffnessDt,
+                                    agents,
+                                    useFlowField,
+                                    flowFieldManager);
+                            }
                         }
                     }
                 }
@@ -609,7 +669,9 @@ namespace Rts
             NavMesh navMesh,
             float deltaTime,
             bool useSpatialGrid,
-            bool forceWalkableCheck)
+            bool forceWalkableCheck,
+            bool useFlowField,
+            NavMeshFlowFieldManager flowFieldManager)
         {
             int substeps = 1;
             if (deltaTime > 0.022f)
@@ -660,7 +722,9 @@ namespace Rts
                     navMesh,
                     subDeltaTime,
                     useSpatialGrid,
-                    stepForceWalkableCheck);
+                    stepForceWalkableCheck,
+                    useFlowField,
+                    flowFieldManager);
             }
         }
 
@@ -672,7 +736,9 @@ namespace Rts
             NavMesh navMesh,
             float deltaTime,
             bool useSpatialGrid,
-            bool forceWalkableCheck)
+            bool forceWalkableCheck,
+            bool useFlowField,
+            NavMeshFlowFieldManager flowFieldManager)
         {
             int agentsCount = agents.Count;
             float inverseDeltaTime = deltaTime > 1e-6f ? (1.0f / deltaTime) : 0.0f;
@@ -823,15 +889,7 @@ namespace Rts
                             Float2 rightDir = new Float2(pathDir.y, -pathDir.x);
                             float myVx = pathDir.x * agentSpeed;
                             float myVy = pathDir.y * agentSpeed;
-                            float densityFactor = MathUtils.Clamp01(1.0f - (agents[i].density / 0.15f));
-                            float destinationFactor = 1.0f;
-                            float destinationFullSqr = 25.0f * radius * radius;
-                            if (distToDestSqr < destinationFullSqr)
-                            {
-                                float distToDest = MathUtils.Sqrt(distToDestSqr);
-                                destinationFactor = MathUtils.Clamp01((distToDest - 2.0f * radius) / (3.0f * radius));
-                            }
-                            float agentPredictScale = densityFactor * destinationFactor;
+                            float agentPredictScale = CrowdSpatialGrid.ComputePredictScale(agents[i].density, distToDestSqr, radius);
                             float agentSpeedSqr = agentSpeed * agentSpeed;
                             float minClosingSqr = 0.04f * agentSpeedSqr;
                             float minOtherApproachSqr = 0.01f * agentSpeedSqr;
@@ -853,47 +911,22 @@ namespace Rts
                                              distanceSquare < 12.25f * radiiSumSquare &&
                                              spatialGrid.gridAgentIsSoft[j] == 0)
                                     {
-                                        float otherVx = spatialGrid.gridAgentVelX[j];
-                                        float otherVy = spatialGrid.gridAgentVelY[j];
-                                        float otherSpeedSqr = otherVx * otherVx + otherVy * otherVy;
-                                        if (otherSpeedSqr > 1e-8f)
-                                        {
-                                            float velocityAlignment = myVx * otherVx + myVy * otherVy;
-                                            if (velocityAlignment <= 0.0f ||
-                                                (velocityAlignment * velocityAlignment < 0.01f * agentSpeedSqr * otherSpeedSqr))
-                                            {
-                                                float otherApproachDot = otherVx * relative.x + otherVy * relative.y;
-                                                if (otherApproachDot > 0.0f &&
-                                                    otherApproachDot * otherApproachDot > minOtherApproachSqr * distanceSquare)
-                                                {
-                                                    float forwardDot = -(relative.x * pathDir.x + relative.y * pathDir.y);
-                                                    if (forwardDot > 0.0f && forwardDot * forwardDot > 0.01f * distanceSquare)
-                                                    {
-                                                        float relVx = myVx - otherVx;
-                                                        float relVy = myVy - otherVy;
-                                                        float relDotToNeighbour = -(relVx * relative.x + relVy * relative.y);
-                                                        if (relDotToNeighbour > 0.0f &&
-                                                            relDotToNeighbour * relDotToNeighbour > minClosingSqr * distanceSquare)
-                                                        {
-                                                            CrowdSpatialGrid.AccumulatePredictiveAvoidanceFromCpa(
-                                                                relative,
-                                                                distanceSquare,
-                                                                radiiSum,
-                                                                rightDir,
-                                                                agentSpeed,
-                                                                velocityAlignment,
-                                                                otherSpeedSqr,
-                                                                otherApproachDot,
-                                                                forwardDot,
-                                                                relVx,
-                                                                relVy,
-                                                                relDotToNeighbour,
-                                                                ref predictiveLateralSteer);
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        CrowdSpatialGrid.EvaluateCpaCandidate(
+                                            relative.x,
+                                            relative.y,
+                                            distanceSquare,
+                                            radiiSum,
+                                            pathDir,
+                                            rightDir,
+                                            agentSpeed,
+                                            agentSpeedSqr,
+                                            myVx,
+                                            myVy,
+                                            spatialGrid.gridAgentVelX[j],
+                                            spatialGrid.gridAgentVelY[j],
+                                            minOtherApproachSqr,
+                                            minClosingSqr,
+                                            ref predictiveLateralSteer);
                                     }
                                 }
                             }
@@ -907,8 +940,8 @@ namespace Rts
 
                         pbdAgentFlags[i] = (byte)(softFlag | movingFlag | stalledFlag | wallFlag | predictFlag);
                         agents[i].localAvoidanceVelocity = avoidanceVelocity;
-                        float outPredX;
-                        float outPredY;
+                        float predX;
+                        float predY;
                         ComputePredictedPosition(
                             agentPosition,
                             pathDir,
@@ -922,10 +955,10 @@ namespace Rts
                             prevDtRatio,
                             intentSmoothDt,
                             idleCoastDt,
-                            out outPredX,
-                            out outPredY);
-                        pbdPredX[i] = outPredX;
-                        pbdPredY[i] = outPredY;
+                            out predX,
+                            out predY);
+                        pbdPredX[i] = predX;
+                        pbdPredY[i] = predY;
                     }
                 }
             }
@@ -1007,7 +1040,7 @@ namespace Rts
                                     float agentSpeedSqr = agentSpeed * agentSpeed;
                                     float minClosingSqr = 0.04f * agentSpeedSqr;
                                     float minOtherApproachSqr = 0.01f * agentSpeedSqr;
-                                    float predictiveLateralSteer = 0.0f;
+                                    float predictiveLateralSteer;
 
                                     bool hasOverlap = spatialGrid.EvaluateHoistedCpaAvoidance(
                                         i,
@@ -1035,23 +1068,17 @@ namespace Rts
 
                                     if (!hasOverlap && predictiveLateralSteer != 0.0f)
                                     {
-                                        float densityFactor = MathUtils.Clamp01(1.0f - (agents[i].density / 0.15f));
                                         Float2 toDestination = agents[i].destination - agentPosition;
-                                        float distToDestSqr = toDestination.LengthSquared();
-                                        float destinationFactor = 1.0f;
-                                        float destinationFullSqr = 25.0f * radius * radius;
-                                        if (distToDestSqr < destinationFullSqr)
-                                        {
-                                            float distToDest = MathUtils.Sqrt(distToDestSqr);
-                                            destinationFactor = MathUtils.Clamp01((distToDest - 2.0f * radius) / (3.0f * radius));
-                                        }
-                                        float agentPredictScale = densityFactor * destinationFactor;
+                                        float agentPredictScale = CrowdSpatialGrid.ComputePredictScale(
+                                            agents[i].density,
+                                            toDestination.LengthSquared(),
+                                            radius);
                                         float clampedSteer = MathUtils.Clamp(predictiveLateralSteer * agentPredictScale, -1.0f, 1.0f);
                                         Float2 avoidanceVelocity = rightDir * clampedSteer;
 
                                         agents[i].localAvoidanceVelocity = avoidanceVelocity;
-                                        float outPredX;
-                                        float outPredY;
+                                        float predX;
+                                        float predY;
                                         ComputePredictedPosition(
                                             agentPosition,
                                             pathDir,
@@ -1065,10 +1092,10 @@ namespace Rts
                                             prevDtRatio,
                                             intentSmoothDt,
                                             idleCoastDt,
-                                            out outPredX,
-                                            out outPredY);
-                                        pbdPredX[i] = outPredX;
-                                        pbdPredY[i] = outPredY;
+                                            out predX,
+                                            out predY);
+                                        pbdPredX[i] = predX;
+                                        pbdPredY[i] = predY;
                                     }
                                 }
                             }
@@ -1104,10 +1131,14 @@ namespace Rts
                         int bStart = spatialGrid.gridBucketStarts[b];
                         int bEnd = spatialGrid.gridBucketStarts[b + 1];
                         bool bucketHasActive = spatialGrid.gridBucketHasActive[b] != 0;
+                        bool isSingleCell = spatialGrid.gridBucketSingleCell[b] != 0;
 
-                        if (spatialGrid.gridBucketSingleCell[b] != 0)
+                        int fwdCount = 0;
+                        bool anyFwdActive = false;
+
+                        if (isSingleCell)
                         {
-                            int fwdCount = spatialGrid.GatherFourForwardNeighborBuckets(
+                            fwdCount = spatialGrid.GatherFourForwardNeighborBuckets(
                                 spatialGrid.gridSortedCellX[bStart],
                                 spatialGrid.gridSortedCellY[bStart],
                                 fwdStart,
@@ -1116,8 +1147,6 @@ namespace Rts
                                 fwdCy,
                                 fwdSingle,
                                 fwdHasActive);
-
-                            bool anyFwdActive = false;
                             for (int d = 0; d < fwdCount; d++)
                             {
                                 if (fwdHasActive[d] != 0)
@@ -1125,146 +1154,9 @@ namespace Rts
                                     anyFwdActive = true;
                                 }
                             }
-
-                            if (forceWalkableCheck || bucketHasActive || anyFwdActive)
-                            {
-                            for (int slotI = bStart; slotI < bEnd; slotI++)
-                            {
-                                int i = spatialGrid.gridSortedAgents[slotI];
-                                float pxI = pbdSortedPredX[slotI];
-                                float pyI = pbdSortedPredY[slotI];
-                                float radI = spatialGrid.gridSortedRadius[slotI];
-                                float maxCollectRad = 1.12f * (radI + spatialGrid.gridMaxRadius);
-                                float maxCollectSqr = maxCollectRad * maxCollectRad;
-                                bool scanAllBuckets = forceWalkableCheck || spatialGrid.gridAgentIsActive[i] != 0;
-
-                                if (scanAllBuckets || bucketHasActive)
-                                {
-                                    for (int slotJ = slotI + 1; slotJ < bEnd; slotJ++)
-                                    {
-                                        float diffX = pxI - pbdSortedPredX[slotJ];
-                                        float diffY = pyI - pbdSortedPredY[slotJ];
-                                        float distSqr = diffX * diffX + diffY * diffY;
-                                        if (distSqr < maxCollectSqr)
-                                        {
-                                            float radiiSum = radI + spatialGrid.gridSortedRadius[slotJ];
-                                            float collectDist = 1.12f * radiiSum;
-                                            if (distSqr < collectDist * collectDist)
-                                            {
-                                                int j = spatialGrid.gridSortedAgents[slotJ];
-                                                if (i < j)
-                                                {
-                                                    ResolvePbdPair(
-                                                        i,
-                                                        j,
-                                                        diffX,
-                                                        diffY,
-                                                        distSqr,
-                                                        radiiSum,
-                                                        dtScale,
-                                                        softStiffnessDt,
-                                                        hardMinStiffnessDt,
-                                                        hardMaxStiffnessDt,
-                                                        agents);
-                                                }
-                                                else
-                                                {
-                                                    ResolvePbdPair(
-                                                        j,
-                                                        i,
-                                                        -diffX,
-                                                        -diffY,
-                                                        distSqr,
-                                                        radiiSum,
-                                                        dtScale,
-                                                        softStiffnessDt,
-                                                        hardMinStiffnessDt,
-                                                        hardMaxStiffnessDt,
-                                                        agents);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                for (int d = 0; d < fwdCount; d++)
-                                {
-                                    if (scanAllBuckets || fwdHasActive[d] != 0)
-                                    {
-                                        int slotStart = fwdStart[d];
-                                        int slotEnd = fwdEnd[d];
-                                        if (fwdSingle[d] != 0)
-                                        {
-                                            for (int slotJ = slotStart; slotJ < slotEnd; slotJ++)
-                                            {
-                                                float diffX = pxI - pbdSortedPredX[slotJ];
-                                                float diffY = pyI - pbdSortedPredY[slotJ];
-                                                float distSqr = diffX * diffX + diffY * diffY;
-                                                if (distSqr < maxCollectSqr)
-                                                {
-                                                    float radiiSum = radI + spatialGrid.gridSortedRadius[slotJ];
-                                                    float collectDist = 1.12f * radiiSum;
-                                                    if (distSqr < collectDist * collectDist)
-                                                    {
-                                                        int j = spatialGrid.gridSortedAgents[slotJ];
-                                                        ResolvePbdPair(
-                                                            i,
-                                                            j,
-                                                            diffX,
-                                                            diffY,
-                                                            distSqr,
-                                                            radiiSum,
-                                                            dtScale,
-                                                            softStiffnessDt,
-                                                            hardMinStiffnessDt,
-                                                            hardMaxStiffnessDt,
-                                                            agents);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        else
-                                        {
-                                            int targetCellX = fwdCx[d];
-                                            int targetCellY = fwdCy[d];
-                                            for (int slotJ = slotStart; slotJ < slotEnd; slotJ++)
-                                            {
-                                                if (spatialGrid.gridSortedCellX[slotJ] == targetCellX &&
-                                                    spatialGrid.gridSortedCellY[slotJ] == targetCellY)
-                                                {
-                                                    float diffX = pxI - pbdSortedPredX[slotJ];
-                                                    float diffY = pyI - pbdSortedPredY[slotJ];
-                                                    float distSqr = diffX * diffX + diffY * diffY;
-                                                    if (distSqr < maxCollectSqr)
-                                                    {
-                                                        float radiiSum = radI + spatialGrid.gridSortedRadius[slotJ];
-                                                        float collectDist = 1.12f * radiiSum;
-                                                        if (distSqr < collectDist * collectDist)
-                                                        {
-                                                            int j = spatialGrid.gridSortedAgents[slotJ];
-                                                            ResolvePbdPair(
-                                                                i,
-                                                                j,
-                                                                diffX,
-                                                                diffY,
-                                                                distSqr,
-                                                                radiiSum,
-                                                                dtScale,
-                                                                softStiffnessDt,
-                                                                hardMinStiffnessDt,
-                                                                hardMaxStiffnessDt,
-                                                                agents);
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            }
                         }
-                        else
+
+                        if (!isSingleCell || forceWalkableCheck || bucketHasActive || anyFwdActive)
                         {
                             for (int slotI = bStart; slotI < bEnd; slotI++)
                             {
@@ -1280,139 +1172,65 @@ namespace Rts
 
                                 if (scanAllBuckets || bucketHasActive)
                                 {
-                                    for (int slotJ = slotI + 1; slotJ < bEnd; slotJ++)
-                                    {
-                                        if (spatialGrid.gridSortedCellX[slotJ] == cellX &&
-                                            spatialGrid.gridSortedCellY[slotJ] == cellY)
-                                        {
-                                            float diffX = pxI - pbdSortedPredX[slotJ];
-                                            float diffY = pyI - pbdSortedPredY[slotJ];
-                                            float distSqr = diffX * diffX + diffY * diffY;
-                                            if (distSqr < maxCollectSqr)
-                                            {
-                                                float radiiSum = radI + spatialGrid.gridSortedRadius[slotJ];
-                                                float collectDist = 1.12f * radiiSum;
-                                                if (distSqr < collectDist * collectDist)
-                                                {
-                                                    int j = spatialGrid.gridSortedAgents[slotJ];
-                                                    if (i < j)
-                                                    {
-                                                        ResolvePbdPair(
-                                                            i,
-                                                            j,
-                                                            diffX,
-                                                            diffY,
-                                                            distSqr,
-                                                            radiiSum,
-                                                            dtScale,
-                                                            softStiffnessDt,
-                                                            hardMinStiffnessDt,
-                                                            hardMaxStiffnessDt,
-                                                            agents);
-                                                    }
-                                                    else
-                                                    {
-                                                        ResolvePbdPair(
-                                                            j,
-                                                            i,
-                                                            -diffX,
-                                                            -diffY,
-                                                            distSqr,
-                                                            radiiSum,
-                                                            dtScale,
-                                                            softStiffnessDt,
-                                                            hardMinStiffnessDt,
-                                                            hardMaxStiffnessDt,
-                                                            agents);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                    ProcessPbdBucketRange(
+                                        spatialGrid,
+                                        i,
+                                        pxI,
+                                        pyI,
+                                        radI,
+                                        maxCollectSqr,
+                                        slotI + 1,
+                                        bEnd,
+                                        isSingleCell,
+                                        cellX,
+                                        cellY,
+                                        true,
+                                        dtScale,
+                                        softStiffnessDt,
+                                        hardMinStiffnessDt,
+                                        hardMaxStiffnessDt,
+                                        agents,
+                                        useFlowField,
+                                        flowFieldManager);
                                 }
 
-                                int fwdCount = spatialGrid.GatherFourForwardNeighborBuckets(
-                                    cellX,
-                                    cellY,
-                                    fwdStart,
-                                    fwdEnd,
-                                    fwdCx,
-                                    fwdCy,
-                                    fwdSingle,
-                                    fwdHasActive);
+                                if (!isSingleCell)
+                                {
+                                    fwdCount = spatialGrid.GatherFourForwardNeighborBuckets(
+                                        cellX,
+                                        cellY,
+                                        fwdStart,
+                                        fwdEnd,
+                                        fwdCx,
+                                        fwdCy,
+                                        fwdSingle,
+                                        fwdHasActive);
+                                }
 
                                 for (int d = 0; d < fwdCount; d++)
                                 {
                                     if (scanAllBuckets || fwdHasActive[d] != 0)
                                     {
-                                        int slotStart = fwdStart[d];
-                                        int slotEnd = fwdEnd[d];
-                                        if (fwdSingle[d] != 0)
-                                        {
-                                            for (int slotJ = slotStart; slotJ < slotEnd; slotJ++)
-                                            {
-                                                float diffX = pxI - pbdSortedPredX[slotJ];
-                                                float diffY = pyI - pbdSortedPredY[slotJ];
-                                                float distSqr = diffX * diffX + diffY * diffY;
-                                                if (distSqr < maxCollectSqr)
-                                                {
-                                                    float radiiSum = radI + spatialGrid.gridSortedRadius[slotJ];
-                                                    float collectDist = 1.12f * radiiSum;
-                                                    if (distSqr < collectDist * collectDist)
-                                                    {
-                                                        int j = spatialGrid.gridSortedAgents[slotJ];
-                                                        ResolvePbdPair(
-                                                            i,
-                                                            j,
-                                                            diffX,
-                                                            diffY,
-                                                            distSqr,
-                                                            radiiSum,
-                                                            dtScale,
-                                                            softStiffnessDt,
-                                                            hardMinStiffnessDt,
-                                                            hardMaxStiffnessDt,
-                                                            agents);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        else
-                                        {
-                                            int targetCellX = fwdCx[d];
-                                            int targetCellY = fwdCy[d];
-                                            for (int slotJ = slotStart; slotJ < slotEnd; slotJ++)
-                                            {
-                                                if (spatialGrid.gridSortedCellX[slotJ] == targetCellX &&
-                                                    spatialGrid.gridSortedCellY[slotJ] == targetCellY)
-                                                {
-                                                    float diffX = pxI - pbdSortedPredX[slotJ];
-                                                    float diffY = pyI - pbdSortedPredY[slotJ];
-                                                    float distSqr = diffX * diffX + diffY * diffY;
-                                                    if (distSqr < maxCollectSqr)
-                                                    {
-                                                        float radiiSum = radI + spatialGrid.gridSortedRadius[slotJ];
-                                                        float collectDist = 1.12f * radiiSum;
-                                                        if (distSqr < collectDist * collectDist)
-                                                        {
-                                                            int j = spatialGrid.gridSortedAgents[slotJ];
-                                                            ResolvePbdPair(
-                                                                i,
-                                                                j,
-                                                                diffX,
-                                                                diffY,
-                                                                distSqr,
-                                                                radiiSum,
-                                                                dtScale,
-                                                                softStiffnessDt,
-                                                                hardMinStiffnessDt,
-                                                                hardMaxStiffnessDt,
-                                                                agents);
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        ProcessPbdBucketRange(
+                                            spatialGrid,
+                                            i,
+                                            pxI,
+                                            pyI,
+                                            radI,
+                                            maxCollectSqr,
+                                            fwdStart[d],
+                                            fwdEnd[d],
+                                            fwdSingle[d] != 0,
+                                            fwdCx[d],
+                                            fwdCy[d],
+                                            false,
+                                            dtScale,
+                                            softStiffnessDt,
+                                            hardMinStiffnessDt,
+                                            hardMaxStiffnessDt,
+                                            agents,
+                                            useFlowField,
+                                            flowFieldManager);
                                     }
                                 }
                             }
@@ -1446,7 +1264,9 @@ namespace Rts
                                     softStiffnessDt,
                                     hardMinStiffnessDt,
                                     hardMaxStiffnessDt,
-                                    agents);
+                                    agents,
+                                    useFlowField,
+                                    flowFieldManager);
                             }
                         }
                     }
@@ -1456,21 +1276,6 @@ namespace Rts
                 {
                     if ((pbdAgentFlags[i] & 1) == 0)
                     {
-                        float sepSqr = pbdBlockAccumX[i] * pbdBlockAccumX[i] +
-                                       pbdBlockAccumY[i] * pbdBlockAccumY[i];
-                        if (sepSqr > 1e-12f)
-                        {
-                            float sepLen = MathUtils.Sqrt(sepSqr);
-                            pbdBlockNx[i] = pbdBlockAccumX[i] / sepLen;
-                            pbdBlockNy[i] = pbdBlockAccumY[i] / sepLen;
-                            float blockRef = 0.15f * spatialGrid.gridAgentRadius[i] * dtScale;
-                            pbdBlockStrength[i] = blockRef > 1e-6f ? MathUtils.Clamp01(sepLen / blockRef) : 0.0f;
-                        }
-                        else
-                        {
-                            pbdBlockStrength[i] = 0.0f;
-                        }
-
                         int overlapCount = pbdOverlapCount[i];
                         if (overlapCount > 0)
                         {
@@ -1488,17 +1293,44 @@ namespace Rts
                             pbdPredX[i] += cx;
                             pbdPredY[i] += cy;
                             pbdLastOverlapCount[i] = MathUtils.Max(pbdLastOverlapCount[i], overlapCount);
+                        }
 
-                            if (pbdIterations > 1 && pbdWallContact[i] != 0)
+                        if (overlapCount > 0 || pbdWallContact[i] != 0)
+                        {
+                            float px = pbdPredX[i];
+                            float py = pbdPredY[i];
+                            float wallBlockX = 0.0f;
+                            float wallBlockY = 0.0f;
+                            if (ProjectAgentAgainstNavMeshWalls(
+                                    ref px,
+                                    ref py,
+                                    ref agents[i].currentTriangle,
+                                    navMesh,
+                                    true,
+                                    ref wallBlockX,
+                                    ref wallBlockY))
                             {
-                                Float2 wallPos = new Float2(pbdPredX[i], pbdPredY[i]);
-                                GetNearestWalkablePositionResult wallRes = navMesh.TryMoveToWalkableAreaCached(wallPos, ref agents[i].currentTriangle);
-                                if (wallRes.wasMoved)
-                                {
-                                    pbdPredX[i] = wallRes.position.x;
-                                    pbdPredY[i] = wallRes.position.y;
-                                }
+                                pbdPredX[i] = px;
+                                pbdPredY[i] = py;
+                                pbdWallContact[i] = 1;
+                                pbdBlockAccumX[i] += wallBlockX;
+                                pbdBlockAccumY[i] += wallBlockY;
                             }
+                        }
+
+                        float sepSqr = pbdBlockAccumX[i] * pbdBlockAccumX[i] +
+                                       pbdBlockAccumY[i] * pbdBlockAccumY[i];
+                        if (sepSqr > 1e-12f)
+                        {
+                            float sepLen = MathUtils.Sqrt(sepSqr);
+                            pbdBlockNx[i] = pbdBlockAccumX[i] / sepLen;
+                            pbdBlockNy[i] = pbdBlockAccumY[i] / sepLen;
+                            float blockRef = 0.15f * spatialGrid.gridAgentRadius[i] * dtScale;
+                            pbdBlockStrength[i] = blockRef > 1e-6f ? MathUtils.Clamp01(sepLen / blockRef) : 0.0f;
+                        }
+                        else
+                        {
+                            pbdBlockStrength[i] = 0.0f;
                         }
                     }
 
@@ -1676,12 +1508,22 @@ namespace Rts
 
                                 if (checkWallClamp && pbdWallContact[idx] != 0)
                                 {
-                                    Float2 wallPos = new Float2(pbdPredX[idx], pbdPredY[idx]);
-                                    GetNearestWalkablePositionResult wallRes = navMesh.TryMoveToWalkableAreaCached(wallPos, ref agents[idx].currentTriangle);
-                                    if (wallRes.wasMoved)
+                                    float px = pbdPredX[idx];
+                                    float py = pbdPredY[idx];
+                                    float dummyBx = 0.0f;
+                                    float dummyBy = 0.0f;
+                                    if (ProjectAgentAgainstNavMeshWalls(
+                                            ref px,
+                                            ref py,
+                                            ref agents[idx].currentTriangle,
+                                            navMesh,
+                                            false,
+                                            ref dummyBx,
+                                            ref dummyBy))
                                     {
-                                        pbdPredX[idx] = wallRes.position.x;
-                                        pbdPredY[idx] = wallRes.position.y;
+                                        pbdPredX[idx] = px;
+                                        pbdPredY[idx] = py;
+                                        pbdWallContact[idx] = 1;
                                     }
                                 }
                             }
@@ -1712,6 +1554,14 @@ namespace Rts
                     if (disp.LengthSquared() < sleepDispSqr && !forceWalkableCheck && agents[i].wallContactSteps == 0)
                     {
                         agents[i].finalVelocity = Float2.Zero();
+                        if (pbdWallContact[i] != 0)
+                        {
+                            agents[i].wallContactSteps++;
+                        }
+                        else
+                        {
+                            agents[i].wallContactSteps = 0;
+                        }
                     }
                     else
                     {
@@ -1721,123 +1571,68 @@ namespace Rts
                             newPosition = currentPosition + disp;
                         }
 
-                        GetNearestWalkablePositionResult res = navMesh.TryMoveToWalkableAreaCached(newPosition, ref agents[i].currentTriangle);
-                        if (res.wasMoved)
-                        {
-                            newPosition = res.position;
-                            agents[i].wallContactSteps++;
-                        }
-                        else
-                        {
-                            agents[i].wallContactSteps = 0;
-                        }
-
-                        realized = newPosition - currentPosition;
-                        Float2 velocitySample = realized;
-                        if (velocitySample.LengthSquared() > speedDeltaTime * speedDeltaTime && speedDeltaTime > 0.0f)
-                        {
-                            velocitySample = velocitySample.Normalized() * speedDeltaTime;
-                        }
-
-                        if (res.wasMoved && speedDeltaTime > 0.0f && realized.LengthSquared() > speedDeltaTime * speedDeltaTime)
-                        {
-                            Float2 clampedStep = realized.Normalized() * speedDeltaTime;
-                            Float2 clampedPos = currentPosition + clampedStep;
-                            bool clampedWalkable = navMesh.worldBounds.IsInside(clampedPos) &&
-                                                   navMesh.FindUnwalkableTriangleForPoint(clampedPos) == -1;
-                            if (clampedWalkable)
-                            {
-                                realized = clampedStep;
-                                agents[i].currentTriangle = navMesh.FindWalkableTriangleForPoint(clampedPos);
-                            }
-                            else
-                            {
-                                bool currentWalkable = navMesh.worldBounds.IsInside(currentPosition) &&
-                                                       navMesh.FindUnwalkableTriangleForPoint(currentPosition) == -1;
-                                if (!currentWalkable)
-                                {
-                                    realized = clampedStep;
-                                    agents[i].currentTriangle = -1;
-                                }
-                                else
-                                {
-                                    Float2 slideProbe = currentPosition + clampedStep * 0.45f;
-                                    GetNearestWalkablePositionResult slideRes = navMesh.TryMoveToWalkableAreaCached(slideProbe, ref agents[i].currentTriangle);
-                                    Float2 slideStep = slideRes.position - currentPosition;
-                                    bool slideValid =
-                                        slideStep.LengthSquared() <= speedDeltaTime * speedDeltaTime &&
-                                        navMesh.worldBounds.IsInside(slideRes.position) &&
-                                        navMesh.FindUnwalkableTriangleForPoint(slideRes.position) == -1;
-                                    if (slideValid)
-                                    {
-                                        realized = slideStep;
-                                        velocitySample = slideStep;
-                                    }
-                                    else
-                                    {
-                                        realized = Float2.Zero();
-                                        velocitySample = Float2.Zero();
-                                        agents[i].currentTriangle = navMesh.FindWalkableTriangleForPoint(currentPosition);
-                                    }
-                                }
-                            }
-                        }
+                        Float2 velocitySample;
+                        CrowdSolverUtils.CommitAgentStepWithWallSlide(
+                            agents[i],
+                            currentPosition,
+                            newPosition,
+                            speedDeltaTime,
+                            pbdWallContact[i] != 0,
+                            navMesh,
+                            out realized,
+                            out velocitySample);
 
                         agents[i].finalVelocity = (agents[i].finalVelocity * prevDtRatio) * velFeedbackDt + velocitySample * (1.0f - velFeedbackDt);
                         agentPositions[i] = currentPosition + realized;
                     }
 
-                    if (agents[i].followingPath && !agents[i].destinationUpdateNeeded)
+                    bool flowGoalDirect = false;
+                    if (useFlowField &&
+                        agents[i].followingPath &&
+                        !agents[i].destinationUpdateNeeded &&
+                        pbdBlockedByArrived[i] != 0 &&
+                        pbdCrowdArriveTime[i] + deltaTime >= 0.22f)
                     {
                         float forwardDisp = realized.x * agents[i].pathVelocity.x + realized.y * agents[i].pathVelocity.y;
-                        if (pbdBlockedByArrived[i] != 0 && forwardDisp < 0.35f * speedDeltaTime)
+                        if (forwardDisp < 0.35f * speedDeltaTime)
                         {
-                            pbdCrowdArriveTime[i] += deltaTime;
-                            if (pbdCrowdArriveTime[i] >= 0.22f)
+                            int slotsCount = flowFieldManager.goalSlotByAgent.Count;
+                            int slot = (i >= 0 && i < slotsCount) ? flowFieldManager.goalSlotByAgent[i] : -1;
+                            if (slot != -1)
                             {
-                                int wpCount = agents[i].waypoints.Count;
-                                Float2 lastWp = (wpCount > 0) ? agents[i].waypoints[wpCount - 1] : agents[i].destination;
-                                bool lastWpIsGoal =
-                                    (wpCount > 0) &&
-                                    (((lastWp - agents[i].destination).LengthSquared() <= 1.0f) ||
-                                     navMesh.IsDestinationUnreachableOrUnwalkable(agentPositions[i], agents[i].destination));
-                                bool canReachLastWp = false;
-                                if (lastWpIsGoal)
+                                Float2 resolvedGoal = flowFieldManager.agentResolvedGoal[i];
+                                int curTri = agents[i].currentTriangle;
+                                int costCount = flowFieldManager.flowFields[slot].triangleCost.Count;
+                                if (curTri >= 0 &&
+                                    curTri < costCount &&
+                                    flowFieldManager.flowFields[slot].IsTriangleCovered(curTri) &&
+                                    flowFieldManager.flowFields[slot].triangleCost[curTri] <= 40.0f)
                                 {
-                                    Float2 toTarget = lastWp - agentPositions[i];
-                                    float toTargetLenSqr = toTarget.LengthSquared();
-                                    Float2 pulledTarget = lastWp;
-                                    if (toTargetLenSqr > 0.01f)
-                                    {
-                                        float toTargetLen = MathUtils.Sqrt(toTargetLenSqr);
-                                        float pullDistance = MathUtils.Min(0.05f, toTargetLen * 0.25f);
-                                        pulledTarget = lastWp - toTarget * (pullDistance / toTargetLen);
-                                    }
-                                    canReachLastWp = navMesh.CanPointsBeReachedInStraightLine(agentPositions[i], pulledTarget);
+                                    flowGoalDirect = CrowdSolverUtils.CanReachPointCleanly(agentPositions[i], resolvedGoal, navMesh);
                                 }
-
-                                if (lastWpIsGoal && canReachLastWp)
-                                {
-                                    agents[i].followingPath = false;
-                                    agents[i].currentWaypointIndex = wpCount;
-                                    agents[i].pathVelocity = Float2.Zero();
-                                    agents[i].pathMovementFailuresCount = 0;
-                                }
-                                else if (!lastWpIsGoal)
-                                {
-                                    agents[i].destinationUpdateNeeded = true;
-                                }
-                                pbdCrowdArriveTime[i] = 0.0f;
                             }
                         }
-                        else
-                        {
-                            pbdCrowdArriveTime[i] = MathUtils.Max(0.0f, pbdCrowdArriveTime[i] - 2.0f * deltaTime);
-                        }
                     }
-                    else
+
+                    float arriveTimer = pbdCrowdArriveTime[i];
+                    bool arrivedViaCrowd = CrowdSolverUtils.UpdateCrowdArrivalTimer(
+                        agents[i],
+                        agentPositions[i],
+                        realized,
+                        speedDeltaTime,
+                        deltaTime,
+                        pbdBlockedByArrived[i] != 0,
+                        flowGoalDirect,
+                        navMesh,
+                        ref arriveTimer);
+                    pbdCrowdArriveTime[i] = arriveTimer;
+                    if (arrivedViaCrowd && useFlowField)
                     {
-                        pbdCrowdArriveTime[i] = 0.0f;
+                        int slotsCount = flowFieldManager.goalSlotByAgent.Count;
+                        if (i < slotsCount)
+                        {
+                            flowFieldManager.goalSlotByAgent[i] = -1;
+                        }
                     }
                 }
             }

@@ -6,7 +6,6 @@ namespace Rts
     {
         public int goalTriangle;
         public Float2 goalPosition;
-        public bool goalIsClamped;
         public bool isBuiltForCurrentNavMesh;
         public int lastUsedStep;
         public int lastRebuiltStep;
@@ -26,7 +25,6 @@ namespace Rts
         {
             goalTriangle = -1;
             goalPosition = Float2.Zero();
-            goalIsClamped = false;
             isBuiltForCurrentNavMesh = false;
             lastUsedStep = 0;
             lastRebuiltStep = -1;
@@ -48,7 +46,6 @@ namespace Rts
         {
             goalTriangle = -1;
             goalPosition = Float2.Zero();
-            goalIsClamped = false;
             isBuiltForCurrentNavMesh = false;
             lastUsedStep = 0;
             lastRebuiltStep = -1;

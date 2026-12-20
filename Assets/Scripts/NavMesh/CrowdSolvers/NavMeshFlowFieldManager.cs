@@ -7,7 +7,6 @@ namespace Rts
         public int maxFlowFields;
         public int flowFieldMinGroupSize;
         public int flowFieldKeepGroupSize;
-        public int congestionRefreshInterval;
         public int congestionRefreshMinGroupSize;
         public int maxNewBuildsPerStep;
         public int maxRefreshBuildsPerStep;
@@ -28,7 +27,6 @@ namespace Rts
         public List<int> triangleToFieldSlot;
         public List<float> triangleArea;
         public List<float> triangleOccupancy;
-        public List<float> triangleCongestion;
         public List<int> touchedTriangles;
 
         public List<float> triangleDiffusedCongestion;
@@ -52,7 +50,6 @@ namespace Rts
         public List<Float2> macroRegionCentroid;
         public List<float> macroRegionArea;
         public List<float> macroRegionOccupancy;
-        public List<float> macroRegionCongestion;
         public List<float> macroRegionSmoothedCongestion;
         public List<int> macroRegionSmoothedStep;
         public List<int> touchedMacroRegions;
@@ -141,7 +138,6 @@ namespace Rts
             maxFlowFields = 64;
             flowFieldMinGroupSize = 12;
             flowFieldKeepGroupSize = 6;
-            congestionRefreshInterval = 90;
             congestionRefreshMinGroupSize = 20;
             maxNewBuildsPerStep = 1;
             maxRefreshBuildsPerStep = 1;
@@ -171,7 +167,6 @@ namespace Rts
             triangleToFieldSlot = new List<int>();
             triangleArea = new List<float>();
             triangleOccupancy = new List<float>();
-            triangleCongestion = new List<float>();
             touchedTriangles = new List<int>();
 
             triangleDiffusedCongestion = new List<float>();
@@ -193,7 +188,6 @@ namespace Rts
             macroRegionCentroid = new List<Float2>();
             macroRegionArea = new List<float>();
             macroRegionOccupancy = new List<float>();
-            macroRegionCongestion = new List<float>();
             macroRegionSmoothedCongestion = new List<float>();
             macroRegionSmoothedStep = new List<int>();
             touchedMacroRegions = new List<int>();
@@ -408,7 +402,6 @@ namespace Rts
             macroRegionCentroid.Clear();
             macroRegionArea.Clear();
             macroRegionOccupancy.Clear();
-            macroRegionCongestion.Clear();
             macroRegionSmoothedCongestion.Clear();
             macroRegionSmoothedStep.Clear();
             touchedMacroRegions.Clear();
@@ -427,6 +420,15 @@ namespace Rts
             rawGoalTriangleClusterAnchor.Clear();
 
             goalTriangleTouched.Clear();
+            ClearPerAgentVectors();
+            fastAttachAgents.Clear();
+            fastAttachSlots.Clear();
+            fastDetachAgents.Clear();
+            fastDetachNeedsRepath.Clear();
+        }
+
+        public void ClearPerAgentVectors()
+        {
             goalSlotByAgent.Clear();
             agentGoalTriangle.Clear();
             agentOwnGoalTriangle.Clear();
@@ -440,6 +442,7 @@ namespace Rts
             agentCachedGoalClamped.Clear();
             agentWasFlowField.Clear();
             agentNextInGoalGroup.Clear();
+            agentNextInDestCell.Clear();
             agentMesoCacheTri.Clear();
             agentMesoCacheSlot.Clear();
             agentMesoCacheRebuiltStep.Clear();
@@ -449,23 +452,67 @@ namespace Rts
             agentStuckAnchorPos.Clear();
             agentStuckSteps.Clear();
             agentAstarFallbackUntilStep.Clear();
-            fastAttachAgents.Clear();
-            fastAttachSlots.Clear();
-            fastDetachAgents.Clear();
-            fastDetachNeedsRepath.Clear();
+        }
+
+        public void EnsureAgentCapacity(int agentsCount)
+        {
+            int prevSize = agentCachedGoalValid.Count;
+            goalSlotByAgent.Resize(agentsCount);
+            agentGoalTriangle.Resize(agentsCount);
+            agentOwnGoalTriangle.Resize(agentsCount);
+            agentResolvedGoal.Resize(agentsCount);
+            agentGoalClamped.Resize(agentsCount);
+            agentCachedDestX.Resize(agentsCount);
+            agentCachedDestY.Resize(agentsCount);
+            agentCachedGoalValid.Resize(agentsCount);
+            agentCachedGoalTriangle.Resize(agentsCount);
+            agentCachedResolvedGoal.Resize(agentsCount);
+            agentCachedGoalClamped.Resize(agentsCount);
+            agentWasFlowField.Resize(agentsCount);
+            agentNextInGoalGroup.Resize(agentsCount);
+            agentNextInDestCell.Resize(agentsCount);
+            agentMesoCacheTri.Resize(agentsCount);
+            agentMesoCacheSlot.Resize(agentsCount);
+            agentMesoCacheRebuiltStep.Resize(agentsCount);
+            agentMesoCacheValid.Resize(agentsCount);
+            agentMesoCacheCountdown.Resize(agentsCount);
+            agentMesoCacheTarget.Resize(agentsCount);
+            agentStuckAnchorPos.Resize(agentsCount);
+            agentStuckSteps.Resize(agentsCount);
+            agentAstarFallbackUntilStep.Resize(agentsCount);
+
+            for (int k = prevSize; k < agentsCount; k++)
+            {
+                goalSlotByAgent[k] = -1;
+                agentGoalTriangle[k] = -1;
+                agentOwnGoalTriangle[k] = -1;
+                agentResolvedGoal[k] = Float2.Zero();
+                agentGoalClamped[k] = 0;
+                agentCachedDestX[k] = 0.0f;
+                agentCachedDestY[k] = 0.0f;
+                agentCachedGoalValid[k] = 0;
+                agentCachedGoalTriangle[k] = -1;
+                agentCachedResolvedGoal[k] = Float2.Zero();
+                agentCachedGoalClamped[k] = 0;
+                agentWasFlowField[k] = 0;
+                agentNextInGoalGroup[k] = -1;
+                agentNextInDestCell[k] = -1;
+                agentMesoCacheTri[k] = -1;
+                agentMesoCacheSlot[k] = -1;
+                agentMesoCacheRebuiltStep[k] = -1;
+                agentMesoCacheValid[k] = 0;
+                agentMesoCacheCountdown[k] = 0;
+                agentMesoCacheTarget[k] = Float2.Zero();
+                agentStuckAnchorPos[k] = Float2.Zero();
+                agentStuckSteps[k] = 0;
+                agentAstarFallbackUntilStep[k] = 0;
+            }
         }
 
         public void OnAgentsRemoved()
         {
             lastPreparedAgentsCount = -1;
-            goalSlotByAgent.Clear();
-            agentGoalTriangle.Clear();
-            agentOwnGoalTriangle.Clear();
-            agentResolvedGoal.Clear();
-            agentGoalClamped.Clear();
-            agentCachedGoalValid.Clear();
-            agentWasFlowField.Clear();
-            agentMesoCacheValid.Clear();
+            ClearPerAgentVectors();
         }
 
         public void BuildMacroRegionGraph(NavMesh navMesh)
@@ -484,7 +531,6 @@ namespace Rts
             macroRegionCentroid.Clear();
             macroRegionArea.Clear();
             macroRegionOccupancy.Clear();
-            macroRegionCongestion.Clear();
             touchedMacroRegions.Clear();
             macroEdgeStarts.Clear();
             macroEdgeTargets.Clear();
@@ -609,7 +655,6 @@ namespace Rts
             }
 
             macroRegionOccupancy.Resize(macroRegionsCount);
-            macroRegionCongestion.Resize(macroRegionsCount);
             macroDist.Resize(macroRegionsCount);
             macroParent.Resize(macroRegionsCount);
             macroSourceStamps.Resize(macroRegionsCount);
@@ -618,7 +663,6 @@ namespace Rts
             for (int r = 0; r < macroRegionsCount; r++)
             {
                 macroRegionOccupancy[r] = 0.0f;
-                macroRegionCongestion[r] = 0.0f;
                 macroDist[r] = 1e30f;
                 macroParent[r] = -1;
                 macroSourceStamps[r] = 0;
@@ -769,13 +813,6 @@ namespace Rts
             }
         }
 
-        public bool IsFlowFieldSyncedWithNavMesh(NavMesh navMesh)
-        {
-            int trianglesCount = navMesh.trianglesWalkability.Count;
-            int slotMapCount = triangleToFieldSlot.Count;
-            return hasSyncedNavMesh && !navMesh.flowFieldNeedsSync && slotMapCount == trianglesCount;
-        }
-
         public void SyncWithNavMesh(NavMesh navMesh)
         {
             int trianglesCount = navMesh.trianglesWalkability.Count;
@@ -812,7 +849,6 @@ namespace Rts
                         triangleToFieldSlot.Resize(trianglesCount, -1);
                         triangleArea.Resize(trianglesCount, 1.0f);
                         triangleOccupancy.Resize(trianglesCount, 0.0f);
-                        triangleCongestion.Resize(trianglesCount, 0.0f);
                         triangleDiffusedCongestion.Resize(trianglesCount, 0.0f);
                         triangleSmoothedCongestion.Resize(trianglesCount, 0.0f);
                         triangleSmoothedCongestionStep.Resize(trianglesCount, 0);
@@ -841,7 +877,6 @@ namespace Rts
                         {
                             triangleToFieldSlot[t] = -1;
                             triangleOccupancy[t] = 0.0f;
-                            triangleCongestion[t] = 0.0f;
                             triangleDiffusedCongestion[t] = 0.0f;
                             triangleSmoothedCongestion[t] = 0.0f;
                             triangleSmoothedCongestionStep[t] = 0;
@@ -891,7 +926,6 @@ namespace Rts
                         if (t >= 0 && t < trianglesCount)
                         {
                             triangleOccupancy[t] = 0.0f;
-                            triangleCongestion[t] = 0.0f;
                         }
                     }
                     touchedTriangles.Clear();
@@ -973,7 +1007,6 @@ namespace Rts
                 triangleToFieldSlot.Resize(trianglesCount);
                 triangleArea.Resize(trianglesCount);
                 triangleOccupancy.Resize(trianglesCount);
-                triangleCongestion.Resize(trianglesCount);
                 triangleDiffusedCongestion.Resize(trianglesCount);
                 triangleSmoothedCongestion.Resize(trianglesCount);
                 triangleSmoothedCongestionStep.Resize(trianglesCount);
@@ -992,7 +1025,6 @@ namespace Rts
                 {
                     triangleToFieldSlot[t] = -1;
                     triangleOccupancy[t] = 0.0f;
-                    triangleCongestion[t] = 0.0f;
                     triangleDiffusedCongestion[t] = 0.0f;
                     triangleSmoothedCongestion[t] = 0.0f;
                     triangleSmoothedCongestionStep[t] = 0;
@@ -1418,25 +1450,6 @@ namespace Rts
             return a + dir * clampedT;
         }
 
-        public static Float2 ComputeInsetCornerTarget(
-            Float2 cornerPos,
-            int otherVertex,
-            NavMesh navMesh)
-        {
-            if (otherVertex >= 0 && otherVertex < navMesh.allPoints.Count)
-            {
-                Float2 insetDir = navMesh.allPoints[otherVertex] - cornerPos;
-                float insetLenSqr = insetDir.LengthSquared();
-                if (insetLenSqr > 1e-8f)
-                {
-                    float insetLen = MathUtils.Sqrt(insetLenSqr);
-                    float inset = MathUtils.Min(0.25f, 0.20f * insetLen);
-                    return cornerPos + insetDir * (inset / insetLen);
-                }
-            }
-            return cornerPos;
-        }
-
         public static Float2 ComputeLaneInsetCornerTarget(
             Float2 position,
             Float2 apex,
@@ -1558,7 +1571,6 @@ namespace Rts
             int slot,
             int goalTriangle,
             Float2 goalPosition,
-            bool goalIsClamped,
             int groupCount,
             bool isRefresh,
             List<Agent> agents,
@@ -1705,7 +1717,6 @@ namespace Rts
             {
                 flowFields[slot].goalTriangle = goalTriangle;
                 flowFields[slot].goalPosition = goalPosition;
-                flowFields[slot].goalIsClamped = goalIsClamped;
                 flowFields[slot].isBuiltForCurrentNavMesh = true;
                 flowFields[slot].lastRebuiltStep = currentStep;
                 triangleToFieldSlot[goalTriangle] = slot;
@@ -1854,7 +1865,6 @@ namespace Rts
 
             flowFields[slot].goalTriangle = goalTriangle;
             flowFields[slot].goalPosition = goalPosition;
-            flowFields[slot].goalIsClamped = goalIsClamped;
             flowFields[slot].isBuiltForCurrentNavMesh = true;
             flowFields[slot].lastRebuiltStep = currentStep;
             triangleToFieldSlot[goalTriangle] = slot;
@@ -2127,7 +2137,6 @@ namespace Rts
                 if (t >= 0 && t < trianglesCount)
                 {
                     triangleOccupancy[t] = 0.0f;
-                    triangleCongestion[t] = 0.0f;
                 }
             }
             touchedTriangles.Clear();
@@ -2215,7 +2224,6 @@ namespace Rts
                 if (r >= 0 && r < macroRegionsCount)
                 {
                     macroRegionOccupancy[r] = 0.0f;
-                    macroRegionCongestion[r] = 0.0f;
                 }
             }
             touchedMacroRegions.Clear();
@@ -2228,7 +2236,6 @@ namespace Rts
                 float cong = MathUtils.Min(
                     maxCongestionMultiplier,
                     rawDensity * congestionWeight * 2.0f);
-                triangleCongestion[t] = cong;
 
                 if (diffusedTouchedMarks[t] == 0)
                 {
@@ -2391,7 +2398,6 @@ namespace Rts
                 float rawMacroCong = MathUtils.Min(
                     maxCongestionMultiplier,
                     rawRegDensity * congestionWeight * 2.0f);
-                macroRegionCongestion[r] = rawMacroCong;
 
                 float prevMs = GetDecayedMacroCongestion(r);
                 float blendedM = prevMs * 0.60f + rawMacroCong * 0.40f;
@@ -2438,57 +2444,7 @@ namespace Rts
                 lastPreparedAgentsCount > 0 &&
                 agentsCount > lastPreparedAgentsCount)
             {
-                int prevSize = agentCachedGoalValid.Count;
-                goalSlotByAgent.Resize(agentsCount);
-                agentGoalTriangle.Resize(agentsCount);
-                agentOwnGoalTriangle.Resize(agentsCount);
-                agentResolvedGoal.Resize(agentsCount);
-                agentGoalClamped.Resize(agentsCount);
-                agentCachedDestX.Resize(agentsCount);
-                agentCachedDestY.Resize(agentsCount);
-                agentCachedGoalValid.Resize(agentsCount);
-                agentCachedGoalTriangle.Resize(agentsCount);
-                agentCachedResolvedGoal.Resize(agentsCount);
-                agentCachedGoalClamped.Resize(agentsCount);
-                agentWasFlowField.Resize(agentsCount);
-                agentNextInGoalGroup.Resize(agentsCount);
-                agentNextInDestCell.Resize(agentsCount);
-                agentMesoCacheTri.Resize(agentsCount);
-                agentMesoCacheSlot.Resize(agentsCount);
-                agentMesoCacheRebuiltStep.Resize(agentsCount);
-                agentMesoCacheValid.Resize(agentsCount);
-                agentMesoCacheCountdown.Resize(agentsCount);
-                agentMesoCacheTarget.Resize(agentsCount);
-                agentStuckAnchorPos.Resize(agentsCount);
-                agentStuckSteps.Resize(agentsCount);
-                agentAstarFallbackUntilStep.Resize(agentsCount);
-
-                for (int k = prevSize; k < agentsCount; k++)
-                {
-                    goalSlotByAgent[k] = -1;
-                    agentGoalTriangle[k] = -1;
-                    agentOwnGoalTriangle[k] = -1;
-                    agentResolvedGoal[k] = Float2.Zero();
-                    agentGoalClamped[k] = 0;
-                    agentCachedDestX[k] = 0.0f;
-                    agentCachedDestY[k] = 0.0f;
-                    agentCachedGoalValid[k] = 0;
-                    agentCachedGoalTriangle[k] = -1;
-                    agentCachedResolvedGoal[k] = Float2.Zero();
-                    agentCachedGoalClamped[k] = 0;
-                    agentWasFlowField[k] = 0;
-                    agentNextInGoalGroup[k] = -1;
-                    agentNextInDestCell[k] = -1;
-                    agentMesoCacheTri[k] = -1;
-                    agentMesoCacheSlot[k] = -1;
-                    agentMesoCacheRebuiltStep[k] = -1;
-                    agentMesoCacheValid[k] = 0;
-                    agentMesoCacheCountdown[k] = 0;
-                    agentMesoCacheTarget[k] = Float2.Zero();
-                    agentStuckAnchorPos[k] = Float2.Zero();
-                    agentStuckSteps[k] = 0;
-                    agentAstarFallbackUntilStep[k] = 0;
-                }
+                EnsureAgentCapacity(agentsCount);
                 lastPreparedAgentsCount = agentsCount;
             }
 
@@ -2810,53 +2766,7 @@ namespace Rts
             lastMacroDiscoveryStep = currentStep;
             lastPreparedAgentsCount = agentsCount;
 
-            int prevAgentsCount = agentCachedGoalValid.Count;
-
-            goalSlotByAgent.Resize(agentsCount);
-            agentGoalTriangle.Resize(agentsCount);
-            agentOwnGoalTriangle.Resize(agentsCount);
-            agentResolvedGoal.Resize(agentsCount);
-            agentGoalClamped.Resize(agentsCount);
-            agentCachedDestX.Resize(agentsCount);
-            agentCachedDestY.Resize(agentsCount);
-            agentCachedGoalValid.Resize(agentsCount);
-            agentCachedGoalTriangle.Resize(agentsCount);
-            agentCachedResolvedGoal.Resize(agentsCount);
-            agentCachedGoalClamped.Resize(agentsCount);
-            agentWasFlowField.Resize(agentsCount);
-            agentNextInGoalGroup.Resize(agentsCount);
-            agentNextInDestCell.Resize(agentsCount);
-            agentMesoCacheTri.Resize(agentsCount);
-            agentMesoCacheSlot.Resize(agentsCount);
-            agentMesoCacheRebuiltStep.Resize(agentsCount);
-            agentMesoCacheValid.Resize(agentsCount);
-            agentMesoCacheCountdown.Resize(agentsCount);
-            agentMesoCacheTarget.Resize(agentsCount);
-            agentStuckAnchorPos.Resize(agentsCount);
-            agentStuckSteps.Resize(agentsCount);
-            agentAstarFallbackUntilStep.Resize(agentsCount);
-
-            for (int k = prevAgentsCount; k < agentsCount; k++)
-            {
-                goalSlotByAgent[k] = -1;
-                agentCachedDestX[k] = 0.0f;
-                agentCachedDestY[k] = 0.0f;
-                agentCachedGoalValid[k] = 0;
-                agentCachedGoalTriangle[k] = -1;
-                agentCachedResolvedGoal[k] = Float2.Zero();
-                agentCachedGoalClamped[k] = 0;
-                agentWasFlowField[k] = 0;
-                agentNextInDestCell[k] = -1;
-                agentMesoCacheTri[k] = -1;
-                agentMesoCacheSlot[k] = -1;
-                agentMesoCacheRebuiltStep[k] = -1;
-                agentMesoCacheValid[k] = 0;
-                agentMesoCacheCountdown[k] = 0;
-                agentMesoCacheTarget[k] = Float2.Zero();
-                agentStuckAnchorPos[k] = Float2.Zero();
-                agentStuckSteps[k] = 0;
-                agentAstarFallbackUntilStep[k] = 0;
-            }
+            EnsureAgentCapacity(agentsCount);
 
             if (navMeshChanged || agentIndicesShifted)
             {
@@ -3419,7 +3329,7 @@ namespace Rts
                                     congestionReady = true;
                                 }
                                 int rep = goalTriangleRepresentativeAgent[gt];
-                                BuildFlowField(slot, gt, agentResolvedGoal[rep], agentGoalClamped[rep] != 0, groupCount, true, agents, navMesh);
+                                BuildFlowField(slot, gt, agentResolvedGoal[rep], groupCount, true, agents, navMesh);
                                 flowFields[slot].lastUsedStep = currentStep;
                                 flowFields[slot].activeAgentsCount = groupCount;
                                 newBuilds++;
@@ -3468,7 +3378,7 @@ namespace Rts
                             else
                             {
                                 int rep = goalTriangleRepresentativeAgent[gt];
-                                BuildFlowField(slot, gt, agentResolvedGoal[rep], agentGoalClamped[rep] != 0, groupCount, true, agents, navMesh);
+                                BuildFlowField(slot, gt, agentResolvedGoal[rep], groupCount, true, agents, navMesh);
                                 flowFields[slot].lastUsedStep = currentStep;
                                 flowFields[slot].activeAgentsCount = groupCount;
                                 refreshBuilds++;
@@ -3522,7 +3432,7 @@ namespace Rts
                                 congestionReady = true;
                             }
                             int rep = goalTriangleRepresentativeAgent[gt];
-                            BuildFlowField(bestSlot, gt, agentResolvedGoal[rep], agentGoalClamped[rep] != 0, groupCount, false, agents, navMesh);
+                            BuildFlowField(bestSlot, gt, agentResolvedGoal[rep], groupCount, false, agents, navMesh);
                             flowFields[bestSlot].lastUsedStep = currentStep;
                             flowFields[bestSlot].activeAgentsCount = groupCount;
                             newBuilds++;

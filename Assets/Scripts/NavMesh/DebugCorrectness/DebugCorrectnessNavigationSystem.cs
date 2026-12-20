@@ -113,6 +113,58 @@ namespace Rts
                 sceneAnomalies);
         }
 
+        public void ReanalyzeNavMeshOnRebuild(
+            NavigationSystem navigationSystem,
+            int step)
+        {
+            lastObservedNavMeshBuildCount = navigationSystem.navMeshBuildCount;
+            lastAnalyzedNavMeshStep = step;
+            DebugCorrectnessNavMesh.Analyze(
+                navigationSystem.navMesh,
+                navigationSystem.obstacles,
+                navigationSystem.agents,
+                navigationSystem.agentPositions,
+                navigationSystem.agentTypes,
+                config,
+                currentSceneResult.sceneName,
+                step,
+                true,
+                ref currentSceneResult.navMesh,
+                sceneAnomalies);
+            pathfindingAnalyzer.BuildForNavMesh(navigationSystem.navMesh, navigationSystem.navMeshBuildCount);
+            if (config.staticProbesOnRebuild > 0)
+            {
+                CorrectnessConfig probeConfig = new CorrectnessConfig();
+                probeConfig.timeSeriesSampleInterval = config.timeSeriesSampleInterval;
+                probeConfig.agentAnalysisStepInterval = config.agentAnalysisStepInterval;
+                probeConfig.navMeshReanalysisMinSteps = config.navMeshReanalysisMinSteps;
+                probeConfig.livePathCheckStepInterval = config.livePathCheckStepInterval;
+                probeConfig.staticProbesOnRebuild = config.staticProbesOnRebuild;
+                probeConfig.maxAnomaliesPerCategory = config.maxAnomaliesPerCategory;
+                probeConfig.maxStaticPathProbes = config.staticProbesOnRebuild;
+                probeConfig.maxLivePathChecksPerScene = config.maxLivePathChecksPerScene;
+                probeConfig.slidingWindowSteps = config.slidingWindowSteps;
+                probeConfig.sliverMinAngleDegrees = config.sliverMinAngleDegrees;
+                probeConfig.duplicateVertexEpsilon = config.duplicateVertexEpsilon;
+                probeConfig.degenerateAreaEpsilon = config.degenerateAreaEpsilon;
+                probeConfig.arrivalDistanceTolerance = config.arrivalDistanceTolerance;
+                probeConfig.denseCrowdDensityThreshold = config.denseCrowdDensityThreshold;
+                probeConfig.summaryFileName = config.summaryFileName;
+                probeConfig.timeSeriesFileName = config.timeSeriesFileName;
+                probeConfig.anomaliesFileName = config.anomaliesFileName;
+
+                pathfindingAnalyzer.RunStaticProbes(
+                    navigationSystem.navMesh,
+                    navigationSystem.navMeshBuildCount,
+                    currentSceneResult.navMesh,
+                    probeConfig,
+                    currentSceneResult.sceneName,
+                    step,
+                    currentSceneResult.pathfinding,
+                    sceneAnomalies);
+            }
+        }
+
         public void AfterStep(
             NavigationSystem navigationSystem,
             int step,
@@ -122,52 +174,7 @@ namespace Rts
             if (navigationSystem.navMeshBuildCount != lastObservedNavMeshBuildCount &&
                 (step - lastAnalyzedNavMeshStep) >= config.navMeshReanalysisMinSteps)
             {
-                lastObservedNavMeshBuildCount = navigationSystem.navMeshBuildCount;
-                lastAnalyzedNavMeshStep = step;
-                DebugCorrectnessNavMesh.Analyze(
-                    navigationSystem.navMesh,
-                    navigationSystem.obstacles,
-                    navigationSystem.agents,
-                    navigationSystem.agentPositions,
-                    navigationSystem.agentTypes,
-                    config,
-                    currentSceneResult.sceneName,
-                    step,
-                    true,
-                    ref currentSceneResult.navMesh,
-                    sceneAnomalies);
-                pathfindingAnalyzer.BuildForNavMesh(navigationSystem.navMesh, navigationSystem.navMeshBuildCount);
-                if (config.staticProbesOnRebuild > 0)
-                {
-                    CorrectnessConfig probeConfig = new CorrectnessConfig();
-                    probeConfig.timeSeriesSampleInterval = config.timeSeriesSampleInterval;
-                    probeConfig.agentAnalysisStepInterval = config.agentAnalysisStepInterval;
-                    probeConfig.navMeshReanalysisMinSteps = config.navMeshReanalysisMinSteps;
-                    probeConfig.livePathCheckStepInterval = config.livePathCheckStepInterval;
-                    probeConfig.staticProbesOnRebuild = config.staticProbesOnRebuild;
-                    probeConfig.maxAnomaliesPerCategory = config.maxAnomaliesPerCategory;
-                    probeConfig.maxStaticPathProbes = config.staticProbesOnRebuild;
-                    probeConfig.maxLivePathChecksPerScene = config.maxLivePathChecksPerScene;
-                    probeConfig.slidingWindowSteps = config.slidingWindowSteps;
-                    probeConfig.sliverMinAngleDegrees = config.sliverMinAngleDegrees;
-                    probeConfig.duplicateVertexEpsilon = config.duplicateVertexEpsilon;
-                    probeConfig.degenerateAreaEpsilon = config.degenerateAreaEpsilon;
-                    probeConfig.arrivalDistanceTolerance = config.arrivalDistanceTolerance;
-                    probeConfig.denseCrowdDensityThreshold = config.denseCrowdDensityThreshold;
-                    probeConfig.summaryFileName = config.summaryFileName;
-                    probeConfig.timeSeriesFileName = config.timeSeriesFileName;
-                    probeConfig.anomaliesFileName = config.anomaliesFileName;
-
-                    pathfindingAnalyzer.RunStaticProbes(
-                        navigationSystem.navMesh,
-                        navigationSystem.navMeshBuildCount,
-                        currentSceneResult.navMesh,
-                        probeConfig,
-                        currentSceneResult.sceneName,
-                        step,
-                        currentSceneResult.pathfinding,
-                        sceneAnomalies);
-                }
+                ReanalyzeNavMeshOnRebuild(navigationSystem, step);
             }
 
             int stepStride = config.agentAnalysisStepInterval > 0 ? config.agentAnalysisStepInterval : 1;
@@ -223,51 +230,7 @@ namespace Rts
         {
             if (navigationSystem.navMeshBuildCount != lastObservedNavMeshBuildCount)
             {
-                lastObservedNavMeshBuildCount = navigationSystem.navMeshBuildCount;
-                DebugCorrectnessNavMesh.Analyze(
-                    navigationSystem.navMesh,
-                    navigationSystem.obstacles,
-                    navigationSystem.agents,
-                    navigationSystem.agentPositions,
-                    navigationSystem.agentTypes,
-                    config,
-                    currentSceneResult.sceneName,
-                    lastStepNumber,
-                    true,
-                    ref currentSceneResult.navMesh,
-                    sceneAnomalies);
-                pathfindingAnalyzer.BuildForNavMesh(navigationSystem.navMesh, navigationSystem.navMeshBuildCount);
-                if (config.staticProbesOnRebuild > 0)
-                {
-                    CorrectnessConfig probeConfig = new CorrectnessConfig();
-                    probeConfig.timeSeriesSampleInterval = config.timeSeriesSampleInterval;
-                    probeConfig.agentAnalysisStepInterval = config.agentAnalysisStepInterval;
-                    probeConfig.navMeshReanalysisMinSteps = config.navMeshReanalysisMinSteps;
-                    probeConfig.livePathCheckStepInterval = config.livePathCheckStepInterval;
-                    probeConfig.staticProbesOnRebuild = config.staticProbesOnRebuild;
-                    probeConfig.maxAnomaliesPerCategory = config.maxAnomaliesPerCategory;
-                    probeConfig.maxStaticPathProbes = config.staticProbesOnRebuild;
-                    probeConfig.maxLivePathChecksPerScene = config.maxLivePathChecksPerScene;
-                    probeConfig.slidingWindowSteps = config.slidingWindowSteps;
-                    probeConfig.sliverMinAngleDegrees = config.sliverMinAngleDegrees;
-                    probeConfig.duplicateVertexEpsilon = config.duplicateVertexEpsilon;
-                    probeConfig.degenerateAreaEpsilon = config.degenerateAreaEpsilon;
-                    probeConfig.arrivalDistanceTolerance = config.arrivalDistanceTolerance;
-                    probeConfig.denseCrowdDensityThreshold = config.denseCrowdDensityThreshold;
-                    probeConfig.summaryFileName = config.summaryFileName;
-                    probeConfig.timeSeriesFileName = config.timeSeriesFileName;
-                    probeConfig.anomaliesFileName = config.anomaliesFileName;
-
-                    pathfindingAnalyzer.RunStaticProbes(
-                        navigationSystem.navMesh,
-                        navigationSystem.navMeshBuildCount,
-                        currentSceneResult.navMesh,
-                        probeConfig,
-                        currentSceneResult.sceneName,
-                        lastStepNumber,
-                        currentSceneResult.pathfinding,
-                        sceneAnomalies);
-                }
+                ReanalyzeNavMeshOnRebuild(navigationSystem, lastStepNumber);
             }
 
             int stepStride = config.agentAnalysisStepInterval > 0 ? config.agentAnalysisStepInterval : 1;

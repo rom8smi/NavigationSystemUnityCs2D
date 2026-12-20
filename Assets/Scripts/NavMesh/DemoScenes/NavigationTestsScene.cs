@@ -15,7 +15,6 @@ namespace Rts
         public List<DynamicAgentSpawnerDefinition> dynamicAgentSpawners;
         public List<RandomDynamicObstacleData> randomDynamicObstacles;
         public List<Obstacle> manualObstacles;
-        public bool randomDynamicObstaclesVisible;
         public bool hasManualWorldBounds;
         public AABB manualWorldBounds;
         public bool startsPaused;
@@ -51,7 +50,11 @@ namespace Rts
             dynamicAgentSpawners = new List<DynamicAgentSpawnerDefinition>();
             randomDynamicObstacles = new List<RandomDynamicObstacleData>();
             manualObstacles = new List<Obstacle>();
-            randomDynamicObstaclesVisible = false;
+            ResetDefaults();
+        }
+
+        public void ResetDefaults()
+        {
             hasManualWorldBounds = false;
             startsPaused = false;
             defaultShowPaths = false;
@@ -76,26 +79,7 @@ namespace Rts
 
         public void CreateSceneProperties(int currentSceneIndex)
         {
-            hasManualWorldBounds = false;
-            startsPaused = false;
-            defaultShowPaths = false;
-            defaultShowObstacles = true;
-            hasManualTarget = false;
-            manualTargetPosition = new Float2(0.0f, 0.0f);
-            streamingEnabled = false;
-            streamingTileSize = 200.0f;
-            streamingTileCols = 5;
-            streamingTileRows = 5;
-            streamingPanVelocity = new Float2(0.0f, 0.0f);
-            streamingInitialCenter = new Float2(0.0f, 0.0f);
-            streamingObstacleSeed = 99001UL;
-            streamingObstaclesPerTile = 16;
-            streamingObstacleMinSize = 12.0f;
-            streamingObstacleMaxSize = 36.0f;
-            streamingSpawnKeepoutCenter = new Float2(0.0f, 0.0f);
-            streamingSpawnKeepoutHalfSize = new Float2(0.0f, 0.0f);
-            streamingTargetKeepoutCenter = new Float2(0.0f, 0.0f);
-            streamingTargetKeepoutHalfSize = new Float2(0.0f, 0.0f);
+            ResetDefaults();
             dynamicAgentSpawners.Clear();
             Debug.Clear();
 
@@ -387,7 +371,6 @@ namespace Rts
             {
                 center = new Float2(-4.0f, -12.0f),
                 size = new Float3Data(10.0f, 10.0f, 150.0f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -422,7 +405,6 @@ namespace Rts
             {
                 center = new Float2(-4.0f, -12.0f),
                 size = new Float3Data(10.0f, 10.0f, 150.0f),
-                isVisible = false,
                 isWalkable = false
             });
 
@@ -430,7 +412,6 @@ namespace Rts
             {
                 center = new Float2(-4.0f, 0.0f),
                 size = new Float3Data(15.0f, 10.0f, 20.0f),
-                isVisible = false,
                 isWalkable = true
             });
 
@@ -492,7 +473,6 @@ namespace Rts
                 numberToSpawn = 300,
                 obstacleSize = 0.3f,
                 chainDirection = new Float2(0.0f, -1.0f),
-                isVisible = false
             });
         }
 
@@ -502,56 +482,48 @@ namespace Rts
             {
                 center = new Float2(0.1f, -28.3f),
                 size = new Float3Data(65.0f, 10.0f, 5.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(32.8f, 1.2f),
                 size = new Float3Data(5.0f, 10.0f, 65.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.1f, -7.9f),
                 size = new Float3Data(25.0f, 10.0f, 5.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(9.4f, 1.5f),
                 size = new Float3Data(5.0f, 10.0f, 20.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(-30.0f, 1.2f),
                 size = new Float3Data(5.0f, 10.0f, 65.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.1f, 30.9f),
                 size = new Float3Data(65.0f, 10.0f, 5.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.1f, 11.8f),
                 size = new Float3Data(25.0f, 10.0f, 5.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(-10.0f, 1.5f),
                 size = new Float3Data(5.0f, 10.0f, 20.0f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -657,7 +629,6 @@ namespace Rts
             {
                 center = new Float2(-15.4f, 12.0f),
                 size = new Float3Data(10.0f, 10.0f, 86.0f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -665,7 +636,6 @@ namespace Rts
             {
                 center = new Float2(16.3f, -11.2f),
                 size = new Float3Data(10.0f, 10.0f, 84.5f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -694,7 +664,6 @@ namespace Rts
 
         public void CreateRandomDynamicObstaclesScene()
         {
-            randomDynamicObstaclesVisible = true;
 
             randomDynamicObstacleSpawners.Add(new RandomDynamicObstaclesSpawnerData
             {
@@ -761,7 +730,6 @@ namespace Rts
 
         public void CreateRandomObstaclesScene()
         {
-            randomDynamicObstaclesVisible = true;
 
             randomObstacleSpawners.Add(new RandomObstaclesSpawnerData
             {
@@ -799,7 +767,6 @@ namespace Rts
 
         public void CreateRandomRotatedObstaclesScene()
         {
-            randomDynamicObstaclesVisible = true;
 
             randomObstacleSpawners.Add(new RandomObstaclesSpawnerData
             {
@@ -841,49 +808,42 @@ namespace Rts
             {
                 center = new Float2(-31.8f, 12.0f),
                 size = new Float3Data(5.0f, 10.0f, 86.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.1f, -28.3f),
                 size = new Float3Data(65.0f, 10.0f, 5.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(32.8f, 1.2f),
                 size = new Float3Data(5.0f, 10.0f, 65.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(8.8f, 30.8f),
                 size = new Float3Data(48.0f, 10.0f, 5.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(-12.3f, 10.8f),
                 size = new Float3Data(5.0f, 10.0f, 43.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.1f, -7.9f),
                 size = new Float3Data(25.0f, 10.0f, 5.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(9.4f, 1.5f),
                 size = new Float3Data(5.0f, 10.0f, 20.0f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -921,49 +881,42 @@ namespace Rts
             {
                 center = new Float2(25.9f, -26.8f),
                 size = new Float3Data(16.7f, 2.0f, 13.3f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(1.4f, -0.1f),
                 size = new Float3Data(23.3f, 2.0f, 6.7f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(-11.8f, 20.0f),
                 size = new Float3Data(10.0f, 2.0f, 23.3f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(28.3f, 19.2f),
                 size = new Float3Data(10.0f, 2.0f, 10.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(1.2f, -24.1f),
                 size = new Float3Data(10.0f, 2.0f, 23.3f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(-25.4f, -23.1f),
                 size = new Float3Data(10.0f, 2.0f, 10.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(-28.13f, -12.39f),
                 size = new Float3Data(10.0f, 2.0f, 10.0f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -987,42 +940,36 @@ namespace Rts
             {
                 center = new Float2(25.9f, -26.8f),
                 size = new Float3Data(16.7f, 2.0f, 13.3f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(1.4f, -0.1f),
                 size = new Float3Data(23.3f, 2.0f, 6.7f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(-11.8f, 20.0f),
                 size = new Float3Data(10.0f, 2.0f, 23.3f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(28.3f, 19.2f),
                 size = new Float3Data(10.0f, 2.0f, 10.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(1.2f, -24.1f),
                 size = new Float3Data(10.0f, 2.0f, 23.3f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(-25.4f, -23.1f),
                 size = new Float3Data(10.0f, 2.0f, 10.0f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -1107,14 +1054,12 @@ namespace Rts
             {
                 center = new Float2(0.0f, 8.0f),
                 size = new Float3Data(70.0f, 4.0f, 4.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.0f, -8.0f),
                 size = new Float3Data(70.0f, 4.0f, 4.0f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -1147,35 +1092,30 @@ namespace Rts
             {
                 center = new Float2(0.0f, 0.0f),
                 size = new Float3Data(30.0f, 4.0f, 6.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(-18.0f, 16.0f),
                 size = new Float3Data(18.0f, 4.0f, 5.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(16.0f, -15.0f),
                 size = new Float3Data(20.0f, 4.0f, 5.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(22.0f, 14.0f),
                 size = new Float3Data(14.0f, 4.0f, 5.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(26.0f, 18.0f),
                 size = new Float3Data(5.0f, 4.0f, 14.0f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -1407,21 +1347,18 @@ namespace Rts
                     {
                         center = centerBastionPos,
                         size = centerBastionSize,
-                        isVisible = true,
                         isWalkable = false
                     });
                     manualObstacleSpawners.Add(new ManualObstacleSpawner
                     {
                         center = wingAPos,
                         size = wingSize,
-                        isVisible = true,
                         isWalkable = false
                     });
                     manualObstacleSpawners.Add(new ManualObstacleSpawner
                     {
                         center = wingBPos,
                         size = wingSize,
-                        isVisible = true,
                         isWalkable = false
                     });
 
@@ -1498,7 +1435,6 @@ namespace Rts
                         {
                             center = candCenter,
                             size = new Float3Data(ow, 4.0f, oh),
-                            isVisible = true,
                             isWalkable = false
                         });
                         placed++;
@@ -1571,42 +1507,36 @@ namespace Rts
             {
                 center = new Float2(0.0f, 42.0f),
                 size = new Float3Data(8.0f, 4.0f, 16.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.0f, 11.0f),
                 size = new Float3Data(8.0f, 4.0f, 12.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.0f, -11.0f),
                 size = new Float3Data(8.0f, 4.0f, 12.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.0f, -42.0f),
                 size = new Float3Data(8.0f, 4.0f, 16.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(-18.0f, 16.0f),
                 size = new Float3Data(6.0f, 4.0f, 6.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(18.0f, -16.0f),
                 size = new Float3Data(6.0f, 4.0f, 6.0f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -1639,21 +1569,18 @@ namespace Rts
             {
                 center = new Float2(0.0f, 38.0f),
                 size = new Float3Data(6.0f, 4.0f, 24.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.0f, 0.0f),
                 size = new Float3Data(6.0f, 4.0f, 22.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.0f, -38.0f),
                 size = new Float3Data(6.0f, 4.0f, 24.0f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -1749,14 +1676,12 @@ namespace Rts
             {
                 center = new Float2(0.0f, 29.0f),
                 size = new Float3Data(12.0f, 4.0f, 44.0f),
-                isVisible = true,
                 isWalkable = false
             });
             manualObstacleSpawners.Add(new ManualObstacleSpawner
             {
                 center = new Float2(0.0f, -29.0f),
                 size = new Float3Data(12.0f, 4.0f, 44.0f),
-                isVisible = true,
                 isWalkable = false
             });
 
@@ -1954,21 +1879,18 @@ namespace Rts
                     {
                         center = centerBastionPos,
                         size = centerBastionSize,
-                        isVisible = true,
                         isWalkable = false
                     });
                     manualObstacleSpawners.Add(new ManualObstacleSpawner
                     {
                         center = wingAPos,
                         size = wingSize,
-                        isVisible = true,
                         isWalkable = false
                     });
                     manualObstacleSpawners.Add(new ManualObstacleSpawner
                     {
                         center = wingBPos,
                         size = wingSize,
-                        isVisible = true,
                         isWalkable = false
                     });
 
@@ -2046,7 +1968,6 @@ namespace Rts
                         {
                             center = candCenter,
                             size = new Float3Data(ow, 4.0f, oh),
-                            isVisible = true,
                             isWalkable = false
                         });
                         placed++;
@@ -2148,7 +2069,6 @@ namespace Rts
                 {
                     center = wallRectangles[i].center,
                     size = new Float3Data(wallRectangles[i].size.x, wallHeight, wallRectangles[i].size.y),
-                    isVisible = true,
                     isWalkable = false
                 });
             }
@@ -2309,26 +2229,7 @@ namespace Rts
             dynamicAgentSpawners.Clear();
             randomDynamicObstacles.Clear();
             manualObstacles.Clear();
-            hasManualWorldBounds = false;
-            startsPaused = false;
-            defaultShowPaths = false;
-            defaultShowObstacles = true;
-            hasManualTarget = false;
-            manualTargetPosition = new Float2(0.0f, 0.0f);
-            streamingEnabled = false;
-            streamingTileSize = 200.0f;
-            streamingTileCols = 5;
-            streamingTileRows = 5;
-            streamingPanVelocity = new Float2(0.0f, 0.0f);
-            streamingInitialCenter = new Float2(0.0f, 0.0f);
-            streamingObstacleSeed = 99001UL;
-            streamingObstaclesPerTile = 16;
-            streamingObstacleMinSize = 12.0f;
-            streamingObstacleMaxSize = 36.0f;
-            streamingSpawnKeepoutCenter = new Float2(0.0f, 0.0f);
-            streamingSpawnKeepoutHalfSize = new Float2(0.0f, 0.0f);
-            streamingTargetKeepoutCenter = new Float2(0.0f, 0.0f);
-            streamingTargetKeepoutHalfSize = new Float2(0.0f, 0.0f);
+            ResetDefaults();
         }
     }
 }

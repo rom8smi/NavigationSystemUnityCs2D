@@ -564,137 +564,46 @@ namespace Rts
                 {
                     int slotStart = nbStart[n];
                     int slotEnd = nbEnd[n];
-                    if (nbSingle[n] != 0)
+                    int targetX = nbCx[n];
+                    int targetY = nbCy[n];
+                    bool isSingle = nbSingle[n] != 0;
+                    for (int slot = slotStart; slot < slotEnd; slot++)
                     {
-                        for (int slot = slotStart; slot < slotEnd; slot++)
+                        if ((isSingle ||
+                             (gridSortedCellX[slot] == targetX &&
+                              gridSortedCellY[slot] == targetY)) &&
+                            gridSortedAgents[slot] != agentIndex)
                         {
-                            if (gridSortedAgents[slot] != agentIndex)
-                            {
-                                float relX = agentPosition.x - gridSortedPosX[slot];
-                                float relY = agentPosition.y - gridSortedPosY[slot];
-                                float distanceSquare = relX * relX + relY * relY;
-                                float radiiSum = radius + gridSortedRadius[slot];
-                                float radiiSumSquare = radiiSum * radiiSum;
+                            float relX = agentPosition.x - gridSortedPosX[slot];
+                            float relY = agentPosition.y - gridSortedPosY[slot];
+                            float distanceSquare = relX * relX + relY * relY;
+                            float radiiSum = radius + gridSortedRadius[slot];
+                            float radiiSumSquare = radiiSum * radiiSum;
 
-                                if (distanceSquare < radiiSumSquare)
-                                {
-                                    outPredictiveLateralSteer = 0.0f;
-                                    return true;
-                                }
-                                else if (distanceSquare < 12.25f * radiiSumSquare &&
-                                         gridSortedIsSoft[slot] == 0)
-                                {
-                                    float otherVx = gridSortedVelX[slot];
-                                    float otherVy = gridSortedVelY[slot];
-                                    float otherSpeedSqr = otherVx * otherVx + otherVy * otherVy;
-                                    if (otherSpeedSqr > 1e-8f)
-                                    {
-                                        float velocityAlignment = myVx * otherVx + myVy * otherVy;
-                                        if (velocityAlignment <= 0.0f ||
-                                            (velocityAlignment * velocityAlignment < 0.01f * agentSpeedSqr * otherSpeedSqr))
-                                        {
-                                            float otherApproachDot = otherVx * relX + otherVy * relY;
-                                            if (otherApproachDot > 0.0f &&
-                                                otherApproachDot * otherApproachDot > minOtherApproachSqr * distanceSquare)
-                                            {
-                                                float forwardDot = -(relX * pathDir.x + relY * pathDir.y);
-                                                if (forwardDot > 0.0f && forwardDot * forwardDot > 0.01f * distanceSquare)
-                                                {
-                                                    float relVx = myVx - otherVx;
-                                                    float relVy = myVy - otherVy;
-                                                    float relDotToNeighbour = -(relVx * relX + relVy * relY);
-                                                    if (relDotToNeighbour > 0.0f &&
-                                                        relDotToNeighbour * relDotToNeighbour > minClosingSqr * distanceSquare)
-                                                    {
-                                                        AccumulatePredictiveAvoidanceFromCpa(
-                                                            new Float2(relX, relY),
-                                                            distanceSquare,
-                                                            radiiSum,
-                                                            rightDir,
-                                                            agentSpeed,
-                                                            velocityAlignment,
-                                                            otherSpeedSqr,
-                                                            otherApproachDot,
-                                                            forwardDot,
-                                                            relVx,
-                                                            relVy,
-                                                            relDotToNeighbour,
-                                                            ref outPredictiveLateralSteer);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                            if (distanceSquare < radiiSumSquare)
+                            {
+                                outPredictiveLateralSteer = 0.0f;
+                                return true;
                             }
-                        }
-                    }
-                    else
-                    {
-                        int targetX = nbCx[n];
-                        int targetY = nbCy[n];
-                        for (int slot = slotStart; slot < slotEnd; slot++)
-                        {
-                            if (gridSortedCellX[slot] == targetX &&
-                                gridSortedCellY[slot] == targetY &&
-                                gridSortedAgents[slot] != agentIndex)
+                            else if (distanceSquare < 12.25f * radiiSumSquare &&
+                                     gridSortedIsSoft[slot] == 0)
                             {
-                                float relX = agentPosition.x - gridSortedPosX[slot];
-                                float relY = agentPosition.y - gridSortedPosY[slot];
-                                float distanceSquare = relX * relX + relY * relY;
-                                float radiiSum = radius + gridSortedRadius[slot];
-                                float radiiSumSquare = radiiSum * radiiSum;
-
-                                if (distanceSquare < radiiSumSquare)
-                                {
-                                    outPredictiveLateralSteer = 0.0f;
-                                    return true;
-                                }
-                                else if (distanceSquare < 12.25f * radiiSumSquare &&
-                                         gridSortedIsSoft[slot] == 0)
-                                {
-                                    float otherVx = gridSortedVelX[slot];
-                                    float otherVy = gridSortedVelY[slot];
-                                    float otherSpeedSqr = otherVx * otherVx + otherVy * otherVy;
-                                    if (otherSpeedSqr > 1e-8f)
-                                    {
-                                        float velocityAlignment = myVx * otherVx + myVy * otherVy;
-                                        if (velocityAlignment <= 0.0f ||
-                                            (velocityAlignment * velocityAlignment < 0.01f * agentSpeedSqr * otherSpeedSqr))
-                                        {
-                                            float otherApproachDot = otherVx * relX + otherVy * relY;
-                                            if (otherApproachDot > 0.0f &&
-                                                otherApproachDot * otherApproachDot > minOtherApproachSqr * distanceSquare)
-                                            {
-                                                float forwardDot = -(relX * pathDir.x + relY * pathDir.y);
-                                                if (forwardDot > 0.0f && forwardDot * forwardDot > 0.01f * distanceSquare)
-                                                {
-                                                    float relVx = myVx - otherVx;
-                                                    float relVy = myVy - otherVy;
-                                                    float relDotToNeighbour = -(relVx * relX + relVy * relY);
-                                                    if (relDotToNeighbour > 0.0f &&
-                                                        relDotToNeighbour * relDotToNeighbour > minClosingSqr * distanceSquare)
-                                                    {
-                                                        AccumulatePredictiveAvoidanceFromCpa(
-                                                            new Float2(relX, relY),
-                                                            distanceSquare,
-                                                            radiiSum,
-                                                            rightDir,
-                                                            agentSpeed,
-                                                            velocityAlignment,
-                                                            otherSpeedSqr,
-                                                            otherApproachDot,
-                                                            forwardDot,
-                                                            relVx,
-                                                            relVy,
-                                                            relDotToNeighbour,
-                                                            ref outPredictiveLateralSteer);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                EvaluateCpaCandidate(
+                                    relX,
+                                    relY,
+                                    distanceSquare,
+                                    radiiSum,
+                                    pathDir,
+                                    rightDir,
+                                    agentSpeed,
+                                    agentSpeedSqr,
+                                    myVx,
+                                    myVy,
+                                    gridSortedVelX[slot],
+                                    gridSortedVelY[slot],
+                                    minOtherApproachSqr,
+                                    minClosingSqr,
+                                    ref outPredictiveLateralSteer);
                             }
                         }
                     }
@@ -711,9 +620,14 @@ namespace Rts
                     {
                         int slotStart = nbStart[n];
                         int slotEnd = nbEnd[n];
-                        if (nbSingle[n] != 0)
+                        int targetX = nbCx[n];
+                        int targetY = nbCy[n];
+                        bool isSingle = nbSingle[n] != 0;
+                        for (int slot = slotStart; slot < slotEnd; slot++)
                         {
-                            for (int slot = slotStart; slot < slotEnd; slot++)
+                            if (isSingle ||
+                                (gridSortedCellX[slot] == targetX &&
+                                 gridSortedCellY[slot] == targetY))
                             {
                                 float relX = agentPosition.x - gridSortedPosX[slot];
                                 float relY = agentPosition.y - gridSortedPosY[slot];
@@ -730,36 +644,82 @@ namespace Rts
                                 }
                             }
                         }
-                        else
-                        {
-                            int targetX = nbCx[n];
-                            int targetY = nbCy[n];
-                            for (int slot = slotStart; slot < slotEnd; slot++)
-                            {
-                                if (gridSortedCellX[slot] == targetX &&
-                                    gridSortedCellY[slot] == targetY)
-                                {
-                                    float relX = agentPosition.x - gridSortedPosX[slot];
-                                    float relY = agentPosition.y - gridSortedPosY[slot];
-                                    float distanceSquare = relX * relX + relY * relY;
-                                    if (distanceSquare < maxOvSqr &&
-                                        gridSortedAgents[slot] != agentIndex)
-                                    {
-                                        float radiiSum = radius + gridSortedRadius[slot];
-                                        if (distanceSquare < radiiSum * radiiSum)
-                                        {
-                                            outPredictiveLateralSteer = 0.0f;
-                                            return true;
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
 
             return false;
+        }
+
+        public static float ComputePredictScale(float density, float distToDestSqr, float radius)
+        {
+            float densityFactor = MathUtils.Clamp01(1.0f - (density / 0.15f));
+            float destinationFactor = 1.0f;
+            float destinationFullSqr = 25.0f * radius * radius;
+            if (distToDestSqr < destinationFullSqr)
+            {
+                float distToDest = MathUtils.Sqrt(distToDestSqr);
+                destinationFactor = MathUtils.Clamp01((distToDest - 2.0f * radius) / (3.0f * radius));
+            }
+            return densityFactor * destinationFactor;
+        }
+
+        public static void EvaluateCpaCandidate(
+            float relX,
+            float relY,
+            float distanceSquare,
+            float radiiSum,
+            Float2 pathDir,
+            Float2 rightDir,
+            float agentSpeed,
+            float agentSpeedSqr,
+            float myVx,
+            float myVy,
+            float otherVx,
+            float otherVy,
+            float minOtherApproachSqr,
+            float minClosingSqr,
+            ref float outPredictiveLateralSteer)
+        {
+            float otherSpeedSqr = otherVx * otherVx + otherVy * otherVy;
+            if (otherSpeedSqr > 1e-8f)
+            {
+                float velocityAlignment = myVx * otherVx + myVy * otherVy;
+                if (velocityAlignment <= 0.0f ||
+                    (velocityAlignment * velocityAlignment < 0.01f * agentSpeedSqr * otherSpeedSqr))
+                {
+                    float otherApproachDot = otherVx * relX + otherVy * relY;
+                    if (otherApproachDot > 0.0f &&
+                        otherApproachDot * otherApproachDot > minOtherApproachSqr * distanceSquare)
+                    {
+                        float forwardDot = -(relX * pathDir.x + relY * pathDir.y);
+                        if (forwardDot > 0.0f && forwardDot * forwardDot > 0.01f * distanceSquare)
+                        {
+                            float relVx = myVx - otherVx;
+                            float relVy = myVy - otherVy;
+                            float relDotToNeighbour = -(relVx * relX + relVy * relY);
+                            if (relDotToNeighbour > 0.0f &&
+                                relDotToNeighbour * relDotToNeighbour > minClosingSqr * distanceSquare)
+                            {
+                                AccumulatePredictiveAvoidanceFromCpa(
+                                    new Float2(relX, relY),
+                                    distanceSquare,
+                                    radiiSum,
+                                    rightDir,
+                                    agentSpeed,
+                                    velocityAlignment,
+                                    otherSpeedSqr,
+                                    otherApproachDot,
+                                    forwardDot,
+                                    relVx,
+                                    relVy,
+                                    relDotToNeighbour,
+                                    ref outPredictiveLateralSteer);
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         public static void AccumulatePredictiveAvoidanceFromCpa(

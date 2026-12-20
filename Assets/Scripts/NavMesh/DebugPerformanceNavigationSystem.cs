@@ -6,7 +6,6 @@ namespace Rts
     {
         public DebugAgentsMover debugAgentsMover;
         public DebugNavMesh debugNavMesh;
-        public NavMesh scratchNavMesh;
         public bool enableAgentsMover;
         public bool enableNavMesh;
         public int lastObservedNavMeshBuildCount;
@@ -15,7 +14,6 @@ namespace Rts
         {
             debugAgentsMover = new DebugAgentsMover();
             debugNavMesh = new DebugNavMesh();
-            scratchNavMesh = new NavMesh();
             enableAgentsMover = false;
             enableNavMesh = false;
             lastObservedNavMeshBuildCount = 0;
@@ -120,36 +118,7 @@ namespace Rts
                 lastObservedNavMeshBuildCount = navigationSystem.navMeshBuildCount;
                 if (enableNavMesh)
                 {
-                    List<Obstacle> obstaclesCopy = new List<Obstacle>();
-                    NavigationFileExport.DeepCopyObstacles(navigationSystem.obstacles, obstaclesCopy);
-                    AABB boundsCopy = navigationSystem.paddedWorldBounds;
-                    scratchNavMesh.builderMode = navigationSystem.navMesh.builderMode;
-                    scratchNavMesh.SetStaticObstaclesCount(navigationSystem.navMesh.staticObstaclesCount);
-                    if (navigationSystem.navMesh.tiledFixedPointBuilder.streamingEnabled)
-                    {
-                        if (!scratchNavMesh.tiledFixedPointBuilder.streamingEnabled ||
-                            scratchNavMesh.tiledFixedPointBuilder.streamingTileSize !=
-                                navigationSystem.navMesh.tiledFixedPointBuilder.streamingTileSize ||
-                            scratchNavMesh.tiledFixedPointBuilder.streamingTileCols !=
-                                navigationSystem.navMesh.tiledFixedPointBuilder.streamingTileCols ||
-                            scratchNavMesh.tiledFixedPointBuilder.streamingTileRows !=
-                                navigationSystem.navMesh.tiledFixedPointBuilder.streamingTileRows)
-                        {
-                            Float2 boundsCenter = new Float2(
-                                0.5f * (boundsCopy.minX + boundsCopy.maxX),
-                                0.5f * (boundsCopy.minY + boundsCopy.maxY));
-                            scratchNavMesh.ConfigureStreamingTileGrid(
-                                navigationSystem.navMesh.tiledFixedPointBuilder.streamingTileSize,
-                                navigationSystem.navMesh.tiledFixedPointBuilder.streamingTileCols,
-                                navigationSystem.navMesh.tiledFixedPointBuilder.streamingTileRows,
-                                boundsCenter);
-                        }
-                    }
-                    else if (scratchNavMesh.tiledFixedPointBuilder.streamingEnabled)
-                    {
-                        scratchNavMesh.DisableStreamingTileGrid();
-                    }
-                    debugNavMesh.Create(scratchNavMesh, obstaclesCopy, boundsCopy, p_reason);
+                    debugNavMesh.WriteTimings(navigationSystem.navMesh.lastProfileTimings);
                 }
             }
         }

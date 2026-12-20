@@ -12,7 +12,6 @@ namespace Rts
         public int numberOfDebugStepsToFinish;
         public bool isFileOpen;
         public File file;
-        System.Diagnostics.Stopwatch stopwatch;
 
         public DebugAgentsMover()
         {
@@ -23,7 +22,6 @@ namespace Rts
             numberOfDebugStepsToFinish = 15000;
             isFileOpen = false;
             file = new File();
-            stopwatch = new System.Diagnostics.Stopwatch();
         }
 
         public void Start()
@@ -101,43 +99,24 @@ namespace Rts
             Pathfinding pathfinding,
             float delta)
         {
-            stopwatch.Restart();
-
-            system.Repath(agents, agentPositions, agentTypes, pathfinding, navMesh);
-
-            float t1 = (float)stopwatch.Elapsed.TotalMilliseconds;
-
-            system.CalculatePathVelocities(agents, agentPositions, navMesh);
-
-            float t2 = (float)stopwatch.Elapsed.TotalMilliseconds;
-
-            float tFindNeighbours = 0.0f;
-            float t3 = t2;
-            if (agentPositions.Count < 3)
-            {
-                system.CalculateVelocitiesDirect(agents, agentPositions, agentTypes, navMesh, delta);
-            }
-            else
-            {
-                system.BuildSpatialGrid(agents, agentPositions, agentTypes, largestAgentRadius);
-                t3 = (float)stopwatch.Elapsed.TotalMilliseconds;
-                tFindNeighbours = t3 - t2;
-
-                system.CalculateVelocitiesWithSpatialGrid(agents, agentPositions, agentTypes, navMesh, delta);
-            }
-
-            float t4 = (float)stopwatch.Elapsed.TotalMilliseconds;
-
-            float tRepath = t1;
-            float tCalculatePathVelocities = t2 - t1;
-            float tCalculateVelocitiesFromNeighbours = t4 - t3;
+            bool previousCollect = system.collectProfileTimings;
+            system.collectProfileTimings = true;
+            system.MoveAgents(
+                agents,
+                agentPositions,
+                agentTypes,
+                largestAgentRadius,
+                navMesh,
+                pathfinding,
+                delta);
+            system.collectProfileTimings = previousCollect;
 
             file.Write(
                 totalTimePassed.ToString("F6", CultureInfo.InvariantCulture) + " " +
-                tRepath.ToString("F6", CultureInfo.InvariantCulture) + " " +
-                tCalculatePathVelocities.ToString("F6", CultureInfo.InvariantCulture) + " " +
-                tFindNeighbours.ToString("F6", CultureInfo.InvariantCulture) + " " +
-                tCalculateVelocitiesFromNeighbours.ToString("F6", CultureInfo.InvariantCulture) + "\n");
+                system.lastProfileTimings.repathMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                system.lastProfileTimings.calculatePathVelocitiesMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                system.lastProfileTimings.findNeighboursMs.ToString("F6", CultureInfo.InvariantCulture) + " " +
+                system.lastProfileTimings.calculateVelocitiesFromNeighboursMs.ToString("F6", CultureInfo.InvariantCulture) + "\n");
 
             float debugStepsFraction = (100.0f * numberOfDebugSteps) / numberOfDebugStepsToFinish;
             Debug.Log(debugStepsFraction.ToString("F6", CultureInfo.InvariantCulture));

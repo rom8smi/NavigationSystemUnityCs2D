@@ -29,6 +29,27 @@ namespace Rts
             nbDirMask = new ushort[9];
         }
 
+        public void Reset()
+        {
+            dampedLastDeltaTime = 0.0f;
+            dampedCrowdArriveTime.Clear();
+        }
+
+        public void OnAgentsRemoved()
+        {
+            dampedCrowdArriveTime.Clear();
+        }
+
+        public void OnAgentsRemoved(List<int> newIndices)
+        {
+            if (!CrowdSolverUtils.IsMonotonicCompactionMask(newIndices))
+            {
+                dampedCrowdArriveTime.Clear();
+                return;
+            }
+            CrowdSolverUtils.CompactFloatList(dampedCrowdArriveTime, newIndices);
+        }
+
         public static void AccumulateDampedOverlapAvoidance(
             Float2 relative,
             float distanceSquare,
@@ -149,127 +170,34 @@ namespace Rts
 
             Float2 currentPosition = agentPositions[i];
             Float2 newPosition = currentPosition + finalVelocity;
-            GetNearestWalkablePositionResult getNearestWalkablePositionResult = navMesh.TryMoveToWalkableAreaCached(newPosition, ref agents[i].currentTriangle);
-
-            if (getNearestWalkablePositionResult.wasMoved)
-            {
-                newPosition = getNearestWalkablePositionResult.position;
-                agents[i].wallContactSteps++;
-            }
-            else
-            {
-                agents[i].wallContactSteps = 0;
-            }
-
-            Float2 realized = newPosition - currentPosition;
-            Float2 velocitySample = realized;
-            if (speedDeltaTime > 0.0f && velocitySample.LengthSquared() > speedDeltaTime * speedDeltaTime)
-            {
-                velocitySample = velocitySample.Normalized() * speedDeltaTime;
-            }
-
-            if (getNearestWalkablePositionResult.wasMoved &&
-                speedDeltaTime > 0.0f &&
-                realized.LengthSquared() > speedDeltaTime * speedDeltaTime)
-            {
-                Float2 clampedStep = realized.Normalized() * speedDeltaTime;
-                Float2 clampedPos = currentPosition + clampedStep;
-                bool clampedWalkable = navMesh.worldBounds.IsInside(clampedPos) &&
-                                       navMesh.FindUnwalkableTriangleForPoint(clampedPos) == -1;
-                if (clampedWalkable)
-                {
-                    realized = clampedStep;
-                    agents[i].currentTriangle = navMesh.FindWalkableTriangleForPoint(clampedPos);
-                }
-                else
-                {
-                    bool currentWalkable = navMesh.worldBounds.IsInside(currentPosition) &&
-                                           navMesh.FindUnwalkableTriangleForPoint(currentPosition) == -1;
-                    if (!currentWalkable)
-                    {
-                        realized = clampedStep;
-                        agents[i].currentTriangle = -1;
-                    }
-                    else
-                    {
-                        Float2 slideProbe = currentPosition + clampedStep * 0.45f;
-                        GetNearestWalkablePositionResult slideRes = navMesh.TryMoveToWalkableAreaCached(slideProbe, ref agents[i].currentTriangle);
-                        Float2 slideStep = slideRes.position - currentPosition;
-                        bool slideValid =
-                            slideStep.LengthSquared() <= speedDeltaTime * speedDeltaTime &&
-                            navMesh.worldBounds.IsInside(slideRes.position) &&
-                            navMesh.FindUnwalkableTriangleForPoint(slideRes.position) == -1;
-                        if (slideValid)
-                        {
-                            realized = slideStep;
-                            velocitySample = slideStep;
-                        }
-                        else
-                        {
-                            realized = Float2.Zero();
-                            velocitySample = Float2.Zero();
-                            agents[i].currentTriangle = navMesh.FindWalkableTriangleForPoint(currentPosition);
-                        }
-                    }
-                }
-            }
+            Float2 realized;
+            Float2 velocitySample;
+            CrowdSolverUtils.CommitAgentStepWithWallSlide(
+                agents[i],
+                currentPosition,
+                newPosition,
+                speedDeltaTime,
+                false,
+                navMesh,
+                out realized,
+                out velocitySample);
 
             finalVelocity = velocitySample;
             agents[i].finalVelocity = velocitySample;
             agentPositions[i] = currentPosition + realized;
 
-            if (agents[i].followingPath && !agents[i].destinationUpdateNeeded)
-            {
-                float forwardDisp = finalVelocity.x * agents[i].pathVelocity.x + finalVelocity.y * agents[i].pathVelocity.y;
-                if (blockedByArrived && forwardDisp < 0.35f * speedDeltaTime)
-                {
-                    dampedCrowdArriveTime[i] += deltaTime;
-                        if (dampedCrowdArriveTime[i] >= 0.22f)
-                        {
-                            int wpCount = agents[i].waypoints.Count;
-                            Float2 lastWp = (wpCount > 0) ? agents[i].waypoints[wpCount - 1] : agents[i].destination;
-                            bool lastWpIsGoal =
-                                (wpCount > 0) &&
-                                (((lastWp - agents[i].destination).LengthSquared() <= 1.0f) ||
-                                 navMesh.IsDestinationUnreachableOrUnwalkable(agentPositions[i], agents[i].destination));
-                            bool canReachLastWp = false;
-                            if (lastWpIsGoal)
-                            {
-                                Float2 toTarget = lastWp - agentPositions[i];
-                                float toTargetLenSqr = toTarget.LengthSquared();
-                                Float2 pulledTarget = lastWp;
-                                if (toTargetLenSqr > 0.01f)
-                                {
-                                    float toTargetLen = MathUtils.Sqrt(toTargetLenSqr);
-                                    float pullDistance = MathUtils.Min(0.05f, toTargetLen * 0.25f);
-                                    pulledTarget = lastWp - toTarget * (pullDistance / toTargetLen);
-                                }
-                                canReachLastWp = navMesh.CanPointsBeReachedInStraightLine(agentPositions[i], pulledTarget);
-                            }
-
-                            if (lastWpIsGoal && canReachLastWp)
-                            {
-                                agents[i].followingPath = false;
-                                agents[i].currentWaypointIndex = wpCount;
-                                agents[i].pathVelocity = Float2.Zero();
-                                agents[i].pathMovementFailuresCount = 0;
-                            }
-                            else if (!lastWpIsGoal)
-                            {
-                                agents[i].destinationUpdateNeeded = true;
-                            }
-                            dampedCrowdArriveTime[i] = 0.0f;
-                        }
-                }
-                else
-                {
-                    dampedCrowdArriveTime[i] = MathUtils.Max(0.0f, dampedCrowdArriveTime[i] - 2.0f * deltaTime);
-                }
-            }
-            else
-            {
-                dampedCrowdArriveTime[i] = 0.0f;
-            }
+            float arriveTimer = dampedCrowdArriveTime[i];
+            CrowdSolverUtils.UpdateCrowdArrivalTimer(
+                agents[i],
+                agentPositions[i],
+                finalVelocity,
+                speedDeltaTime,
+                deltaTime,
+                blockedByArrived,
+                false,
+                navMesh,
+                ref arriveTimer);
+            dampedCrowdArriveTime[i] = arriveTimer;
         }
 
         public void CalculateVelocitiesDirect(
@@ -412,15 +340,7 @@ namespace Rts
                     {
                         float myVx = pathDir.x * agentSpeed;
                         float myVy = pathDir.y * agentSpeed;
-                        float densityFactor = MathUtils.Clamp01(1.0f - (agents[i].density / 0.15f));
-                        float destinationFactor = 1.0f;
-                        float destinationFullSqr = 25.0f * radius * radius;
-                        if (distToDestSqr < destinationFullSqr)
-                        {
-                            float distToDest = MathUtils.Sqrt(distToDestSqr);
-                            destinationFactor = MathUtils.Clamp01((distToDest - 2.0f * radius) / (3.0f * radius));
-                        }
-                        float agentPredictScale = densityFactor * destinationFactor;
+                        float agentPredictScale = CrowdSpatialGrid.ComputePredictScale(agents[i].density, distToDestSqr, radius);
                         float agentSpeedSqr = agentSpeed * agentSpeed;
                         float minClosingSqr = 0.04f * agentSpeedSqr;
                         float minOtherApproachSqr = 0.01f * agentSpeedSqr;
@@ -500,47 +420,22 @@ namespace Rts
                                          distanceSquare < 12.25f * radiiSumSquare &&
                                          spatialGrid.gridAgentIsSoft[j] == 0)
                                 {
-                                    float otherVx = spatialGrid.gridAgentVelX[j];
-                                    float otherVy = spatialGrid.gridAgentVelY[j];
-                                    float otherSpeedSqr = otherVx * otherVx + otherVy * otherVy;
-                                    if (otherSpeedSqr > 1e-8f)
-                                    {
-                                        float velocityAlignment = myVx * otherVx + myVy * otherVy;
-                                        if (velocityAlignment <= 0.0f ||
-                                            (velocityAlignment * velocityAlignment < 0.01f * agentSpeedSqr * otherSpeedSqr))
-                                        {
-                                            float otherApproachDot = otherVx * relative.x + otherVy * relative.y;
-                                            if (otherApproachDot > 0.0f &&
-                                                otherApproachDot * otherApproachDot > minOtherApproachSqr * distanceSquare)
-                                            {
-                                                float forwardDot = -(relative.x * pathDir.x + relative.y * pathDir.y);
-                                                if (forwardDot > 0.0f && forwardDot * forwardDot > 0.01f * distanceSquare)
-                                                {
-                                                    float relVx = myVx - otherVx;
-                                                    float relVy = myVy - otherVy;
-                                                    float relDotToNeighbour = -(relVx * relative.x + relVy * relative.y);
-                                                    if (relDotToNeighbour > 0.0f &&
-                                                        relDotToNeighbour * relDotToNeighbour > minClosingSqr * distanceSquare)
-                                                    {
-                                                        CrowdSpatialGrid.AccumulatePredictiveAvoidanceFromCpa(
-                                                            relative,
-                                                            distanceSquare,
-                                                            radiiSum,
-                                                            rightDir,
-                                                            agentSpeed,
-                                                            velocityAlignment,
-                                                            otherSpeedSqr,
-                                                            otherApproachDot,
-                                                            forwardDot,
-                                                            relVx,
-                                                            relVy,
-                                                            relDotToNeighbour,
-                                                            ref predictiveLateralSteer);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                    CrowdSpatialGrid.EvaluateCpaCandidate(
+                                        relative.x,
+                                        relative.y,
+                                        distanceSquare,
+                                        radiiSum,
+                                        pathDir,
+                                        rightDir,
+                                        agentSpeed,
+                                        agentSpeedSqr,
+                                        myVx,
+                                        myVy,
+                                        spatialGrid.gridAgentVelX[j],
+                                        spatialGrid.gridAgentVelY[j],
+                                        minOtherApproachSqr,
+                                        minClosingSqr,
+                                        ref predictiveLateralSteer);
                                 }
                             }
                         }
@@ -816,15 +711,7 @@ namespace Rts
 
                                 if ((combinedDirMask & opposingMask) != 0)
                                 {
-                                    float densityFactor = MathUtils.Clamp01(1.0f - (agents[i].density / 0.15f));
-                                    float destinationFactor = 1.0f;
-                                    float destinationFullSqr = 25.0f * radius * radius;
-                                    if (distToDestSqr < destinationFullSqr)
-                                    {
-                                        float distToDest = MathUtils.Sqrt(distToDestSqr);
-                                        destinationFactor = MathUtils.Clamp01((distToDest - 2.0f * radius) / (3.0f * radius));
-                                    }
-                                    float agentPredictScale = densityFactor * destinationFactor;
+                                    float agentPredictScale = CrowdSpatialGrid.ComputePredictScale(agents[i].density, distToDestSqr, radius);
                                     float agentSpeedSqr = agentSpeed * agentSpeed;
                                     float minClosingSqr = 0.04f * agentSpeedSqr;
                                     float minOtherApproachSqr = 0.01f * agentSpeedSqr;

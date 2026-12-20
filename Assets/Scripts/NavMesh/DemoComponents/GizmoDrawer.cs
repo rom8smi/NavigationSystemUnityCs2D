@@ -7,14 +7,16 @@ namespace Rts
     {
         public void DrawDelaunator(List<Float2> allPoints, List<DelaunatorTriangle> triangles)
         {
-            for (int i = 0; i < allPoints.Count; i++)
+            int pointsCount = allPoints.Count;
+            for (int i = 0; i < pointsCount; i++)
             {
                 Gizmos.color = Color.black;
                 Vector3 point = ToVector3(allPoints[i]);
                 Gizmos.DrawCube(point, Vector3.one * 0.5f);
             }
 
-            for (int i = 0; i < triangles.Count; i++)
+            int trianglesCount = triangles.Count;
+            for (int i = 0; i < trianglesCount; i++)
             {
                 DelaunatorTriangle triangle = triangles[i];
                 DrawGizmosLine(allPoints[triangle.p0], allPoints[triangle.p1]);
@@ -27,7 +29,8 @@ namespace Rts
         {
             if (showPaths)
             {
-                for (int i = 0; i < agentTransforms.Count; i++)
+                int transformsCount = agentTransforms.Count;
+                for (int i = 0; i < transformsCount; i++)
                 {
                     DrawAgentGizmos(agents[i], agentTransforms[i].position);
                 }

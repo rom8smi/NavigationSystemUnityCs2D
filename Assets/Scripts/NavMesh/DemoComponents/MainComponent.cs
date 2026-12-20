@@ -151,7 +151,7 @@ namespace Rts
             navigationTestsSystem.sceneJustLoaded = false;
             navigationTestsSystem.sceneJustRescaled = false;
             uiSystem.navigationTestsUISystem.sceneScaleSlider.SetStep(
-                uiSystem.navigationTestsUISystem.sceneScaleSlider.sceneScaleStep,
+                uiSystem.navigationTestsUISystem.sceneScaleSlider.currentStep,
                 false);
             demoCameraController.FrameWorldBounds(navigationSystem.worldBounds);
             demoWorldRenderer.SyncGroundPlane(navigationSystem.worldBounds);
@@ -176,7 +176,7 @@ namespace Rts
 
             bool telemetryForce = false;
             float pendingScale;
-            if (uiSystem.navigationTestsUISystem.sceneScaleSlider.ConsumePendingScaleChange(out pendingScale))
+            if (uiSystem.navigationTestsUISystem.sceneScaleSlider.ConsumePendingChange(out pendingScale))
             {
                 navigationTestsSystem.RescaleCurrentScene(
                     pendingScale,
@@ -203,8 +203,8 @@ namespace Rts
             if (!demoInteractionSystem.isPaused)
             {
                 float effectiveSpeed = MathUtils.Max(
-                    GameSpeedSliderUI.MIN_SPEED,
-                    uiSystem.navigationTestsUISystem.gameSpeedSlider.gameSpeed);
+                    SteppedMultiplierSliderUI.MIN_VALUE,
+                    uiSystem.navigationTestsUISystem.gameSpeedSlider.currentValue);
                 int substeps = 1;
                 if (effectiveSpeed > 1.0f)
                 {
