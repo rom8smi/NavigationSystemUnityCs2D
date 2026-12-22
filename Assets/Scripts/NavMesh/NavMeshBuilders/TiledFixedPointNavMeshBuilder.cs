@@ -162,6 +162,10 @@ namespace Rts
         List<int> pendingSeamBStart;
         List<int> pendingSeamBCount;
 
+        public List<NavMeshTile> prefetchedTiles;
+        public double prefetchedTilesScale;
+        public int lastPrefetchedTilesConsumed;
+
         public TiledFixedPointNavMeshBuilder()
         {
             hasGrid = false;
@@ -326,6 +330,9 @@ namespace Rts
             pendingSeamACount = new List<int>();
             pendingSeamBStart = new List<int>();
             pendingSeamBCount = new List<int>();
+            prefetchedTiles = new List<NavMeshTile>();
+            prefetchedTilesScale = 0.0;
+            lastPrefetchedTilesConsumed = 0;
         }
 
         public void InvalidateStaticObstacleCache()
@@ -446,7 +453,7 @@ namespace Rts
                     cachedStaticAabbs[i] = aabb;
                     if (i < obstaclesCount)
                     {
-                        cachedStaticGeomHashes[i] = ComputeObstacleGeometryHash(shiftedObstacles[i]);
+                        cachedStaticGeomHashes[i] = ComputeObstacleGeometryHashQuantized(shiftedObstacles[i], coordinateScale);
                     }
                 }
             }
@@ -505,7 +512,7 @@ namespace Rts
                         }
                         else
                         {
-                            obsGeomHashes[i] = ComputeObstacleGeometryHash(shiftedObstacles[i]);
+                            obsGeomHashes[i] = ComputeObstacleGeometryHashQuantized(shiftedObstacles[i], coordinateScale);
                             obsWalkStates[i] = shiftedObstacles[i].isWalkabilityEnabled ? (byte)1 : (byte)0;
 
                             int tx0 = 0;
@@ -681,6 +688,9 @@ namespace Rts
             streamingTileRows = 0;
             streamingWorldTileOriginX = 0;
             streamingWorldTileOriginY = 0;
+            prefetchedTiles.Clear();
+            prefetchedTilesScale = 0.0;
+            lastPrefetchedTilesConsumed = 0;
             ClearSlottedState();
             InvalidateStaticObstacleCache();
         }
@@ -720,6 +730,286 @@ namespace Rts
                 hash *= 1099511628211UL;
             }
             return hash;
+        }
+
+        public static ulong ComputeObstacleGeometryHashQuantized(Obstacle obstacle, double pCoordinateScale)
+        {
+            ulong hash = 14695981039346656037UL;
+            hash ^= obstacle.isWalkable ? 1UL : 0UL;
+            hash *= 1099511628211UL;
+            hash ^= obstacle.isDynamicWalkability ? 1UL : 0UL;
+            hash *= 1099511628211UL;
+            if (!obstacle.isDynamicWalkability)
+            {
+                hash ^= obstacle.isWalkabilityEnabled ? 1UL : 0UL;
+                hash *= 1099511628211UL;
+            }
+
+            int cornersCount = obstacle.obstacleCorners.Count;
+            hash ^= (ulong)cornersCount;
+            hash *= 1099511628211UL;
+
+            for (int c = 0; c < cornersCount; c++)
+            {
+                long qx = FixedPointGridNavMeshBuilder.RoundDoubleToInt64((double)obstacle.obstacleCorners[c].x * pCoordinateScale);
+                long qy = FixedPointGridNavMeshBuilder.RoundDoubleToInt64((double)obstacle.obstacleCorners[c].y * pCoordinateScale);
+                hash ^= (ulong)qx;
+                hash *= 1099511628211UL;
+                hash ^= (ulong)qy;
+                hash *= 1099511628211UL;
+            }
+            return hash;
+        }
+
+        public static double ComputeStreamingCoordinateScale(
+            float tileSize,
+            int tileColsCount,
+            int tileRowsCount)
+        {
+            double spanX = (double)tileColsCount * (double)tileSize;
+            double spanY = (double)tileRowsCount * (double)tileSize;
+            double maxSpan = spanX > spanY ? spanX : spanY;
+            if (maxSpan < 1.0)
+            {
+                maxSpan = 1.0;
+            }
+
+            double scaleFromSpan = 1048576.0 / maxSpan;
+            double targetScale = 256.0;
+            int scaleSteps = 0;
+            while (targetScale > scaleFromSpan && targetScale > 1.0 && scaleSteps < 16)
+            {
+                targetScale = targetScale * 0.5;
+                scaleSteps++;
+            }
+            if (scaleSteps >= 16)
+            {
+                Debug.Log("TiledFixedPointNavMeshBuilder streaming scale step limit reached");
+            }
+            if (targetScale < 1.0)
+            {
+                targetScale = 1.0;
+            }
+            return targetScale;
+        }
+
+        public static void BuildSingleTile(
+            NavMeshTile outTile,
+            int worldTileX,
+            int worldTileY,
+            AABB tileBounds,
+            double pCoordinateScale,
+            long fixedWidth,
+            long fixedHeight,
+            List<Obstacle> tileObstacles,
+            int staticCount,
+            List<ulong> tileHashes,
+            List<byte> tileWalkStates,
+            List<ulong> sortedGeomHashes,
+            List<byte> sortedWalkStates,
+            string reason)
+        {
+            outTile.worldTileX = worldTileX;
+            outTile.worldTileY = worldTileY;
+            outTile.bounds = tileBounds;
+            outTile.fixedWidth = fixedWidth;
+            outTile.fixedHeight = fixedHeight;
+            outTile.isInsertedInSlots = false;
+
+            outTile.builder.BuildArrangementWithScale(
+                tileObstacles,
+                tileBounds,
+                (double)tileBounds.minX,
+                (double)tileBounds.minY,
+                pCoordinateScale,
+                fixedWidth,
+                fixedHeight,
+                false,
+                staticCount,
+                outTile.points,
+                outTile.constraintEdges,
+                out outTile.worldBoundCornersCount);
+
+            outTile.delaunator.Create(outTile.points);
+            outTile.delaunator.ClearTemporaryLists();
+            outTile.constrainautor.Create(outTile.delaunator, outTile.constraintEdges, reason);
+
+            outTile.unwalkableComponentsCount = outTile.builder.ResolveWalkabilityAndComponents(
+                outTile.delaunator,
+                outTile.constrainautor.consd,
+                outTile.points,
+                outTile.trianglesWalkability,
+                outTile.edgesWalkability,
+                outTile.triangleWalkableRegionIds);
+            outTile.constrainautor.ClearTemporaryListsKeepConstrainedEdges();
+
+            CollectionsUtils.CopyFrom(outTile.fixedX, outTile.builder.compactedVertexX);
+            CollectionsUtils.CopyFrom(outTile.fixedY, outTile.builder.compactedVertexY);
+
+            int maxRegion = -1;
+            int triCount = outTile.triangleWalkableRegionIds.Count;
+            for (int tri = 0; tri < triCount; tri++)
+            {
+                if (outTile.triangleWalkableRegionIds[tri] > maxRegion)
+                {
+                    maxRegion = outTile.triangleWalkableRegionIds[tri];
+                }
+            }
+            outTile.walkableRegionsCount = maxRegion + 1;
+
+            ExtractAndSortTileBorderEdges(outTile);
+
+            int tileTriCount = outTile.delaunator.trianglesLen / 3;
+            int tileRes = FixedPointGridNavMeshBuilder.ClampInt(
+                MathUtils.RoundToInt(MathUtils.Sqrt((float)(tileTriCount > 1 ? tileTriCount : 1))),
+                2,
+                32);
+            float gridPad = MathUtils.Max(1.0e-2f, (tileBounds.maxX - tileBounds.minX) * 1.0e-4f);
+            AABB tileGridBounds = new AABB
+            {
+                minX = tileBounds.minX - gridPad,
+                maxX = tileBounds.maxX + gridPad,
+                minY = tileBounds.minY - gridPad,
+                maxY = tileBounds.maxY + gridPad
+            };
+            outTile.triangulationGridSearch.BeginCreate(tileGridBounds, tileRes);
+            for (int tri = 0; tri < tileTriCount; tri++)
+            {
+                int baseE = tri * 3;
+                Float2 p1 = outTile.points[outTile.delaunator.triangles[baseE]];
+                Float2 p2 = outTile.points[outTile.delaunator.triangles[baseE + 1]];
+                Float2 p3 = outTile.points[outTile.delaunator.triangles[baseE + 2]];
+                outTile.triangulationGridSearch.RasterizeTriangle(tri, p1, p2, p3);
+            }
+            outTile.triangulationGridSearch.FinishCreate();
+
+            outTile.hasBuilt = true;
+            outTile.lastStaticObstaclesCount = staticCount;
+            CollectionsUtils.CopyFrom(outTile.lastGeomHashes, tileHashes);
+            CollectionsUtils.CopyFrom(outTile.lastWalkStates, tileWalkStates);
+            CollectionsUtils.CopyFrom(outTile.lastSortedGeomHashes, sortedGeomHashes);
+            CollectionsUtils.CopyFrom(outTile.lastSortedWalkStates, sortedWalkStates);
+        }
+
+        public static void PrebuildSingleStreamingTile(
+            float tileSize,
+            int tileColsCount,
+            int tileRowsCount,
+            int worldTileX,
+            int worldTileY,
+            List<Obstacle> staticObstacles,
+            string reason,
+            NavMeshTile outTile,
+            out double outScale)
+        {
+            float safeTileSize = tileSize > 1.0f ? tileSize : 1.0f;
+            int safeCols = tileColsCount > 1 ? tileColsCount : 1;
+            int safeRows = tileRowsCount > 1 ? tileRowsCount : 1;
+            outScale = ComputeStreamingCoordinateScale(safeTileSize, safeCols, safeRows);
+
+            long tileFixedW = FixedPointGridNavMeshBuilder.MaxInt64(
+                1,
+                FixedPointGridNavMeshBuilder.RoundDoubleToInt64((double)safeTileSize * outScale));
+            long tileFixedH = tileFixedW;
+
+            AABB tileBounds = new AABB
+            {
+                minX = (float)((double)worldTileX * (double)safeTileSize),
+                maxX = (float)((double)(worldTileX + 1) * (double)safeTileSize),
+                minY = (float)((double)worldTileY * (double)safeTileSize),
+                maxY = (float)((double)(worldTileY + 1) * (double)safeTileSize)
+            };
+
+            float overlapEps = 1.0e-3f;
+            List<Obstacle> tileObstacles = new List<Obstacle>();
+            List<ulong> tileHashes = new List<ulong>();
+            List<byte> tileWalkStates = new List<byte>();
+
+            int staticTotal = staticObstacles.Count;
+            for (int i = 0; i < staticTotal; i++)
+            {
+                if (staticObstacles[i].obstacleCorners.Count >= 3 &&
+                    (staticObstacles[i].isWalkabilityEnabled || staticObstacles[i].isDynamicWalkability))
+                {
+                    AABB ob = ComputeObstacleAabb(staticObstacles[i]);
+                    if (!(ob.maxX + overlapEps < tileBounds.minX ||
+                          ob.minX - overlapEps > tileBounds.maxX ||
+                          ob.maxY + overlapEps < tileBounds.minY ||
+                          ob.minY - overlapEps > tileBounds.maxY))
+                    {
+                        tileObstacles.Add(staticObstacles[i]);
+                        tileHashes.Add(ComputeObstacleGeometryHashQuantized(staticObstacles[i], outScale));
+                        tileWalkStates.Add(staticObstacles[i].isWalkabilityEnabled ? (byte)1 : (byte)0);
+                    }
+                }
+            }
+
+            int count = tileObstacles.Count;
+            List<int> sortIndices = new List<int>(count);
+            for (int k = 0; k < count; k++)
+            {
+                sortIndices.Add(k);
+            }
+            for (int a = 1; a < count; a++)
+            {
+                int keyIdx = sortIndices[a];
+                ulong keyH = tileHashes[keyIdx];
+                byte keyW = tileWalkStates[keyIdx];
+                int insertPos = a;
+                for (int b = a - 1; b >= 0; b--)
+                {
+                    int cmpIdx = sortIndices[b];
+                    ulong cmpH = tileHashes[cmpIdx];
+                    byte cmpW = tileWalkStates[cmpIdx];
+                    if (cmpH > keyH || (cmpH == keyH && cmpW > keyW))
+                    {
+                        sortIndices[b + 1] = cmpIdx;
+                        insertPos = b;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+                sortIndices[insertPos] = keyIdx;
+            }
+
+            List<ulong> sortedHashes = new List<ulong>(count);
+            List<byte> sortedWalkStates = new List<byte>(count);
+            for (int k = 0; k < count; k++)
+            {
+                int srcIdx = sortIndices[k];
+                sortedHashes.Add(tileHashes[srcIdx]);
+                sortedWalkStates.Add(tileWalkStates[srcIdx]);
+            }
+
+            BuildSingleTile(
+                outTile,
+                worldTileX,
+                worldTileY,
+                tileBounds,
+                outScale,
+                tileFixedW,
+                tileFixedH,
+                tileObstacles,
+                count,
+                tileHashes,
+                tileWalkStates,
+                sortedHashes,
+                sortedWalkStates,
+                reason);
+        }
+
+        public void InjectPrefetchedTiles(List<NavMeshTile> inTiles, double inScale)
+        {
+            prefetchedTiles.Clear();
+            int count = inTiles.Count;
+            for (int i = 0; i < count; i++)
+            {
+                prefetchedTiles.Add(inTiles[i]);
+            }
+            inTiles.Clear();
+            prefetchedTilesScale = inScale;
         }
 
         public static AABB ComputeObstacleAabb(Obstacle obstacle)
@@ -1078,32 +1368,7 @@ namespace Rts
                 int oldOriginY = streamingWorldTileOriginY;
                 double oldScale = coordinateScale;
 
-                double spanX = (double)streamingTileCols * (double)streamingTileSize;
-                double spanY = (double)streamingTileRows * (double)streamingTileSize;
-                double maxSpan = spanX > spanY ? spanX : spanY;
-                if (maxSpan < 1.0)
-                {
-                    maxSpan = 1.0;
-                }
-
-                double scaleFromSpan = 1048576.0 / maxSpan;
-                double targetScale = 256.0;
-                int scaleSteps = 0;
-                while (targetScale > scaleFromSpan && targetScale > 1.0 && scaleSteps < 16)
-                {
-                    targetScale = targetScale * 0.5;
-                    scaleSteps++;
-                }
-                if (scaleSteps >= 16)
-                {
-                    Debug.Log("TiledFixedPointNavMeshBuilder streaming scale step limit reached");
-                }
-                if (targetScale < 1.0)
-                {
-                    targetScale = 1.0;
-                }
-
-                coordinateScale = targetScale;
+                coordinateScale = ComputeStreamingCoordinateScale(streamingTileSize, streamingTileCols, streamingTileRows);
                 inverseCoordinateScale = 1.0 / coordinateScale;
 
                 long tileFixedW = FixedPointGridNavMeshBuilder.MaxInt64(
@@ -1162,6 +1427,7 @@ namespace Rts
                     tiles.Add(new NavMeshTile());
                 }
                 lastReusedTilesCount = 0;
+                lastPrefetchedTilesConsumed = 0;
 
                 bool trackShift = canReuse && oldScale == coordinateScale && slottedMeshValid;
                 streamingShiftPending = trackShift;
@@ -1222,6 +1488,41 @@ namespace Rts
                             }
                         }
 
+                        if (!reused &&
+                            prefetchedTiles.Count > 0 &&
+                            prefetchedTilesScale == coordinateScale)
+                        {
+                            int prefCount = prefetchedTiles.Count;
+                            for (int p = 0; p < prefCount; p++)
+                            {
+                                if (!reused &&
+                                    prefetchedTiles[p].hasBuilt &&
+                                    prefetchedTiles[p].worldTileX == wtx &&
+                                    prefetchedTiles[p].worldTileY == wty &&
+                                    prefetchedTiles[p].fixedWidth == tileFixedW &&
+                                    prefetchedTiles[p].fixedHeight == tileFixedH)
+                                {
+                                    NavMeshTile swappedTile = prefetchedTiles[p];
+                                    prefetchedTiles[p] = tiles[t];
+                                    tiles[t] = swappedTile;
+                                    tiles[t].tileX = tx;
+                                    tiles[t].tileY = ty;
+                                    tiles[t].fixedOriginX = tileXFixed[tx];
+                                    tiles[t].fixedOriginY = tileYFixed[ty];
+                                    tiles[t].bounds = new AABB
+                                    {
+                                        minX = tileXWorld[tx],
+                                        maxX = tileXWorld[tx + 1],
+                                        minY = tileYWorld[ty],
+                                        maxY = tileYWorld[ty + 1]
+                                    };
+                                    tiles[t].isInsertedInSlots = false;
+                                    lastPrefetchedTilesConsumed++;
+                                    reused = true;
+                                }
+                            }
+                        }
+
                         if (!reused)
                         {
                             tiles[t].tileX = tx;
@@ -1273,6 +1574,8 @@ namespace Rts
                     }
                 }
 
+                prefetchedTiles.Clear();
+                prefetchedTilesScale = 0.0;
                 streamingWorldTileOriginX = newOriginX;
                 streamingWorldTileOriginY = newOriginY;
                 hasStaticTileCache = false;
@@ -1432,7 +1735,7 @@ namespace Rts
                     for (int i = 0; i < clampedStaticCount; i++)
                     {
                         cachedStaticAabbs[i] = ComputeObstacleAabb(obstacles[i]);
-                        cachedStaticGeomHashes[i] = ComputeObstacleGeometryHash(obstacles[i]);
+                        cachedStaticGeomHashes[i] = ComputeObstacleGeometryHashQuantized(obstacles[i], coordinateScale);
                     }
                     hasStaticCache = true;
                     cachedStaticCount = clampedStaticCount;
@@ -1631,7 +1934,7 @@ namespace Rts
                     }
                     else
                     {
-                        obsGeomHashes[i] = ComputeObstacleGeometryHash(obstacles[i]);
+                        obsGeomHashes[i] = ComputeObstacleGeometryHashQuantized(obstacles[i], coordinateScale);
                         obsWalkStates[i] = obstacles[i].isWalkabilityEnabled ? (byte)1 : (byte)0;
 
                         int tx0 = FixedPointGridNavMeshBuilder.ClampInt(
@@ -1928,79 +2231,21 @@ namespace Rts
                         {
                             lastDirtyTilesCount++;
                             tileGeomDirty[t] = 1;
-                            tiles[t].builder.BuildArrangementWithScale(
-                                tempTileObstacles,
+                            BuildSingleTile(
+                                tiles[t],
+                                tiles[t].worldTileX,
+                                tiles[t].worldTileY,
                                 tiles[t].bounds,
-                                (double)tiles[t].bounds.minX,
-                                (double)tiles[t].bounds.minY,
                                 coordinateScale,
                                 tiles[t].fixedWidth,
                                 tiles[t].fixedHeight,
-                                false,
+                                tempTileObstacles,
                                 sCount,
-                                tiles[t].points,
-                                tiles[t].constraintEdges,
-                                out tiles[t].worldBoundCornersCount);
-
-                            tiles[t].delaunator.Create(tiles[t].points);
-                            tiles[t].delaunator.ClearTemporaryLists();
-                            tiles[t].constrainautor.Create(tiles[t].delaunator, tiles[t].constraintEdges, reason);
-
-                            tiles[t].unwalkableComponentsCount = tiles[t].builder.ResolveWalkabilityAndComponents(
-                                tiles[t].delaunator,
-                                tiles[t].constrainautor.consd,
-                                tiles[t].points,
-                                tiles[t].trianglesWalkability,
-                                tiles[t].edgesWalkability,
-                                tiles[t].triangleWalkableRegionIds);
-                            tiles[t].constrainautor.ClearTemporaryListsKeepConstrainedEdges();
-
-                            CollectionsUtils.CopyFrom(tiles[t].fixedX, tiles[t].builder.compactedVertexX);
-                            CollectionsUtils.CopyFrom(tiles[t].fixedY, tiles[t].builder.compactedVertexY);
-
-                            int maxRegion = -1;
-                            int triCount = tiles[t].triangleWalkableRegionIds.Count;
-                            for (int tri = 0; tri < triCount; tri++)
-                            {
-                                if (tiles[t].triangleWalkableRegionIds[tri] > maxRegion)
-                                {
-                                    maxRegion = tiles[t].triangleWalkableRegionIds[tri];
-                                }
-                            }
-                            tiles[t].walkableRegionsCount = maxRegion + 1;
-
-                            ExtractAndSortTileBorderEdges(tiles[t]);
-
-                            int tileTriCount = tiles[t].delaunator.trianglesLen / 3;
-                            int tileRes = FixedPointGridNavMeshBuilder.ClampInt(
-                                MathUtils.RoundToInt(MathUtils.Sqrt((float)(tileTriCount > 1 ? tileTriCount : 1))),
-                                2,
-                                32);
-                            float gridPad = MathUtils.Max(1.0e-2f, (tiles[t].bounds.maxX - tiles[t].bounds.minX) * 1.0e-4f);
-                            AABB tileGridBounds = new AABB
-                            {
-                                minX = tiles[t].bounds.minX - gridPad,
-                                maxX = tiles[t].bounds.maxX + gridPad,
-                                minY = tiles[t].bounds.minY - gridPad,
-                                maxY = tiles[t].bounds.maxY + gridPad
-                            };
-                            tiles[t].triangulationGridSearch.BeginCreate(tileGridBounds, tileRes);
-                            for (int tri = 0; tri < tileTriCount; tri++)
-                            {
-                                int baseE = tri * 3;
-                                Float2 p1 = tiles[t].points[tiles[t].delaunator.triangles[baseE]];
-                                Float2 p2 = tiles[t].points[tiles[t].delaunator.triangles[baseE + 1]];
-                                Float2 p3 = tiles[t].points[tiles[t].delaunator.triangles[baseE + 2]];
-                                tiles[t].triangulationGridSearch.RasterizeTriangle(tri, p1, p2, p3);
-                            }
-                            tiles[t].triangulationGridSearch.FinishCreate();
-
-                            tiles[t].hasBuilt = true;
-                            tiles[t].lastStaticObstaclesCount = sCount;
-                            CollectionsUtils.CopyFrom(tiles[t].lastGeomHashes, tempTileHashes);
-                            CollectionsUtils.CopyFrom(tiles[t].lastWalkStates, tempTileWalkStates);
-                            CollectionsUtils.CopyFrom(tiles[t].lastSortedGeomHashes, tempSortedGeomHashes);
-                            CollectionsUtils.CopyFrom(tiles[t].lastSortedWalkStates, tempSortedWalkStates);
+                                tempTileHashes,
+                                tempTileWalkStates,
+                                tempSortedGeomHashes,
+                                tempSortedWalkStates,
+                                reason);
                         }
                     }
                 }
@@ -2258,6 +2503,8 @@ namespace Rts
             removedTriMarks.Clear();
             addedTriMarks.Clear();
             currentDeltaMark = 0;
+            prefetchedTiles.Clear();
+            prefetchedTilesScale = 0.0;
             streamingShiftPending = false;
             streamingScaleChanged = false;
             streamingOldToNewTile.Clear();

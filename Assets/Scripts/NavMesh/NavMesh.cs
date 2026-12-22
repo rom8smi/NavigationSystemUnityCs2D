@@ -241,6 +241,11 @@ namespace Rts
             return tiledFixedPointBuilder.UpdateStreamingWorldBounds(worldCenter, out outBounds);
         }
 
+        public void InjectPrefetchedTiles(List<NavMeshTile> inTiles, double inScale)
+        {
+            tiledFixedPointBuilder.InjectPrefetchedTiles(inTiles, inScale);
+        }
+
         public void EnsureObstacleIntersectionsSize(int componentsCount)
         {
             int cur = obstacleIntersections.Count;

@@ -178,6 +178,11 @@ namespace Rts
             return changed;
         }
 
+        public void InjectPrefetchedNavTiles(List<NavMeshTile> inTiles, double inScale)
+        {
+            navMesh.InjectPrefetchedTiles(inTiles, inScale);
+        }
+
         public void CreateNavMesh(List<Obstacle> p_obstacles, float worldSize)
         {
             CreateNavMesh(p_obstacles, worldSize, "");
