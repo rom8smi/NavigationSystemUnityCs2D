@@ -814,7 +814,6 @@ namespace Rts
             outTile.bounds = tileBounds;
             outTile.fixedWidth = fixedWidth;
             outTile.fixedHeight = fixedHeight;
-            outTile.isInsertedInSlots = false;
 
             outTile.builder.BuildArrangementWithScale(
                 tileObstacles,
@@ -998,6 +997,7 @@ namespace Rts
                 sortedHashes,
                 sortedWalkStates,
                 reason);
+            outTile.isInsertedInSlots = false;
         }
 
         public void InjectPrefetchedTiles(List<NavMeshTile> inTiles, double inScale)
